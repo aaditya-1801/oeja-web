@@ -1,0 +1,25 @@
+import express from 'express';
+import { 
+  bookAppointment, 
+  getPatientAppointments, 
+  getDoctorAppointments, 
+  updateAppointmentStatus 
+} from '../controllers/appointment.controller.js';
+import { protect } from '../middleware/auth.middleware.js';
+import { authorizeRoles } from '../middleware/role.middleware.js';
+
+const router = express.Router();
+
+// --- PATIENT ROUTES ---
+// Book a new appointment
+router.post('/', protect, authorizeRoles('Patient'), bookAppointment);
+// View upcoming schedule
+router.get('/my-appointments', protect, authorizeRoles('Patient'), getPatientAppointments);
+
+// --- DOCTOR ROUTES ---
+// View patients who booked them
+router.get('/doctor-schedule', protect, authorizeRoles('Doctor'), getDoctorAppointments);
+// Accept/Complete/Cancel an appointment
+router.put('/:id/status', protect, authorizeRoles('Doctor'), updateAppointmentStatus);
+
+export default router;

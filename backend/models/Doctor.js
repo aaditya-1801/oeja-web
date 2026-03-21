@@ -1,0 +1,116 @@
+import mongoose from 'mongoose';
+
+const doctorSchema = new mongoose.Schema(
+  {
+    // The 1-to-1 relationship with the base User account for authentication
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    specialization: {
+      type: String,
+      required: [true, 'Specialization is required (e.g., Cardiologist, General Physician)'],
+      trim: true,
+    },
+    
+    // ---> NEW PROFILE FIELDS <---
+    designation: {
+      type: String,
+      trim: true
+    },
+    hospitalName: {
+      type: String,
+      trim: true
+    },
+    workingLocation: {
+      type: String,
+      trim: true
+    },
+    // ---------------------------
+
+    qualifications: [
+      {
+        degree: String,
+        institution: String,
+        yearCompleted: Number,
+      }
+    ],
+    experienceYears: {
+      type: Number,
+      required: true,
+      default: 0,
+    },
+    consultationFee: {
+      type: Number,
+      required: [true, 'Consultation fee is required'],
+    },
+    bio: {
+      type: String,
+      trim: true,
+    },
+    partner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Partner',
+    },
+    isVerified: {
+      type: Boolean,
+      default: false, 
+    },
+    averageRating: {
+      type: Number,
+      default: 0,
+    },
+    totalReviews: {
+      type: Number,
+      default: 0,
+    },
+    
+    // ---> AVAILABILITY & SCHEDULING SYSTEM <---
+    slotDuration: {
+      type: Number,
+      default: 30, 
+    },
+    availability: [
+      {
+        day: {
+          type: String,
+          enum: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+        },
+        isAvailable: {
+          type: Boolean,
+          default: false,
+        },
+        startTime: {
+          type: String,
+          default: '09:00',
+        },
+        endTime: {
+          type: String,
+          default: '17:00',
+        },
+      }
+    ]
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Pre-save middleware to automatically generate all 7 days if they don't exist yet
+doctorSchema.pre('save', function (next) {
+  if (this.isNew && (!this.availability || this.availability.length === 0)) {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    this.availability = days.map(day => ({
+      day,
+      isAvailable: false,
+      startTime: '09:00',
+      endTime: '17:00'
+    }));
+  }
+  next();
+});
+
+const Doctor = mongoose.model('Doctor', doctorSchema);
+
+export default Doctor;

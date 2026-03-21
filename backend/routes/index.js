@@ -1,0 +1,44 @@
+import express from 'express';
+import authRoutes from './auth.routes.js';
+import patientRoutes from './patient.routes.js';
+import doctorRoutes from './doctor.routes.js'; 
+import appointmentRoutes from './appointment.routes.js';
+import adminRoutes from './admin.routes.js'; // <--- Already here!
+import analyticsRoutes from './analytics.routes.js';
+import medicalRecordRoutes from './medicalRecord.routes.js';
+import labReportRoutes from './labReport.routes.js';
+import partnerRoutes from './partner.routes.js';
+import reviewRoutes from './review.routes.js';
+import uploadRoutes from './upload.routes.js';
+import paymentRoutes from './payment.routes.js';
+import notificationRoutes from './notification.route.js';
+
+const router = express.Router();
+
+/**
+ * MASTER ROUTE MOUNTING
+ * All these routes will be prefixed with /api in server.js
+ */
+
+// Core Identity & Profile Routes
+router.use('/auth', authRoutes);
+router.use('/patients', patientRoutes);
+router.use('/doctors', doctorRoutes);
+
+// Clinical & Operational Routes
+router.use('/appointments', appointmentRoutes);
+router.use('/medical-records', medicalRecordRoutes);
+router.use('/lab-reports', labReportRoutes);
+router.use('/reviews', reviewRoutes);
+
+// Business & Platform Routes
+router.use('/admin', adminRoutes); // <--- Perfectly mounted here!
+router.use('/analytics', analyticsRoutes);
+router.use('/partner', partnerRoutes);
+router.use('/payments', paymentRoutes);
+
+// Utility & System Routes
+router.use('/upload', uploadRoutes);
+router.use('/notifications', notificationRoutes);
+
+export default router;

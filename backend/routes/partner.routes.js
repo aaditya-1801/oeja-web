@@ -1,0 +1,20 @@
+import express from 'express';
+import { 
+  getPartnerProfile, 
+  addDoctorToPartner, 
+  updatePartnerProfile 
+} from '../controllers/partner.controller.js';
+import { protect } from '../middleware/auth.middleware.js';
+import { authorizeRoles } from '../middleware/role.middleware.js';
+
+const router = express.Router();
+
+// All routes require the user to be logged in and have the Partner role
+router.use(protect);
+router.use(authorizeRoles('Partner'));
+
+router.get('/profile', getPartnerProfile);
+router.post('/doctors', addDoctorToPartner);
+router.put('/profile', updatePartnerProfile); // Renamed to handle full profile/facility updates
+
+export default router;
