@@ -1,3 +1,50 @@
+# Dependency directories
 node_modules/
+jspm_packages/
+
+# Environment files
 .env
+.env.*
+!.env.example
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage
+coverage
+*.lcov
+.nyc_output
+
+# Build folders
+dist/
+build/
+.next
+.nuxt
+out
+
+# Cache
+.cache
+.parcel-cache
+.eslintcache
+.stylelintcache
+
+# OS files
 .DS_Store
+
+# IDE files
+.vscode/
+.vscode-test/
+
+# Misc
+*.tgz
+*.tsbuildinfo
