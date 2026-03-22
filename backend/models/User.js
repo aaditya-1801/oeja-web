@@ -44,8 +44,8 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ['Pending', 'Approved', 'Rejected'],
       default: function() {
-        // Partners require manual admin approval. Everyone else is approved instantly.
-        return this.role === 'Partner' ? 'Pending' : 'Approved';
+        // Doctors and Partners require manual admin approval. Everyone else is approved instantly.
+        return (this.role === 'Partner' || this.role === 'Doctor') ? 'Pending' : 'Approved';
       }
     },
     isActive: { 
