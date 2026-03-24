@@ -13,9 +13,8 @@ const PrivateRoute = ({ allowedRoles }) => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // 2. Check if the user has the correct role (if specific roles are required)
+  // 2. Check if the user has the correct role
   if (allowedRoles && !allowedRoles.includes(user?.role)) {
-    // If they try to access a route they shouldn't, send them to their own dashboard
     const dashboardPath = 
       user?.role === 'Patient' ? '/patient/dashboard' : 
       user?.role === 'Doctor' ? '/doctor/dashboard' : 
@@ -25,8 +24,8 @@ const PrivateRoute = ({ allowedRoles }) => {
     return <Navigate to={dashboardPath} replace />;
   }
 
-  // 3. Check Partner Approval Status
-  if (user?.role === 'Partner' && user?.status === 'Pending') {
+  // 3. FIX: Check Approval Status for BOTH Partners and Doctors
+  if ((user?.role === 'Partner' || user?.role === 'Doctor') && user?.status === 'Pending') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-900 px-6">
         <div className="absolute inset-0 bg-gradient-to-br from-indigo-900 via-indigo-800 to-cyan-700 opacity-90"></div>
@@ -36,7 +35,7 @@ const PrivateRoute = ({ allowedRoles }) => {
           </div>
           <h2 className="text-2xl font-bold text-white font-serif mb-4">Account Pending Review</h2>
           <p className="text-indigo-100 leading-relaxed mb-8 text-sm">
-            Your partner application is currently under review by our Admin team. You will be granted dashboard access once your facility's license is verified.
+            Your {user.role.toLowerCase()} application is currently under review by our Admin team. You will be granted dashboard access once your credentials and documents are verified.
           </p>
           <button 
             onClick={() => {

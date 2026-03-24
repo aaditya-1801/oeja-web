@@ -61,7 +61,8 @@ const DoctorProfile = () => {
   };
 
   if (loading) return (
-    <div className="flex bg-slate-50 min-h-screen">
+    // ---> THE FIX: Added pt-20 and inline minHeight for the loading screen <---
+    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
       <div className="flex-1 flex flex-col items-center justify-center">
         <Loader2 className="w-10 h-10 text-blue-600 animate-spin mb-4" />
@@ -71,7 +72,8 @@ const DoctorProfile = () => {
   );
 
   return (
-    <div className="flex bg-slate-50 min-h-screen">
+    // ---> THE FIX: Added pt-20 and inline minHeight for the main layout <---
+    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
       <div className="flex-1 p-8">
         <div className="max-w-4xl mx-auto">

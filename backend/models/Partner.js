@@ -8,69 +8,71 @@ const partnerSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
-    clinicName: {
+    // --- ORGANIZATION DETAILS ---
+    clinicName: { // Mapped from orgName in frontend
       type: String,
       required: [true, 'Entity name is required'],
       trim: true,
     },
-    // ---> NEW: Defines what kind of partner this is <---
     partnerType: { 
       type: String, 
-      enum: ['Hospital', 'Ambulance', 'Chemist'], 
+      // Expanded enum to support all old and new types
+      enum: ['Hospital', 'Clinic', 'Pharmacy', 'Lab', 'Ambulance', 'Chemist'], 
       required: true 
     },
-    // Partner's business registration or license number for auditing
-    licenseNumber: {
+    licenseNumber: { // Mapped from registrationNumber
       type: String,
       required: true,
     },
+    establishmentYear: { type: Number },
+    description: { type: String },
+    officialPhone: { type: String },
+    officialEmail: { type: String },
+    
+    // --- CONTACT PERSON ---
+    contactRole: { 
+      type: String, 
+      enum: ['Owner', 'Manager', ''] 
+    },
+
+    // --- LOCATION DETAILS ---
     address: {
       street: String,
       city: String,
       state: String,
-      zipCode: String,
-      country: { 
-        type: String, 
-        default: 'India' 
-      },
+      zipCode: String, // Mapped from pincode
+      landmark: String,
+      country: { type: String, default: 'India' },
     },
-    facilities: [
-      {
-        type: String, // e.g., 'X-Ray', 'ICU', 'Pharmacy', 'Pathology Lab'
-      }
-    ],
+    
+    // --- DOCUMENTS ---
+    registrationDocuments: {
+      governmentIdProof: { url: String, uploadedAt: Date },
+      medicalRegistrationCert: { url: String, uploadedAt: Date },
+      drugLicenseNumber: { type: String } // Text field for pharmacies
+    },
+
+    // --- OPERATIONAL DETAILS ---
+    facilities: [{ type: String }],
     operatingHours: {
-      openTime: String, // e.g., '08:00 AM'
-      closeTime: String, // e.g., '10:00 PM'
-      is24x7: {
-        type: Boolean,
-        default: false,
-      }
+      openTime: String,
+      closeTime: String,
+      is24x7: { type: Boolean, default: false }
     },
-    // Like Doctors, Partners must be verified by an Admin
-    isVerified: {
-      type: Boolean,
-      default: false,
-    },
+    isVerified: { type: Boolean, default: false },
 
     // ==========================================
     // ROLE-SPECIFIC DATA BLOCKS
     // ==========================================
-
-    // --- HOSPITAL / CLINIC SPECIFIC ---
     hospitalDetails: {
       associatedDoctors: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Doctor' }],
       totalBeds: { type: Number, default: 0 },
       availableBeds: { type: Number, default: 0 }
     },
-    
-    // --- AMBULANCE SPECIFIC ---
     ambulanceDetails: {
       vehicleNumber: { type: String, default: '' },
       isAvailable: { type: Boolean, default: true }
     },
-    
-    // --- CHEMIST SPECIFIC ---
     chemistDetails: {
       homeDeliveryAvailable: { type: Boolean, default: false },
     }

@@ -10,11 +10,11 @@ const DoctorSchedule = () => {
   const [activeTab, setActiveTab] = useState('appointments');
   const [availability, setAvailability] = useState([]);
   const [slotDuration, setSlotDuration] = useState(30);
-  const [availLoading, setAvailLoading] = useState(true); // Now used below
+  const [availLoading, setAvailLoading] = useState(true); 
   const [saving, setSaving] = useState(false);
   const [appointments, setAppointments] = useState([]);
   const [aptLoading, setAptLoading] = useState(true);
-  const [updatingId, setUpdatingId] = useState(null); // Now used in buttons
+  const [updatingId, setUpdatingId] = useState(null); 
   const [message, setMessage] = useState({ type: '', text: '' });
 
   useEffect(() => {
@@ -98,7 +98,8 @@ const DoctorSchedule = () => {
   };
 
   return (
-    <div className="flex bg-slate-50 min-h-screen">
+    // ---> THE FIX: Added pt-20 (Padding Top) here <---
+    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
       <div className="flex-1 p-8">
         <div className="max-w-6xl mx-auto">

@@ -14,13 +14,27 @@ const doctorSchema = new mongoose.Schema(
       trim: true,
     },
     
-    // ---> NEW PROFILE FIELDS <---
+    // ---> MEDICAL REGISTRATION INFO <---
+    medicalRegistrationNumber: {
+      type: String,
+      required: [true, 'Medical Registration Number is required'],
+      unique: true,
+      trim: true,
+    },
+    
+    // ---> CLINIC/HOSPITAL INFO <---
     designation: {
       type: String,
       trim: true
     },
-    hospitalName: {
+    clinicName: {
       type: String,
+      required: [true, 'Clinic/Hospital Name is required'],
+      trim: true
+    },
+    clinicAddress: {
+      type: String,
+      required: [true, 'Clinic/Hospital Address is required'],
       trim: true
     },
     workingLocation: {
@@ -31,31 +45,68 @@ const doctorSchema = new mongoose.Schema(
 
     qualifications: [
       {
-        degree: String,
+        degree: {
+          type: String,
+          enum: ['MBBS', 'MD', 'MS', 'DM', 'MCh', 'DNB', 'Other'],
+          required: true
+        },
         institution: String,
         yearCompleted: Number,
       }
     ],
     experienceYears: {
       type: Number,
-      required: true,
-      default: 0,
+      required: [true, 'Years of Experience is required'],
+      min: 0,
     },
     consultationFee: {
       type: Number,
       required: [true, 'Consultation fee is required'],
+      min: 0,
     },
     bio: {
       type: String,
       trim: true,
     },
-    partner: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Partner',
+    
+    // ---> REGISTRATION DOCUMENTS <---
+    registrationDocuments: {
+      medicalLicense: {
+        url: String,
+        uploadedAt: Date,
+      },
+      degreeCertificate: {
+        url: String,
+        uploadedAt: Date,
+      },
+      governmentIdProof: {
+        url: String,
+        uploadedAt: Date,
+      }
     },
+    
+    // ---> VERIFICATION & APPROVAL STATUS <---
+    verificationStatus: {
+      type: String,
+      enum: ['Pending', 'Under Review', 'Approved', 'Rejected'],
+      default: 'Pending'
+    },
+    verificationRejectionReason: {
+      type: String,
+      default: null
+    },
+    verificationNotes: {
+      type: String,
+      default: null
+    },
+    
     isVerified: {
       type: Boolean,
       default: false, 
+    },
+    partner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Partner',
     },
     averageRating: {
       type: Number,

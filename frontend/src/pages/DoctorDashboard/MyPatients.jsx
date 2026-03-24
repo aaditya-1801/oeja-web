@@ -150,7 +150,8 @@ const MyPatients = () => {
   );
 
   return (
-    <div className="flex bg-slate-50 min-h-screen">
+    // ---> THE FIX: Changed 'min-h-screen' to 'pt-20' and inline style for minHeight <---
+    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
       
       <div className="flex-1 p-8">

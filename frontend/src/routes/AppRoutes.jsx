@@ -4,7 +4,9 @@ import RoleRoute from './RoleRoute';
 
 // Auth Pages
 import Login from '../pages/Auth/Login'; 
-import Register from '../pages/Auth/Register'; 
+import Register from '../pages/Auth/Register';
+import DoctorRegister from '../pages/Auth/DoctorRegister'; 
+import PartnerRegister from '../pages/Auth/PartnerRegister'; 
 
 // Patient Pages
 import PatientHome from '../pages/PatientDashboard/PatientHome';
@@ -20,19 +22,14 @@ import MyPatients from '../pages/DoctorDashboard/MyPatients';
 import DoctorProfile from '../pages/DoctorDashboard/DoctorProfile'; 
 
 // Partner Pages
-import PartnerHome from '../pages/PartnerDashboard/PartnerHome'; // <-- NEW IMPORT
+import PartnerHome from '../pages/PartnerDashboard/PartnerHome'; 
 
 // Admin Pages
-import AdminHome from '../pages/AdminDashboard/AdminHome'; // <-- NEW IMPORT
+import AdminHome from '../pages/AdminDashboard/AdminHome';
+import AdminDoctorVerification from '../pages/AdminDashboard/AdminDoctorVerification';
 
 // Home Page
 import LandingPage from '../pages/Home/LandingPage';
-
-const Placeholder = ({ title }) => (
-  <div className="flex items-center justify-center h-screen text-2xl font-bold text-slate-700 bg-slate-50">
-    {title}
-  </div>
-);
 
 const AppRoutes = () => {
   return (
@@ -40,10 +37,11 @@ const AppRoutes = () => {
       {/* 1. Public Routes */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<Login />} /> 
-      <Route path="/register" element={<Register />} /> 
-      <Route path="/unauthorized" element={<Placeholder title="403 - Unauthorized Access" />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/register-doctor" element={<DoctorRegister />} />
+      <Route path="/register-partner" element={<PartnerRegister />} />
 
-      {/* 2. Protected Routes (PrivateRoute handles Auth + Partner Approval Check) */}
+      {/* 2. Protected Routes */}
       <Route element={<PrivateRoute />}>
       
         {/* Patient Only */}
@@ -65,12 +63,13 @@ const AppRoutes = () => {
 
         {/* Admin Only */}
         <Route element={<RoleRoute allowedRoles={['Admin']} />}>
-          <Route path="/admin/dashboard" element={<AdminHome />} /> {/* <-- REPLACED PLACEHOLDER */}
+          <Route path="/admin/dashboard" element={<AdminHome />} />
+          <Route path="/admin/doctors" element={<AdminDoctorVerification />} />
         </Route>
 
         {/* Partner Only */}
         <Route element={<RoleRoute allowedRoles={['Partner']} />}>
-          <Route path="/partner/dashboard" element={<PartnerHome />} /> {/* <-- REPLACED PLACEHOLDER */}
+          <Route path="/partner/dashboard" element={<PartnerHome />} />
         </Route>
 
       </Route>
