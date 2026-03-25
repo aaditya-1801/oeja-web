@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import { 
   HeartPulse, Activity, Stethoscope, ShieldCheck, 
   ArrowRight, CheckCircle2, Syringe, Truck, 
@@ -9,6 +10,18 @@ import Footer from '../../components/common/Footer';
 
 const LandingPage = () => {
   const [activeTab, setActiveTab] = useState('mission');
+  const { isAuthenticated, role } = useSelector((state) => state.auth);
+
+  if (isAuthenticated) {
+    let dashboardLink = '/';
+    switch (role) {
+      case 'Patient': dashboardLink = '/patient/dashboard'; break;
+      case 'Doctor': dashboardLink = '/doctor/dashboard'; break;
+      case 'Admin': dashboardLink = '/admin/dashboard'; break;
+      case 'Partner': dashboardLink = '/partner/dashboard'; break;
+    }
+    return <Navigate to={dashboardLink} replace />;
+  }
 
   // Smooth scroll for hero buttons
   const scrollToSection = (id) => {
