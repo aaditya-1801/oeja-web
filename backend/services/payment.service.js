@@ -1,9 +1,12 @@
 import Razorpay from 'razorpay';
 import dotenv from 'dotenv';
 
-dotenv.config();
+dotenv.config(); 
 
-const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
+const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = {
+  RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
+  RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET
+};
 
 if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
   throw new Error(

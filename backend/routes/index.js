@@ -12,6 +12,7 @@ import reviewRoutes from './review.routes.js';
 import uploadRoutes from './upload.routes.js';
 import paymentRoutes from './payment.routes.js';
 import notificationRoutes from './notification.route.js';
+import askDocRoutes from './askdoc.routes.js';
 
 const router = express.Router();
 
@@ -36,7 +37,7 @@ router.use('/admin', adminRoutes); // <--- Perfectly mounted here!
 router.use('/analytics', analyticsRoutes);
 router.use('/partner', partnerRoutes);
 router.use('/payments', paymentRoutes);
-
+router.use('/askdoc', askDocRoutes);
 // Utility & System Routes
 router.use('/upload', uploadRoutes);
 router.use('/notifications', notificationRoutes);
