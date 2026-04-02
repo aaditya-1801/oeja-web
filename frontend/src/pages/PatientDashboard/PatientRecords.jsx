@@ -9,6 +9,10 @@ const PatientRecords = () => {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState(null); // Tracks which PDF is generating
+  const [file, setFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+
+
 
   useEffect(() => {
     const fetchMyRecords = async () => {
@@ -63,6 +67,33 @@ const PatientRecords = () => {
       setDownloadingId(null);
     }
   };
+  // --- FILE UPLOAD FUNCTION ---
+const handleUpload = async () => {
+  if (!file) {
+    alert("Please select a file first");
+    return;
+  }
+
+  try {
+    setUploading(true);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    await api.post("/medical-records/upload", formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    });
+
+    alert("File uploaded successfully");
+  } catch (err) {
+    console.error(err);
+    alert("Upload failed");
+  } finally {
+    setUploading(false);
+  }
+};
 
   if (loading) return (
     <div className="flex bg-slate-50 min-h-screen">
@@ -83,7 +114,23 @@ const PatientRecords = () => {
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">My Prescriptions</h1>
             <p className="text-slate-600">View digital prescriptions and clinical notes from your doctors.</p>
           </div>
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 mb-6">
+          <h2 className="text-lg font-bold mb-4">Upload Medical Record</h2>
 
+          <input
+            type="file"
+            onChange={(e) => setFile(e.target.files[0])}
+            className="mb-4"
+          />
+
+          <button
+            onClick={handleUpload}
+            disabled={uploading}
+            className="px-4 py-2 bg-indigo-600 text-white rounded-lg"
+          >
+            {uploading ? "Uploading..." : "Upload"}
+          </button>
+        </div>
           {records.length === 0 ? (
             <div className="bg-white border-2 border-dashed border-slate-200 rounded-2xl py-20 text-center">
               <FileText className="w-12 h-12 text-slate-300 mx-auto mb-4" />

@@ -42,8 +42,10 @@ const AppRoutes = () => {
       <Route path="/register-doctor" element={<DoctorRegister />} />
       <Route path="/register-partner" element={<PartnerRegister />} />
       <Route path="/askdoc" element={<AskDocPage />} />
+      <Route path="/patient/records" element={<PatientRecords />} />
 
       {/* 2. Protected Routes */}
+      
       <Route element={<PrivateRoute />}>
       
         {/* Patient Only */}
@@ -52,7 +54,7 @@ const AppRoutes = () => {
           <Route path="/patient/appointments/book" element={<BookAppointment />} />
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
-          <Route path="/patient/records" element={<PatientRecords />} />
+          
         </Route>
 
         {/* Doctor Only */}
