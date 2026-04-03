@@ -60,14 +60,23 @@ const partnerSchema = new mongoose.Schema(
       is24x7: { type: Boolean, default: false }
     },
     isVerified: { type: Boolean, default: false },
+    verificationStatus: {
+      type: String,
+      enum: ['Pending', 'Fully Operational', 'Rejected'],
+      default: 'Pending'
+    },
 
     // ==========================================
     // ROLE-SPECIFIC DATA BLOCKS
     // ==========================================
     hospitalDetails: {
       associatedDoctors: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Doctor' }],
-      totalBeds: { type: Number, default: 0 },
-      availableBeds: { type: Number, default: 0 }
+      beds: {
+        totalICUBeds: { type: Number, default: 0 },
+        availableICUBeds: { type: Number, default: 0 },
+        totalGeneralBeds: { type: Number, default: 0 },
+        availableGeneralBeds: { type: Number, default: 0 }
+      }
     },
     ambulanceDetails: {
       vehicleNumber: { type: String, default: '' },

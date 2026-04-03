@@ -21,6 +21,27 @@ export const getPartnerProfile = async (req, res) => {
   }
 };
 
+// @desc    Get Partner dashboard stats
+// @route   GET /api/partner/stats
+// @access  Private (Partner only)
+export const getPartnerStats = async (req, res) => {
+  try {
+    const partner = await Partner.findOne({ user: req.user._id });
+    if (!partner) {
+      return res.status(404).json({ message: 'Partner not found' });
+    }
+
+    const activeStaff = partner.hospitalDetails?.associatedDoctors?.length || 0;
+    // TODO: Replace with actual service requests model when available
+    const serviceRequests = 0;
+    const verificationStatus = partner.verificationStatus || 'Pending';
+
+    res.json({ activeStaff, serviceRequests, verificationStatus });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // @desc    Add a Doctor to the Partner's facility (Hospitals/Clinics only)
 // @route   POST /api/partner/doctors
 // @access  Private (Partner only)
@@ -72,6 +93,7 @@ export const updatePartnerProfile = async (req, res) => {
 
     const { 
       clinicName, 
+      officialPhone,
       address, 
       facilities, 
       operatingHours, 
@@ -82,6 +104,7 @@ export const updatePartnerProfile = async (req, res) => {
     
     // 1. Update general shared details
     if (clinicName) partner.clinicName = clinicName;
+    if (officialPhone) partner.officialPhone = officialPhone;
     if (facilities) partner.facilities = facilities;
     
     // Safely merge nested objects like address and operatingHours
@@ -94,8 +117,12 @@ export const updatePartnerProfile = async (req, res) => {
 
     // 2. Update Role-Specific details dynamically based on partner type
     if (partner.partnerType === 'Hospital' && hospitalDetails) {
-      partner.hospitalDetails.totalBeds = hospitalDetails.totalBeds ?? partner.hospitalDetails.totalBeds;
-      partner.hospitalDetails.availableBeds = hospitalDetails.availableBeds ?? partner.hospitalDetails.availableBeds;
+      partner.hospitalDetails.beds = {
+        totalICUBeds: hospitalDetails.totalICUBeds ?? partner.hospitalDetails.beds.totalICUBeds,
+        availableICUBeds: hospitalDetails.availableICUBeds ?? partner.hospitalDetails.beds.availableICUBeds,
+        totalGeneralBeds: hospitalDetails.totalGeneralBeds ?? partner.hospitalDetails.beds.totalGeneralBeds,
+        availableGeneralBeds: hospitalDetails.availableGeneralBeds ?? partner.hospitalDetails.beds.availableGeneralBeds
+      };
     } 
     else if (partner.partnerType === 'Ambulance' && ambulanceDetails) {
       partner.ambulanceDetails.vehicleNumber = ambulanceDetails.vehicleNumber ?? partner.ambulanceDetails.vehicleNumber;
