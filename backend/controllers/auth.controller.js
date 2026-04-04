@@ -72,7 +72,7 @@ export const loginUser = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
-};
+};``
 
 // @desc    Register a new doctor with documents
 // @route   POST /api/auth/register-doctor

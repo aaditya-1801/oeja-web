@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
-import { Bell, LogOut, LayoutDashboard, HeartPulse, Menu, X } from 'lucide-react';
+import { Bell, LogOut, LayoutDashboard, HeartPulse, Menu, MessageCircle, X } from 'lucide-react';
 import api from '../../services/api';
 
 const Navbar = () => {
@@ -19,6 +19,9 @@ const Navbar = () => {
 
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
   const isHomePage = location.pathname === '/';
+  const isPatientDashboardRoute =
+    isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
+  const showAskDocCta = isHomePage || isPatientDashboardRoute;
 
   // --- 1. DYNAMIC SCROLL EFFECT ---
   useEffect(() => {
@@ -142,6 +145,12 @@ const Navbar = () => {
                   Hello, {user?.firstName}
                 </span>
 
+                {showAskDocCta ? (
+                  <Link to="/askdoc" className={`flex items-center px-4 py-2 text-sm font-bold rounded-xl transition-colors ${isTransparent ? 'text-white bg-white/10 hover:bg-white/20' : 'text-cyan-700 bg-cyan-50 hover:bg-cyan-100'}`}>
+                    <MessageCircle className="w-4 h-4 mr-2" /> AskDoc
+                  </Link>
+                ) : null}
+
                 {/* Notification Bell */}
                 <div className="relative" ref={notificationRef}>
                   <button 
@@ -194,6 +203,11 @@ const Navbar = () => {
               </>
             ) : (
               <>
+                {showAskDocCta ? (
+                  <Link to="/askdoc" className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${isTransparent ? 'text-white hover:bg-white/10' : 'text-cyan-700 hover:bg-cyan-50'}`}>
+                    AskDoc
+                  </Link>
+                ) : null}
                 <Link to="/login" className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${isTransparent ? 'text-white hover:bg-white/10' : 'text-slate-700 hover:bg-slate-100'}`}>
                   Sign In
                 </Link>
@@ -222,12 +236,20 @@ const Navbar = () => {
               <button onClick={() => handleNavClick('services')} className="text-left text-slate-700 font-bold py-2">Services</button>
               <button onClick={() => handleNavClick('about')} className="text-left text-slate-700 font-bold py-2">About Us</button>
               <div className="h-px bg-slate-100 my-2"></div>
+              {showAskDocCta ? (
+                <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} className="text-center bg-cyan-50 text-cyan-700 font-bold py-3 rounded-xl">AskDoc</Link>
+              ) : null}
               <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} className="text-center bg-slate-100 text-slate-800 font-bold py-3 rounded-xl">Sign In</Link>
               <Link to="/register" onClick={() => setIsMobileMenuOpen(false)} className="text-center bg-gradient-to-r from-indigo-600 to-cyan-500 text-white font-bold py-3 rounded-xl">Register</Link>
             </>
           ) : (
             <>
                <span className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-2">Menu</span>
+               {showAskDocCta ? (
+                 <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center text-cyan-700 font-bold py-2">
+                   <MessageCircle className="w-5 h-5 mr-3" /> AskDoc
+                 </Link>
+               ) : null}
                <Link to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} className="flex items-center text-slate-700 font-bold py-2">
                  <LayoutDashboard className="w-5 h-5 mr-3 text-indigo-500" /> Dashboard
                </Link>

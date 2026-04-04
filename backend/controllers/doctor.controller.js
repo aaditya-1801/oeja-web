@@ -144,3 +144,67 @@ export const updateDoctorSchedule = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+// @desc    Get all verified doctors who are currently online (for AskDoc)
+// @route   GET /api/askdoc/doctors/available
+// @access  Private (Patient or Guest)
+export const getAvailableDoctors = async (req, res) => {
+  try {
+    const doctors = await Doctor.find({
+      isOnline: true,
+      isVerified: true,
+      verificationStatus: 'Approved',
+    }).populate('user', 'firstName lastName phone');
+
+    if (!doctors.length) {
+      return res.status(200).json({ 
+        message: 'No doctors are available at the moment. Please try again shortly.',
+        doctors: [] 
+      });
+    }
+
+    // Return only what the frontend needs for the selection screen
+    const result = doctors.map(doc => ({
+      _id: doc._id,
+      name: `${doc.user.firstName} ${doc.user.lastName}`,
+      specialization: doc.specialization,
+      experienceYears: doc.experienceYears,
+      consultationFee: doc.consultationFee,
+      averageRating: doc.averageRating,
+      totalReviews: doc.totalReviews,
+      bio: doc.bio,
+    }));
+
+    res.status(200).json({ doctors: result });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Doctor toggles their online status for AskDoc
+// @route   PUT /api/doctors/online-status
+// @access  Private (Doctor only)
+export const toggleOnlineStatus = async (req, res) => {
+  try {
+    const { isOnline } = req.body;
+
+    if (typeof isOnline !== 'boolean') {
+      return res.status(400).json({ message: 'isOnline must be a boolean' });
+    }
+
+    const doctor = await Doctor.findOne({ user: req.user._id });
+    if (!doctor) {
+      return res.status(404).json({ message: 'Doctor profile not found' });
+    }
+
+    doctor.isOnline = isOnline;
+    await doctor.save();
+
+    res.status(200).json({ 
+      message: `You are now ${isOnline ? 'online' : 'offline'}`,
+      isOnline: doctor.isOnline 
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
