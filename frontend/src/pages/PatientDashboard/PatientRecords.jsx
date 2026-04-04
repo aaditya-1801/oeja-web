@@ -70,7 +70,7 @@ const PatientRecords = () => {
   // --- FILE UPLOAD FUNCTION ---
 const handleUpload = async () => {
   if (!file) {
-    alert("Please select a file first");
+    alert("Please select a file");
     return;
   }
 
@@ -80,13 +80,12 @@ const handleUpload = async () => {
     const formData = new FormData();
     formData.append("file", file);
 
-    await api.post("/medical-records/upload", formData, {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
-    });
+    await api.post("/medical-records/upload", formData);
 
-    alert("File uploaded successfully");
+    alert("Upload successful");
+
+    window.location.reload(); 
+
   } catch (err) {
     console.error(err);
     alert("Upload failed");
@@ -219,7 +218,19 @@ const handleUpload = async () => {
                           <p className="text-sm text-slate-700 italic">"{record.notes || record.doctorNotes}"</p>
                         </div>
                       )}
-                    </div>
+                      {record.fileUrl && (
+                        <div className="mt-4">
+                          <a
+                            href={record.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-600 underline font-medium"
+                          >
+                            View Uploaded File
+                          </a>
+                        </div>
+                      )}
+                   </div>
                   </div>
                   {/* END PDF CAPTURE AREA */}
                   

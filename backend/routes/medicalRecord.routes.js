@@ -1,10 +1,12 @@
 import express from 'express';
 import { 
   createMedicalRecord, 
-  getPatientRecords 
+  getPatientRecords,
+  uploadMedicalRecord 
 } from '../controllers/medicalRecord.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
+import upload from '../middleware/upload.js';
 
 const router = express.Router();
 
@@ -30,6 +32,13 @@ router.get(
   protect, 
   authorizeRoles('Doctor', 'Patient', 'Admin'), 
   getPatientRecords
+);
+
+router.post(
+  '/upload',
+  protect,
+  upload.single("file"),
+  uploadMedicalRecord
 );
 
 export default router;
