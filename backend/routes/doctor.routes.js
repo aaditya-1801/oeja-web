@@ -5,7 +5,8 @@ import {
   getMyPatients,
   getDoctorSchedule,     
   updateDoctorSchedule,
-  updateDoctorProfile    // <-- ADD THIS IMPORT
+  updateDoctorProfile,    // <-- ADD THIS IMPORT
+  toggleOnlineStatus
 } from '../controllers/doctor.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -86,5 +87,16 @@ router.get(
   protect, 
   getAllDoctors
 );
+
+/** 
+ * @route PUT /api/doctors/online-status
+ * @desc Update doctor's online status (for telemedicine)
+ * @access Private (Doctor only)
+ */
+router.put(
+  '/online-status',
+  protect,
+  toggleOnlineStatus
+)
 
 export default router;

@@ -141,7 +141,11 @@ const doctorSchema = new mongoose.Schema(
           default: '17:00',
         },
       }
-    ]
+    ],
+    isOnline: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

@@ -60,3 +60,42 @@ export const getPatientRecords = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+  // upload fucntion 
+export const uploadMedicalRecord = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "No file uploaded" });
+    }
+
+    // Find the patient profile linked to this user
+    const Patient = (await import('../models/Patient.js')).default;
+    const patient = await Patient.findOne({ user: req.user._id });
+    if (!patient) {
+      return res.status(404).json({ message: "Patient profile not found" });
+    }
+
+    // Build file URL:
+    // - Cloudinary gives req.file.path directly as a full URL
+    // - Local multer gives a relative path, so we build a full URL
+    const fileUrl = req.file.path.startsWith('http')
+      ? req.file.path
+      : `${req.protocol}://${req.get('host')}/${req.file.path.replace(/\\/g, '/')}`;
+
+    const newRecord = await MedicalRecord.create({
+      patient: patient._id,       // ← use patient profile _id, not user _id
+      fileUrl,
+      recordType: "Uploaded Document",
+      diagnosis: "Uploaded Report",
+    });
+
+    res.status(201).json({
+      message: "File uploaded & saved",
+      record: newRecord,
+    });
+
+  } catch (error) {
+    console.error("Upload error:", error);
+    res.status(500).json({ message: error.message || "Upload failed" });
+  }
+};

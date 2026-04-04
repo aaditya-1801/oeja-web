@@ -1,9 +1,17 @@
 import Razorpay from 'razorpay';
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
+dotenv.config({ path: path.join(__dirname, '../../backend-.env') });
+
+const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = {
+  RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
+  RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET
+};
 
 if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
   throw new Error(

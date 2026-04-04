@@ -7,6 +7,7 @@ import Login from '../pages/Auth/Login';
 import Register from '../pages/Auth/Register';
 import DoctorRegister from '../pages/Auth/DoctorRegister'; 
 import PartnerRegister from '../pages/Auth/PartnerRegister'; 
+import AskDocPage from '../pages/AskDoc/AskDocPage';
 
 // Patient Pages
 import PatientHome from '../pages/PatientDashboard/PatientHome';
@@ -41,8 +42,11 @@ const AppRoutes = () => {
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
       <Route path="/register-partner" element={<PartnerRegister />} />
+      <Route path="/askdoc" element={<AskDocPage />} />
+      
 
       {/* 2. Protected Routes */}
+      
       <Route element={<PrivateRoute />}>
       
         {/* Patient Only */}
@@ -52,6 +56,7 @@ const AppRoutes = () => {
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
           <Route path="/patient/records" element={<PatientRecords />} />
+          
         </Route>
 
         {/* Doctor Only */}

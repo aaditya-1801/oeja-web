@@ -1,3 +1,4 @@
+// models/MedicalRecord.js
 import mongoose from 'mongoose';
 
 const medicalRecordSchema = new mongoose.Schema(
@@ -10,32 +11,42 @@ const medicalRecordSchema = new mongoose.Schema(
     doctor: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Doctor',
-      required: true,
+      required: false,   
     },
     appointment: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Appointment',
-      // Optional: links this record to a specific booking
+    },
+    fileUrl: {
+      type: String,
     },
     recordType: {
       type: String,
-      enum: ['Prescription', 'Visit Note', 'Lab Result'],
+      enum: ['Prescription', 'Visit Note', 'Lab Result', 'Uploaded Document'],
       default: 'Prescription',
     },
     diagnosis: {
       type: String,
-      required: true,
+      required: false,   
+      default: '',
     },
-    // The Digital Prescription Array
     medications: [
       {
         name: { type: String, required: true },
-        dosage: { type: String, required: true }, // e.g., "500mg"
-        frequency: { type: String, required: true }, // e.g., "Twice a day"
-        duration: { type: String, required: true }, // e.g., "5 days"
+        dosage: { type: String, required: true },
+        frequency: { type: String, required: true },
+        duration: { type: String, required: true },
       }
     ],
     doctorNotes: {
+      type: String,
+      default: '',
+    },
+    condition: {
+      type: String,
+      default: '',
+    },
+    notes: {
       type: String,
       default: '',
     }
@@ -44,5 +55,4 @@ const medicalRecordSchema = new mongoose.Schema(
 );
 
 const MedicalRecord = mongoose.model('MedicalRecord', medicalRecordSchema);
-
 export default MedicalRecord;
