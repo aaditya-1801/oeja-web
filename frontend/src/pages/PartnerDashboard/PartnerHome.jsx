@@ -1,10 +1,39 @@
 import { useSelector } from 'react-redux';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
 import { Building2, Users, Activity, Plus } from 'lucide-react';
+import api from '../../services/api';
 
 const PartnerHome = () => {
   // Use the Redux state to display actual user info
   const { user } = useSelector((state) => state.auth);
+  const navigate = useNavigate();
+
+  const [stats, setStats] = useState({ activeStaff: 0, serviceRequests: 0, verificationStatus: 'Pending' });
+  const [statsLoading, setStatsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      setStatsLoading(true);
+      try {
+        const res = await api.get('/partner/stats');
+        setStats(res.data);
+      } catch (err) {
+        console.error('Could not load partner stats:', err.response?.data?.message || err.message);
+      } finally {
+        setStatsLoading(false);
+      }
+    };
+
+    fetchStats();
+  }, []);
+
+  const getStatusClass = (status) => {
+    if (status === 'Fully Operational') return 'bg-emerald-100 text-emerald-700 border-emerald-200';
+    if (status === 'Pending') return 'bg-amber-100 text-amber-700 border-amber-200';
+    return 'bg-rose-100 text-rose-700 border-rose-200';
+  };
 
   return (
     <div className="flex bg-slate-50" style={{ minHeight: 'calc(100vh - 4rem)' }}>
@@ -29,18 +58,29 @@ const PartnerHome = () => {
               </div>
               <div>
                 <p className="text-sm text-slate-500 font-bold uppercase tracking-wider">Active Staff</p>
-                <p className="text-2xl font-black text-slate-900">0</p>
+                <p className="text-2xl font-black text-slate-900">{statsLoading ? '...' : stats.activeStaff}</p>
               </div>
             </div>
-            
-            {/* Placeholder for future metrics like Bookings or Fleet */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4 opacity-60">
+
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4 hover:shadow-md transition-shadow">
               <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
                 <Activity className="w-6 h-6" />
               </div>
               <div>
                 <p className="text-sm text-slate-500 font-bold uppercase tracking-wider">Service Requests</p>
-                <p className="text-2xl font-black text-slate-900">0</p>
+                <p className="text-2xl font-black text-slate-900">{statsLoading ? '...' : stats.serviceRequests}</p>
+              </div>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4 hover:shadow-md transition-shadow">
+              <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center">
+                <Building2 className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-sm text-slate-500 font-bold uppercase tracking-wider">Verification</p>
+                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${getStatusClass(stats.verificationStatus)}`}>
+                  {statsLoading ? '...' : stats.verificationStatus}
+                </span>
               </div>
             </div>
           </div>
@@ -54,7 +94,7 @@ const PartnerHome = () => {
               <p className="text-slate-600 mb-6 text-sm">
                 Update your facility details, available beds, or ambulance availability to keep your listing current.
               </p>
-              <button className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 hover:-translate-y-0.5 transition-all shadow-lg shadow-indigo-100">
+              <button onClick={() => navigate('/partner/dashboard/manage')} className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 hover:-translate-y-0.5 transition-all shadow-lg shadow-indigo-100">
                 Update Facility Info
               </button>
             </div>
