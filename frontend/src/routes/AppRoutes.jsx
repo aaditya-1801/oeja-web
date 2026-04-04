@@ -23,7 +23,8 @@ import MyPatients from '../pages/DoctorDashboard/MyPatients';
 import DoctorProfile from '../pages/DoctorDashboard/DoctorProfile'; 
 
 // Partner Pages
-import PartnerHome from '../pages/PartnerDashboard/PartnerHome'; 
+import PartnerHome from '../pages/PartnerDashboard/PartnerHome';
+import ManageServices from '../pages/PartnerDashboard/ManageServices';
 
 // Admin Pages
 import AdminHome from '../pages/AdminDashboard/AdminHome';
@@ -75,6 +76,7 @@ const AppRoutes = () => {
         {/* Partner Only */}
         <Route element={<RoleRoute allowedRoles={['Partner']} />}>
           <Route path="/partner/dashboard" element={<PartnerHome />} />
+          <Route path="/partner/dashboard/manage" element={<ManageServices />} />
         </Route>
 
       </Route>
