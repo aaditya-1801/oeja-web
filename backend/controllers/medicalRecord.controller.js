@@ -61,6 +61,8 @@ export const getPatientRecords = async (req, res) => {
 // @access  Private (Patient only)
 export const uploadMedicalRecord = async (req, res) => {
   try {
+    console.log("FILE RECEIVED:", req.file); 
+    console.log("CLOUDINARY CONFIG:", process.env.CLOUDINARY_CLOUD_NAME); 
     if (!req.file) {
       return res.status(400).json({ message: "No file uploaded" });
     }

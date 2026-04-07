@@ -21,7 +21,15 @@ router.post('/', protect, authorizeRoles('Doctor'), createMedicalRecord);
 router.get('/patient/:patientId', protect, authorizeRoles('Doctor', 'Patient', 'Admin'), getPatientRecords);
 
 // Patient uploads a record
-router.post('/upload', protect, upload.single("file"), uploadMedicalRecord);
+router.post('/upload', protect, (req, res, next) => {
+  upload.single("file")(req, res, (err) => {
+    if (err) {
+      console.error("MULTER/CLOUDINARY ERROR:", err); // This will show exact error
+      return res.status(500).json({ message: err.message });
+    }
+    next();
+  });
+}, uploadMedicalRecord);
 
 // Doctor requests access to patient records
 router.post('/request-access', protect, authorizeRoles('Doctor'), requestAccess);

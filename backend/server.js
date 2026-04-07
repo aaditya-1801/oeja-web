@@ -10,7 +10,6 @@ import { errorHandler, notFound } from './middleware/error.middleware.js';
 
 // Load environment variables
 dotenv.config({ path: '../backend-.env' });
-
 // Connect to MongoDB
 connectDB();
 

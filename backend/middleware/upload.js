@@ -1,20 +1,20 @@
 
 import multer from 'multer';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
-import { v2 as cloudinary } from 'cloudinary';
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+import cloudinary from '../config/cloudinary.js';
 
 const storage = new CloudinaryStorage({
   cloudinary,
-  params: {
+  params: async (req, file) => {
+    const isPDF = file.mimetype === 'application/pdf';
+    const originalName = file.originalname.replace(/\s+/g, '-');
+    return{
     folder: 'swasthsetu/medical-records',
     allowed_formats: ['jpg', 'jpeg', 'png', 'pdf'],
-    resource_type: 'auto',
+    resource_type: isPDF ? 'raw' : 'image',
+    format: isPDF ? 'pdf' : undefined,
+    public_id: `${Date.now()}-${originalName}`,
+    };
   },
 });
 
