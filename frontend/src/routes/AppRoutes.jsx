@@ -23,7 +23,8 @@ import MyPatients from '../pages/DoctorDashboard/MyPatients';
 import DoctorProfile from '../pages/DoctorDashboard/DoctorProfile'; 
 
 // Partner Pages
-import PartnerHome from '../pages/PartnerDashboard/PartnerHome'; 
+import PartnerHome from '../pages/PartnerDashboard/PartnerHome';
+import ManageServices from '../pages/PartnerDashboard/ManageServices';
 
 // Admin Pages
 import AdminHome from '../pages/AdminDashboard/AdminHome';
@@ -42,8 +43,10 @@ const AppRoutes = () => {
       <Route path="/register-doctor" element={<DoctorRegister />} />
       <Route path="/register-partner" element={<PartnerRegister />} />
       <Route path="/askdoc" element={<AskDocPage />} />
+      
 
       {/* 2. Protected Routes */}
+      
       <Route element={<PrivateRoute />}>
       
         {/* Patient Only */}
@@ -53,6 +56,7 @@ const AppRoutes = () => {
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
           <Route path="/patient/records" element={<PatientRecords />} />
+          
         </Route>
 
         {/* Doctor Only */}
@@ -72,6 +76,7 @@ const AppRoutes = () => {
         {/* Partner Only */}
         <Route element={<RoleRoute allowedRoles={['Partner']} />}>
           <Route path="/partner/dashboard" element={<PartnerHome />} />
+          <Route path="/partner/dashboard/manage" element={<ManageServices />} />
         </Route>
 
       </Route>

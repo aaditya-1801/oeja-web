@@ -9,12 +9,12 @@ import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 
 // Load environment variables
-dotenv.config();
-
+dotenv.config({ path: '../backend-.env' });
 // Connect to MongoDB
 connectDB();
 
 const app = express();
+app.use(cors()); // allow all origins
 
 // --- MIDDLEWARE ---
 if (process.env.NODE_ENV === 'development') {
@@ -23,7 +23,7 @@ if (process.env.NODE_ENV === 'development') {
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(cors());
+app.use("/uploads", express.static("uploads"));
 
 // --- ROUTES ---
 // Mount all routes from the Master Router (r0)

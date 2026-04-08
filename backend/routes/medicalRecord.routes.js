@@ -1,35 +1,46 @@
 import express from 'express';
 import { 
   createMedicalRecord, 
-  getPatientRecords 
+  getPatientRecords,
+  uploadMedicalRecord,
+  requestAccess,
+  respondToAccessRequest,
+  getAccessRequests,
+  getApprovedPatientRecords
 } from '../controllers/medicalRecord.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
+import upload from '../middleware/upload.js';
 
 const router = express.Router();
 
-/**
- * @route   POST /api/medical-records
- * @desc    Submit a new digital prescription
- * @access  Private (Doctor only)
- */
-router.post(
-  '/', 
-  protect, 
-  authorizeRoles('Doctor'), 
-  createMedicalRecord
-);
+// Create prescription (Doctor only)
+router.post('/', protect, authorizeRoles('Doctor'), createMedicalRecord);
 
-/**
- * @route   GET /api/medical-records/patient/:patientId
- * @desc    Get a patient's prescription history
- * @access  Private (Doctor, Patient, Admin)
- */
-router.get(
-  '/patient/:patientId', 
-  protect, 
-  authorizeRoles('Doctor', 'Patient', 'Admin'), 
-  getPatientRecords
-);
+// Get patient records (Doctor, Patient, Admin)
+router.get('/patient/:patientId', protect, authorizeRoles('Doctor', 'Patient', 'Admin'), getPatientRecords);
+
+// Patient uploads a record
+router.post('/upload', protect, (req, res, next) => {
+  upload.single("file")(req, res, (err) => {
+    if (err) {
+      console.error("MULTER/CLOUDINARY ERROR:", err); // This will show exact error
+      return res.status(500).json({ message: err.message });
+    }
+    next();
+  });
+}, uploadMedicalRecord);
+
+// Doctor requests access to patient records
+router.post('/request-access', protect, authorizeRoles('Doctor'), requestAccess);
+
+// Patient approves or rejects access request
+router.put('/respond-access/:requestId', protect, authorizeRoles('Patient'), respondToAccessRequest);
+
+// Patient gets all access requests
+router.get('/access-requests', protect, authorizeRoles('Patient'), getAccessRequests);
+
+// Doctor views approved patient records
+router.get('/approved/:patientId', protect, authorizeRoles('Doctor'), getApprovedPatientRecords);
 
 export default router;

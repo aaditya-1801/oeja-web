@@ -31,7 +31,6 @@ router.use('/appointments', appointmentRoutes);
 router.use('/medical-records', medicalRecordRoutes);
 router.use('/lab-reports', labReportRoutes);
 router.use('/reviews', reviewRoutes);
-
 // Business & Platform Routes
 router.use('/admin', adminRoutes); // <--- Perfectly mounted here!
 router.use('/analytics', analyticsRoutes);

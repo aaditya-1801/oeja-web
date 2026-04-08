@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
-import { User, Search, Phone, Mail, FileText, X, Activity, Droplets, AlertCircle, Loader2 } from 'lucide-react';
+import { User, Search, Phone, Mail, FileText, X, Activity, Droplets, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import PrescriptionModal from '../../components/doctor/PrescriptionModal';
 
-// --- MODAL COMPONENT (Medical History) ---
 const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
   const [patientData, setPatientData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -30,8 +29,7 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
-        {/* Header */}
+      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden">
         <div className="flex justify-between items-center p-6 border-b bg-slate-50">
           <div className="flex items-center space-x-3">
             <div className="p-2 bg-blue-600 rounded-lg text-white">
@@ -43,8 +41,6 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
             <X className="w-5 h-5 text-slate-500" />
           </button>
         </div>
-
-        {/* Content */}
         <div className="p-8">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12">
@@ -53,7 +49,6 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
             </div>
           ) : patientData ? (
             <div className="space-y-6">
-              {/* Top Info Cards */}
               <div className="grid grid-cols-2 gap-6">
                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
                   <p className="text-xs font-semibold text-slate-400 uppercase mb-1 tracking-wider">Blood Group</p>
@@ -67,19 +62,15 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
                   <p className="text-slate-900 font-medium capitalize">{patientData.user?.gender || 'Not Specified'}</p>
                 </div>
               </div>
-
-              {/* Medical History Section */}
               <div>
                 <h4 className="flex items-center text-sm font-bold text-slate-900 mb-3 uppercase tracking-tight">
                   <AlertCircle className="w-4 h-4 mr-2 text-amber-500" />
                   Detailed History & Allergies
                 </h4>
                 <div className="p-5 bg-amber-50/40 border border-amber-100 rounded-xl text-slate-700 text-sm leading-relaxed italic">
-                  {patientData.medicalHistory || 'No previous medical history, surgeries, or chronic allergies recorded for this patient.'}
+                  {patientData.medicalHistory || 'No previous medical history recorded.'}
                 </div>
               </div>
-
-              {/* Contact Quick-View */}
               <div className="pt-4 border-t border-slate-100">
                 <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Primary Contact</p>
                 <p className="text-sm text-slate-600">{patientData.user?.email} • {patientData.user?.phone || 'No Phone'}</p>
@@ -89,13 +80,8 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
             <p className="text-center text-red-500">Failed to load patient data.</p>
           )}
         </div>
-
-        {/* Footer */}
         <div className="p-6 border-t bg-slate-50 flex justify-end">
-          <button 
-            onClick={onClose}
-            className="px-6 py-2.5 bg-slate-900 text-white rounded-lg font-medium hover:bg-slate-800 transition-colors shadow-sm"
-          >
+          <button onClick={onClose} className="px-6 py-2.5 bg-slate-900 text-white rounded-lg font-medium hover:bg-slate-800 transition-colors">
             Close Records
           </button>
         </div>
@@ -104,19 +90,15 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
   );
 };
 
-// --- MAIN PAGE COMPONENT ---
 const MyPatients = () => {
   const [patients, setPatients] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
-  
-  // Modal States
   const [selectedPatientId, setSelectedPatientId] = useState(null);
-  const [isModalOpen, setIsModalOpen] = useState(false); // For History Modal
-  
-  // NEW: Prescription Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [isRxModalOpen, setIsRxModalOpen] = useState(false);
   const [selectedPatientName, setSelectedPatientName] = useState('');
+  const [requestingId, setRequestingId] = useState(null);
 
   useEffect(() => {
     const fetchPatients = async () => {
@@ -137,35 +119,43 @@ const MyPatients = () => {
     setIsModalOpen(true);
   };
 
-  // NEW: Function to open Prescription Modal
   const openPrescription = (id, firstName, lastName) => {
     setSelectedPatientId(id);
     setSelectedPatientName(`${firstName} ${lastName}`);
     setIsRxModalOpen(true);
   };
 
-  const filteredPatients = patients.filter(p => 
+  const handleRequestAccess = async (patientId) => {
+    setRequestingId(patientId);
+    try {
+      await api.post('/medical-records/request-access', { patientId });
+      alert('Access request sent to patient successfully!');
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to send request';
+      alert(msg);
+    } finally {
+      setRequestingId(null);
+    }
+  };
+
+  const filteredPatients = patients.filter(p =>
     `${p.user?.firstName} ${p.user?.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
     p.user?.email.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
-    // ---> THE FIX: Changed 'min-h-screen' to 'pt-20' and inline style for minHeight <---
     <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
-      
       <div className="flex-1 p-8">
         <div className="max-w-6xl mx-auto">
-          {/* Header Area */}
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">My Patients</h1>
               <p className="text-slate-600 text-sm">Manage and view clinical records of your patient panel.</p>
             </div>
-            
             <div className="relative w-full md:w-80">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input 
+              <input
                 type="text"
                 placeholder="Search patients..."
                 className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all shadow-sm"
@@ -202,7 +192,6 @@ const MyPatients = () => {
                         </p>
                       </div>
                     </div>
-
                     <div className="space-y-3 mb-6">
                       <div className="flex items-center text-xs text-slate-500">
                         <Mail className="w-3.5 h-3.5 mr-3 text-slate-400" />
@@ -215,22 +204,35 @@ const MyPatients = () => {
                     </div>
                   </div>
 
-                  {/* UPDATED: Two Button Grid */}
-                  <div className="grid grid-cols-2 gap-2 mt-auto pt-4 border-t border-slate-100">
-                    <button 
-                      onClick={() => openMedicalRecords(patient._id)}
-                      className="w-full flex flex-col items-center justify-center py-2.5 bg-slate-50 text-slate-600 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all text-[10px] font-bold uppercase tracking-wider border border-slate-200"
+                  <div className="flex flex-col gap-2 mt-auto pt-4 border-t border-slate-100">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => openMedicalRecords(patient._id)}
+                        className="w-full flex flex-col items-center justify-center py-2.5 bg-slate-50 text-slate-600 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all text-[10px] font-bold uppercase tracking-wider border border-slate-200"
+                      >
+                        <Activity className="w-4 h-4 mb-1" />
+                        <span>History</span>
+                      </button>
+                      <button
+                        onClick={() => openPrescription(patient._id, patient.user?.firstName, patient.user?.lastName)}
+                        className="w-full flex flex-col items-center justify-center py-2.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider border border-indigo-100"
+                      >
+                        <FileText className="w-4 h-4 mb-1" />
+                        <span>Prescribe</span>
+                      </button>
+                    </div>
+                    {/* Request Access Button */}
+                    <button
+                      onClick={() => handleRequestAccess(patient._id)}
+                      disabled={requestingId === patient._id}
+                      className="w-full flex items-center justify-center py-2.5 bg-green-50 text-green-700 rounded-xl hover:bg-green-600 hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider border border-green-100 disabled:opacity-50"
                     >
-                      <Activity className="w-4 h-4 mb-1" />
-                      <span>History</span>
-                    </button>
-                    
-                    <button 
-                      onClick={() => openPrescription(patient._id, patient.user?.firstName, patient.user?.lastName)}
-                      className="w-full flex flex-col items-center justify-center py-2.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider border border-indigo-100"
-                    >
-                      <FileText className="w-4 h-4 mb-1" />
-                      <span>Prescribe</span>
+                      {requestingId === patient._id ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="w-4 h-4 mr-2" />
+                      )}
+                      {requestingId === patient._id ? 'Requesting...' : 'Request Record Access'}
                     </button>
                   </div>
                 </div>
@@ -240,14 +242,12 @@ const MyPatients = () => {
         </div>
       </div>
 
-      {/* REUSABLE MODALS */}
-      <PatientRecordModal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
+      <PatientRecordModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
         patientId={selectedPatientId}
       />
-
-      <PrescriptionModal 
+      <PrescriptionModal
         isOpen={isRxModalOpen}
         onClose={() => setIsRxModalOpen(false)}
         patientId={selectedPatientId}
