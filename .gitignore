@@ -6,7 +6,7 @@ jspm_packages/
 .env
 .env.*
 !.env.example
-
+backend-.env
 
 # Logs
 logs
