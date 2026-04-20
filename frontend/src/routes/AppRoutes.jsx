@@ -32,12 +32,18 @@ import AdminDoctorVerification from '../pages/AdminDashboard/AdminDoctorVerifica
 
 // Home Page
 import LandingPage from '../pages/Home/LandingPage';
+import TeamPage from '../pages/Team/TeamPage';          
+import CareersPage from '../pages/Careers/CareersPage'; 
+import ResearchPage from '../pages/Research/ResearchPage';
 
 const AppRoutes = () => {
   return (
     <Routes>
       {/* 1. Public Routes */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/team" element={<TeamPage />} />
+      <Route path="/careers" element={<CareersPage />} />   
+      <Route path="/research" element={<ResearchPage />} /> 
       <Route path="/login" element={<Login />} /> 
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
