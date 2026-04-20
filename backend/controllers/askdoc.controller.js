@@ -197,7 +197,11 @@ export const selectDoctor = async (req, res) => {
       date: new Date(),
       timeSlot: new Date().toTimeString().slice(0, 5), // current time as HH:MM
       symptoms: symptoms || "",
+      meetingId: meeting.meetingId,
       meetingLink: meeting.joinUrl,
+      startUrl: meeting.startUrl,
+      password: meeting.password,
+      provider: meeting.provider,
       status: "Accepted",
     };
 

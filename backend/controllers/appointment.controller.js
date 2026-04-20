@@ -4,6 +4,20 @@ import Doctor from '../models/Doctor.js';
 import Notification from '../models/Notification.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js'; 
 import { sendEmailNotification } from '../services/email.service.js'; 
+import { sendSms } from '../services/sms.service.js';
+import { createZoomMeeting } from '../services/zoom.service.js';
+
+const buildAppointmentStartTime = (dateValue, timeSlot) => {
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return null;
+
+  if (typeof timeSlot === 'string' && /^\d{2}:\d{2}$/.test(timeSlot)) {
+    const [hours, minutes] = timeSlot.split(':').map(Number);
+    date.setHours(hours, minutes, 0, 0);
+  }
+
+  return date.toISOString();
+};
 
 // @desc    Book a new appointment
 // @route   POST /api/appointments
@@ -112,9 +126,13 @@ export const updateAppointmentStatus = async (req, res) => {
     const appointment = await Appointment.findById(req.params.id)
       .populate({ 
         path: 'patient', 
-        populate: { path: 'user', select: '_id email firstName' } 
+        populate: { path: 'user', select: '_id email firstName lastName phone' } 
       })
-      .populate('doctor', 'specialization');
+      .populate({
+        path: 'doctor',
+        select: 'specialization user',
+        populate: { path: 'user', select: 'firstName lastName phone email' },
+      });
 
     if (!appointment) {
       return res.status(404).json({ message: 'Appointment not found' });
@@ -122,9 +140,35 @@ export const updateAppointmentStatus = async (req, res) => {
 
     // 1. Update Database Status
     appointment.status = status;
+
+    if (status === 'Accepted' && !appointment.meetingLink) {
+      const doctorName = appointment.doctor?.user
+        ? `Dr. ${appointment.doctor.user.firstName} ${appointment.doctor.user.lastName}`
+        : 'Doctor';
+      const patientName = appointment.patient?.user
+        ? `${appointment.patient.user.firstName} ${appointment.patient.user.lastName || ''}`.trim()
+        : 'Patient';
+
+      const meeting = await createZoomMeeting({
+        doctorName,
+        patientName,
+        startTime: buildAppointmentStartTime(appointment.date, appointment.timeSlot),
+      });
+
+      appointment.meetingId = meeting.meetingId;
+      appointment.meetingLink = meeting.joinUrl;
+      appointment.startUrl = meeting.startUrl;
+      appointment.password = meeting.password;
+      appointment.provider = meeting.provider;
+    }
+
     await appointment.save();
 
-    const message = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.`;
+    const baseMessage = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.`;
+    const zoomDetails = appointment.meetingLink
+      ? ` Join via Zoom: ${appointment.meetingLink}${appointment.password ? ` | Password: ${appointment.password}` : ''}`
+      : '';
+    const message = `${baseMessage}${zoomDetails}`;
     
     // 2. Create In-App Notification
     await Notification.create({
@@ -153,6 +197,16 @@ export const updateAppointmentStatus = async (req, res) => {
       }
     } catch (emailErr) {
       console.error("Email Service Warning:", emailErr.message);
+    }
+
+    // 5. SAFE SMS Handling for registered users (phone on User profile)
+    try {
+      const patientPhone = appointment.patient?.user?.phone;
+      if (patientPhone) {
+        await sendSms(patientPhone, message);
+      }
+    } catch (smsErr) {
+      console.error('SMS Service Warning:', smsErr.message);
     }
 
     res.json({ 
