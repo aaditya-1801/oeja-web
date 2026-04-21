@@ -138,10 +138,20 @@ export const updateAppointmentStatus = async (req, res) => {
       return res.status(404).json({ message: 'Appointment not found' });
     }
 
+    const previousStatus = appointment.status;
+    if (previousStatus === status) {
+      return res.status(200).json({
+        message: `Appointment is already marked as ${status}.`,
+        appointment,
+      });
+    }
+
+    const isAcceptTransition = status === 'Accepted' && previousStatus !== 'Accepted';
+
     // 1. Update Database Status
     appointment.status = status;
 
-    if (status === 'Accepted' && !appointment.meetingLink) {
+    if (isAcceptTransition && !appointment.meetingLink) {
       const doctorName = appointment.doctor?.user
         ? `Dr. ${appointment.doctor.user.firstName} ${appointment.doctor.user.lastName}`
         : 'Doctor';
@@ -165,10 +175,13 @@ export const updateAppointmentStatus = async (req, res) => {
     await appointment.save();
 
     const baseMessage = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.`;
-    const zoomDetails = appointment.meetingLink
+    const zoomDetails = status === 'Accepted' && appointment.meetingLink
       ? ` Join via Zoom: ${appointment.meetingLink}${appointment.password ? ` | Password: ${appointment.password}` : ''}`
       : '';
     const message = `${baseMessage}${zoomDetails}`;
+
+    const doctorZoomLink = appointment.startUrl || appointment.meetingLink;
+    const doctorMessage = `You accepted an appointment for ${appointment.testName || 'Consultation'}.${doctorZoomLink ? ` Zoom link: ${doctorZoomLink}` : ''}${appointment.password ? ` | Password: ${appointment.password}` : ''}`;
     
     // 2. Create In-App Notification
     await Notification.create({
@@ -183,6 +196,20 @@ export const updateAppointmentStatus = async (req, res) => {
         sendRealTimeNotification(appointment.patient.user._id.toString(), message);
       } catch (socketErr) {
         console.warn("Socket.io not connected, skipping real-time event.");
+      }
+    }
+
+    if (isAcceptTransition && appointment.doctor?.user?._id) {
+      await Notification.create({
+        recipient: appointment.doctor.user._id,
+        message: doctorMessage,
+        type: 'Appointment',
+      });
+
+      try {
+        sendRealTimeNotification(appointment.doctor.user._id.toString(), doctorMessage);
+      } catch (socketErr) {
+        console.warn('Socket.io not connected, skipping doctor real-time event.');
       }
     }
 
