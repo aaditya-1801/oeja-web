@@ -14,7 +14,6 @@ const Navbar = () => {
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const notificationRef = useRef(null);
 
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
@@ -23,14 +22,7 @@ const Navbar = () => {
     isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
   const showAskDocCta = isHomePage || isPatientDashboardRoute;
 
-  // --- 1. DYNAMIC SCROLL EFFECT ---
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  // --- 2. NOTIFICATION LOGIC ---
+  // --- 1. NOTIFICATION LOGIC ---
   const handleMarkAsRead = useCallback(async (id, isRead) => {
     if (isRead) return;
     try {
@@ -71,7 +63,7 @@ const Navbar = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // --- 3. NAVIGATION HELPERS ---
+  // --- 2. NAVIGATION HELPERS ---
   const handleLogout = () => {
     dispatch(logout());
     setNotifications([]); 
@@ -103,12 +95,10 @@ const Navbar = () => {
 
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
-  // --- 4. DYNAMIC STYLING CLASSES ---
-  // If on Homepage AND not scrolled, be transparent. Otherwise, be solid white.
-  const isTransparent = isHomePage && !scrolled;
-  const navBackground = isTransparent ? 'bg-transparent py-6' : 'bg-white/95 backdrop-blur-md shadow-sm py-3 border-b border-slate-200';
-  const textColor = isTransparent ? 'text-white/90 hover:text-white' : 'text-slate-600 hover:text-cyan-600';
-  const logoTextColor = isTransparent ? 'text-white' : 'text-slate-900';
+  // --- 3. NAVBAR STYLING CLASSES ---
+  const navBackground = 'bg-white/95 backdrop-blur-md shadow-sm py-3 border-b border-slate-200';
+  const textColor = 'text-slate-600 hover:text-cyan-600';
+  const logoTextColor = 'text-slate-900';
 
   // Do not render navbar on Auth pages to keep them clean (Optional, remove this IF block if you want it there)
   if (isAuthPage) return null;
@@ -141,12 +131,12 @@ const Navbar = () => {
           <div className="hidden md:flex items-center space-x-4">
             {isAuthenticated ? (
               <>
-                <span className={`text-sm font-bold mr-2 ${isTransparent ? 'text-white' : 'text-slate-700'}`}>
+                <span className="text-sm font-bold mr-2 text-slate-700">
                   Hello, {user?.firstName}
                 </span>
 
                 {showAskDocCta ? (
-                  <Link to="/askdoc" className={`flex items-center px-4 py-2 text-sm font-bold rounded-xl transition-colors ${isTransparent ? 'text-white bg-white/10 hover:bg-white/20' : 'text-cyan-700 bg-cyan-50 hover:bg-cyan-100'}`}>
+                  <Link to="/askdoc" className="flex items-center px-4 py-2 text-sm font-bold rounded-xl transition-colors text-cyan-700 bg-cyan-50 hover:bg-cyan-100">
                     <MessageCircle className="w-4 h-4 mr-2" /> AskDoc
                   </Link>
                 ) : null}
@@ -155,7 +145,7 @@ const Navbar = () => {
                 <div className="relative" ref={notificationRef}>
                   <button 
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className={`relative p-2 rounded-full transition-colors focus:outline-none ${isTransparent ? 'text-white hover:bg-white/20' : 'text-slate-500 hover:bg-slate-100'}`}
+                    className="relative p-2 rounded-full transition-colors focus:outline-none text-slate-500 hover:bg-slate-100"
                   >
                     <Bell className="w-5 h-5" />
                     {unreadCount > 0 && (
@@ -204,11 +194,11 @@ const Navbar = () => {
             ) : (
               <>
                 {showAskDocCta ? (
-                  <Link to="/askdoc" className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${isTransparent ? 'text-white hover:bg-white/10' : 'text-cyan-700 hover:bg-cyan-50'}`}>
+                  <Link to="/askdoc" className="px-5 py-2.5 rounded-xl font-bold text-sm transition-all text-cyan-700 hover:bg-cyan-50">
                     AskDoc
                   </Link>
                 ) : null}
-                <Link to="/login" className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${isTransparent ? 'text-white hover:bg-white/10' : 'text-slate-700 hover:bg-slate-100'}`}>
+                <Link to="/login" className="px-5 py-2.5 rounded-xl font-bold text-sm transition-all text-slate-700 hover:bg-slate-100">
                   Sign In
                 </Link>
                 <Link to="/register" className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-indigo-600 to-cyan-500 shadow-lg shadow-indigo-200 hover:shadow-xl hover:-translate-y-0.5 transition-all">
@@ -220,7 +210,7 @@ const Navbar = () => {
 
           {/* MOBILE MENU TOGGLE */}
           <div className="md:hidden flex items-center">
-            <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className={`p-2 ${isTransparent ? 'text-white' : 'text-slate-900'}`}>
+            <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="p-2 text-slate-900">
               {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
           </div>
