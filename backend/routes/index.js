@@ -13,6 +13,7 @@ import uploadRoutes from './upload.routes.js';
 import paymentRoutes from './payment.routes.js';
 import notificationRoutes from './notification.route.js';
 import askDocRoutes from './askdoc.routes.js';
+import chatRoutes from './chat.routes.js';
 
 const router = express.Router();
 
@@ -37,6 +38,7 @@ router.use('/analytics', analyticsRoutes);
 router.use('/partner', partnerRoutes);
 router.use('/payments', paymentRoutes);
 router.use('/askdoc', askDocRoutes);
+router.use('/chat', chatRoutes);
 // Utility & System Routes
 router.use('/upload', uploadRoutes);
 router.use('/notifications', notificationRoutes);
