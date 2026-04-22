@@ -20,6 +20,10 @@ const appointmentSchema = new mongoose.Schema({
   timeSlot: { type: String, required: true },
   symptoms: { type: String, default: '' },          // added for AskDoc flow
   meetingLink: { type: String, default: '' },       // generated after doctor selection
+  meetingId: { type: String, default: '' },
+  startUrl: { type: String, default: '' },
+  password: { type: String, default: '' },
+  provider: { type: String, default: 'zoom' },
   testName: { type: String },
   status: {
     type: String,

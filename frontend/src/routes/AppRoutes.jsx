@@ -15,6 +15,7 @@ import BookAppointment from '../pages/PatientDashboard/BookAppointment';
 import MyAppointments from '../pages/PatientDashboard/MyAppointments'; 
 import PatientProfile from '../pages/PatientDashboard/PatientProfile'; 
 import PatientRecords from '../pages/PatientDashboard/PatientRecords'; 
+import ChatWithBot from '../pages/PatientDashboard/ChatWithBot';
 
 // Doctor Pages
 import DoctorHome from '../pages/DoctorDashboard/DoctorHome';
@@ -32,12 +33,18 @@ import AdminDoctorVerification from '../pages/AdminDashboard/AdminDoctorVerifica
 
 // Home Page
 import LandingPage from '../pages/Home/LandingPage';
+import TeamPage from '../pages/Team/TeamPage';          
+import CareersPage from '../pages/Careers/CareersPage'; 
+import ResearchPage from '../pages/Research/ResearchPage';
 
 const AppRoutes = () => {
   return (
     <Routes>
       {/* 1. Public Routes */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/team" element={<TeamPage />} />
+      <Route path="/careers" element={<CareersPage />} />   
+      <Route path="/research" element={<ResearchPage />} /> 
       <Route path="/login" element={<Login />} /> 
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
@@ -56,6 +63,7 @@ const AppRoutes = () => {
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
           <Route path="/patient/records" element={<PatientRecords />} />
+          <Route path="/patient/chat" element={<ChatWithBot />} />
           
         </Route>
 
