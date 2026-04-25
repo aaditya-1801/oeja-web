@@ -69,6 +69,9 @@ const Footer = () => {
               <li><button onClick={() => handleNavClick('')} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">Home</button></li>
               <li><button onClick={() => handleNavClick('services')} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">Services</button></li>
               <li><button onClick={() => handleNavClick('about')} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">About Us</button></li>
+              <li><Link to="/team" className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">Team</Link></li>
+              <li><Link to="/research" className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">Research</Link></li>
+              <li><Link to="/careers" className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">Careers</Link></li>
               <li>
                 <Link to={isAuthenticated ? getDashboardLink() : "/login"} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">
                   {isAuthenticated ? 'My Dashboard' : 'Patient Portal'}

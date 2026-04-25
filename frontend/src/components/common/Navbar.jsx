@@ -124,6 +124,9 @@ const Navbar = () => {
               <button onClick={() => handleNavClick('')} className={`${textColor} transition-colors`}>Home</button>
               <button onClick={() => handleNavClick('services')} className={`${textColor} transition-colors`}>Services</button>
               <button onClick={() => handleNavClick('about')} className={`${textColor} transition-colors`}>About</button>
+              <Link to="/team" className={`${textColor} transition-colors`}>Team</Link>
+              <Link to="/research" className={`${textColor} transition-colors`}>Research</Link>
+              <Link to="/careers" className={`${textColor} transition-colors`}>Careers</Link>
             </div>
           )}
 
@@ -225,6 +228,9 @@ const Navbar = () => {
               <button onClick={() => handleNavClick('')} className="text-left text-slate-700 font-bold py-2">Home</button>
               <button onClick={() => handleNavClick('services')} className="text-left text-slate-700 font-bold py-2">Services</button>
               <button onClick={() => handleNavClick('about')} className="text-left text-slate-700 font-bold py-2">About Us</button>
+              <Link to="/team" onClick={() => setIsMobileMenuOpen(false)} className="text-left text-slate-700 font-bold py-2">Team</Link>
+            <Link to="/research" onClick={() => setIsMobileMenuOpen(false)} className="text-left text-slate-700 font-bold py-2">Research</Link>
+            <Link to="/careers" onClick={() => setIsMobileMenuOpen(false)} className="text-left text-slate-700 font-bold py-2">Careers</Link>
               <div className="h-px bg-slate-100 my-2"></div>
               {showAskDocCta ? (
                 <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} className="text-center bg-cyan-50 text-cyan-700 font-bold py-3 rounded-xl">AskDoc</Link>
