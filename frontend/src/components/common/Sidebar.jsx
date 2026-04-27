@@ -23,10 +23,15 @@ const Sidebar = () => {
     { name: 'Professional Profile', path: '/doctor/profile', icon: Award }, // Using Award icon for professional profile
   ];
 
+  const volunteerLinks = [
+    { name: 'Volunteer Dashboard', path: '/volunteer/dashboard', icon: Home },
+  ];
+
   // 3. Logic to determine which links to render
   let links = [];
   if (role === 'Patient') links = patientLinks;
   if (role === 'Doctor') links = doctorLinks;
+  if (role === 'Volunteer') links = volunteerLinks;
 
   return (
     <div className="w-64 min-h-screen bg-white border-r shadow-sm border-slate-200 sticky top-0">

@@ -49,7 +49,7 @@ const PatientRecords = () => {
         prev.map(r => r._id === requestId ? { ...r, status } : r)
       );
       alert(`Access ${status} successfully!`);
-    } catch (err) {
+    } catch {
       alert('Failed to respond. Please try again.');
     } finally {
       setRespondingId(null);
@@ -59,7 +59,10 @@ const PatientRecords = () => {
   const downloadPDF = async (recordId, diagnosis) => {
     setDownloadingId(recordId);
     const element = document.getElementById(`prescription-${recordId}`);
-    if (!element) return;
+    if (!element) {
+      setDownloadingId(null);
+      return;
+    }
     try {
       const canvas = await html2canvas(element, {
         scale: 2,
@@ -121,19 +124,25 @@ const PatientRecords = () => {
           </div>
 
           {/* UPLOAD SECTION */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 mb-6">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 mb-6 shadow-sm">
             <h2 className="text-lg font-bold mb-4">Upload Medical Record</h2>
-            <input
-              type="file"
-              onChange={(e) => setFile(e.target.files[0])}
-              className="mb-4"
-            />
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                onChange={(e) => setFile(e.target.files[0])}
+                className="w-full text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-100 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-200"
+              />
+              <p className="mt-2 text-xs text-slate-500">
+                {file ? `Selected: ${file.name}` : 'Accepted formats: PDF, JPG, JPEG, PNG'}
+              </p>
+            </div>
             <button
               onClick={handleUpload}
               disabled={uploading}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg"
+              className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {uploading ? "Uploading..." : "Upload"}
+              {uploading ? 'Uploading...' : 'Upload'}
             </button>
           </div>
 

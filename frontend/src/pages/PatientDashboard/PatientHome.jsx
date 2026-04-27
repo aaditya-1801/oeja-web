@@ -1,9 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
 import { Calendar, Pill, FileText, Loader2, ArrowRight } from 'lucide-react';
+import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
+
+const buildSocketBaseUrl = () => {
+  const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+  return apiBase.replace(/\/api\/?$/, '');
+};
 
 const PatientHome = () => {
   const { user } = useSelector((state) => state.auth);
@@ -14,6 +21,7 @@ const PatientHome = () => {
     reports: 0        // Placeholder until Medical Records is built
   });
   const [loading, setLoading] = useState(true);
+  const [liveEmergencyText, setLiveEmergencyText] = useState('');
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -47,6 +55,33 @@ const PatientHome = () => {
     fetchDashboardData();
   }, []);
 
+  useEffect(() => {
+    if (!user?._id) return undefined;
+
+    const socket = io(buildSocketBaseUrl(), { transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      socket.emit('join', user._id);
+    });
+
+    socket.on('emergency.status', (payload) => {
+      if (!payload?.status) return;
+
+      const mapping = {
+        Created: 'Searching for nearby volunteers',
+        Matched: 'Searching for nearby volunteers',
+        Notified: 'Volunteers notified',
+        Escalated: 'Escalation in progress',
+        Accepted: 'Volunteer accepted',
+      };
+
+      setLiveEmergencyText(mapping[payload.status] || 'Emergency status updated');
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [user?._id]);
+
   return (
     <div className="flex bg-slate-50" style={{ minHeight: 'calc(100vh - 4rem)' }}>
       <Sidebar />
@@ -62,6 +97,12 @@ const PatientHome = () => {
             <p className="mt-2 text-lg text-slate-600">
               Here is an overview of your health journey.
             </p>
+            <div className="mt-5 max-w-md">
+              <EmergencyTrigger fullWidth />
+            </div>
+            {liveEmergencyText && (
+              <p className="mt-3 text-sm font-semibold text-rose-700">{liveEmergencyText}</p>
+            )}
           </div>
 
           {/* Dynamic Content */}

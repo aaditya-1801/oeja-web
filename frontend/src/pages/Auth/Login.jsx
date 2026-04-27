@@ -39,6 +39,7 @@ const Login = () => {
         case 'Doctor': navigate('/doctor/dashboard'); break;
         case 'Admin': navigate('/admin/dashboard'); break;
         case 'Partner': navigate('/partner/dashboard'); break;
+        case 'Volunteer': navigate('/volunteer/dashboard'); break;
         default: navigate('/');
       }
     } catch (err) {

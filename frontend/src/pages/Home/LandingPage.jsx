@@ -14,6 +14,7 @@ import {
   Calendar
 } from 'lucide-react';
 import Footer from '../../components/common/Footer';
+import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 
 const LandingPage = () => {
   const [activeTab, setActiveTab] = useState('mission');
@@ -56,6 +57,10 @@ const LandingPage = () => {
               <button onClick={() => scrollToSection('services')} className="ui-focus ui-interactive px-8 py-4 rounded-xl font-bold text-white bg-white/10 border border-white/20 backdrop-blur-md hover:bg-white/20 flex items-center justify-center gap-2">
                 Our Services <ArrowRight className="w-5 h-5" />
               </button>
+            </div>
+
+            <div className="mt-4">
+              <EmergencyTrigger />
             </div>
 
             <div className="grid grid-cols-3 gap-6 sm:gap-8 mt-14 pt-8 border-t border-white/10">

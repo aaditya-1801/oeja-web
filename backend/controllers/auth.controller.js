@@ -2,6 +2,7 @@ import User from '../models/User.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import Partner from '../models/Partner.js';
+import Volunteer from '../models/Volunteer.js';
 import generateToken from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
 
@@ -30,6 +31,17 @@ export const registerUser = async (req, res) => {
         user: user._id,
         dateOfBirth: roleData.dateOfBirth,
         gender: roleData.gender,
+      });
+    }
+
+    if (role === 'Volunteer') {
+      await Volunteer.create({
+        user: user._id,
+        contact: {
+          phone: phone || '',
+          email,
+        },
+        skillTags: Array.isArray(roleData.skillTags) ? roleData.skillTags : [],
       });
     }
 
@@ -72,7 +84,7 @@ export const loginUser = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
-};``
+};
 
 // @desc    Register a new doctor with documents
 // @route   POST /api/auth/register-doctor

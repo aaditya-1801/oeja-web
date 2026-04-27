@@ -14,6 +14,8 @@ import paymentRoutes from './payment.routes.js';
 import notificationRoutes from './notification.route.js';
 import askDocRoutes from './askdoc.routes.js';
 import chatRoutes from './chat.routes.js';
+import emergencyRoutes from './emergency.routes.js';
+import volunteerRoutes from './volunteer.routes.js';
 
 const router = express.Router();
 
@@ -39,6 +41,8 @@ router.use('/partner', partnerRoutes);
 router.use('/payments', paymentRoutes);
 router.use('/askdoc', askDocRoutes);
 router.use('/chat', chatRoutes);
+router.use('/emergencies', emergencyRoutes);
+router.use('/volunteers', volunteerRoutes);
 // Utility & System Routes
 router.use('/upload', uploadRoutes);
 router.use('/notifications', notificationRoutes);

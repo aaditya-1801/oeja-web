@@ -76,6 +76,7 @@ const Navbar = () => {
       case 'Doctor': return '/doctor/dashboard';
       case 'Admin': return '/admin/dashboard';
       case 'Partner': return '/partner/dashboard';
+      case 'Volunteer': return '/volunteer/dashboard';
       default: return '/';
     }
   };

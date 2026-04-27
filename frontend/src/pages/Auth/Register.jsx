@@ -8,6 +8,7 @@ import Footer from '../../components/common/Footer';
 import { 
   User, 
   UserRound, 
+  Users,
   Building2, 
   Lock, 
   ArrowRight, 
@@ -50,7 +51,11 @@ const Register = () => {
       dispatch(setCredentials({ user, token }));
       localStorage.setItem('token', token);
 
-      navigate('/patient/dashboard');
+      if (user.role === 'Volunteer') {
+        navigate('/volunteer/dashboard');
+      } else {
+        navigate('/patient/dashboard');
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create account. Ensure all fields are filled.');
     } finally {
@@ -61,7 +66,8 @@ const Register = () => {
   const roleOptions = [
     { id: 'Patient', icon: <User className="w-6 h-6" />, label: 'Patient' },
     { id: 'Doctor', icon: <UserRound className="w-6 h-6" />, label: 'Doctor' },
-    { id: 'Partner', icon: <Building2 className="w-6 h-6" />, label: 'Partner' }
+    { id: 'Partner', icon: <Building2 className="w-6 h-6" />, label: 'Partner' },
+    { id: 'Volunteer', icon: <Users className="w-6 h-6" />, label: 'Volunteer' }
   ];
 
   return (
@@ -89,7 +95,7 @@ const Register = () => {
               {/* Role Selector */}
               <div className="space-y-3">
                 <label className="block text-xs font-bold text-indigo-200 uppercase tracking-widest ml-1">I am registering as</label>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   {roleOptions.map((opt) => (
                     <button
                       key={opt.id}
