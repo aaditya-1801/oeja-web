@@ -1,9 +1,19 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
-import { Bell, LogOut, LayoutDashboard, HeartPulse, Menu, MessageCircle, X } from 'lucide-react';
+import { Bell, LogOut, LayoutDashboard, MessageCircle, Menu, X } from 'lucide-react';
 import api from '../../services/api';
+
+const OejaLogo = () => (
+  <img
+    src="/logo.png"
+    alt="Logo"
+    width="43"
+    height="43"
+    style={{ objectFit: "contain" }}
+  />
+);
 
 const Navbar = () => {
   const { isAuthenticated, role, user, token } = useSelector((state) => state.auth);
@@ -14,250 +24,414 @@ const Navbar = () => {
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const notificationRef = useRef(null);
 
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
   const isHomePage = location.pathname === '/';
-  const isPatientDashboardRoute =
-    isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
+  const isPatientDashboardRoute = isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
   const showAskDocCta = isHomePage || isPatientDashboardRoute;
 
-  // --- 1. NOTIFICATION LOGIC ---
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   const handleMarkAsRead = useCallback(async (id, isRead) => {
     if (isRead) return;
     try {
       await api.put(`/notifications/${id}/read`);
-      setNotifications((prev) =>
-        prev.map((n) => (n._id === id ? { ...n, isRead: true } : n))
-      );
-    } catch (error) {
-      console.error('Failed to mark as read', error);
-    }
+      setNotifications(prev => prev.map(n => n._id === id ? { ...n, isRead: true } : n));
+    } catch (e) { console.error(e); }
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    const getNotifications = async () => {
+    let mounted = true;
+    const fetchNotifs = async () => {
       try {
-        const response = await api.get('/notifications');
-        if (isMounted) setNotifications(response.data || []);
-      } catch (error) {
-        console.error('Failed to fetch notifications', error);
-      }
+        const res = await api.get('/notifications');
+        if (mounted) setNotifications(res.data || []);
+      } catch (e) { console.error(e); }
     };
+    if (isAuthenticated && token && !isAuthPage) fetchNotifs();
+    return () => { mounted = false; };
+  }, [isAuthenticated, token, isAuthPage]);
 
-    if (isAuthenticated && token && !isAuthPage) {
-      getNotifications();
-    }
-    return () => { isMounted = false; };
-  }, [isAuthenticated, token, isAuthPage]); 
-
-  // Click outside notification dropdown
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+    const handler = (e) => {
+      if (notificationRef.current && !notificationRef.current.contains(e.target))
         setShowNotifications(false);
-      }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  // --- 2. NAVIGATION HELPERS ---
   const handleLogout = () => {
     dispatch(logout());
-    setNotifications([]); 
+    setNotifications([]);
     navigate('/login');
   };
 
   const getDashboardLink = () => {
     switch (role) {
-      case 'Patient': return '/patient/dashboard';
-      case 'Doctor': return '/doctor/dashboard';
-      case 'Admin': return '/admin/dashboard';
-      case 'Partner': return '/partner/dashboard';
-      case 'Volunteer': return '/volunteer/dashboard';
-      default: return '/';
+      case 'Patient':   return '/patient/dashboard';
+      case 'Doctor':    return '/doctor/dashboard';
+      case 'Admin':     return '/admin/dashboard';
+      case 'Partner':   return '/partner/dashboard';
+      default:          return '/';
     }
   };
 
   const handleNavClick = (sectionId) => {
     setIsMobileMenuOpen(false);
     if (!isHomePage) {
-      navigate(`/${sectionId ? `#${sectionId}` : ''}`);
+      navigate('/');
+      setTimeout(() => {
+        if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        else window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 100);
     } else {
-      if (sectionId) {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+      if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
-  // --- 3. NAVBAR STYLING CLASSES ---
-  const navBackground = 'bg-white/95 backdrop-blur-md shadow-sm py-3 border-b border-slate-200';
-  const textColor = 'text-slate-600 hover:text-cyan-600';
-  const logoTextColor = 'text-slate-900';
-
-  // Do not render navbar on Auth pages to keep them clean (Optional, remove this IF block if you want it there)
   if (isAuthPage) return null;
 
+  // Nav link 
+  const navLinkStyle = {
+    fontFamily: "'DM Sans', sans-serif",
+    fontSize: '0.75rem',
+    fontWeight: 600,
+    letterSpacing: '0.12em',
+    textTransform: 'uppercase',
+    color: '#1a2e4acd',
+    textDecoration: 'none',
+    padding: '4px 0',
+    border: 'none',
+    background: 'none',
+    cursor: 'pointer',
+    transition: 'color 0.2s',
+    borderBottom: '2px solid transparent',
+  };
+
+  const activeNavLinkStyle = {
+    ...navLinkStyle,
+    color: '#0047ab',
+    borderBottom: '2px solid #0047ab',
+  };
+
   return (
-    <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${navBackground}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-12">
-          
-          {/* BRAND LOGO */}
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => handleNavClick('')}>
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center text-white shadow-lg">
-              <HeartPulse className="w-6 h-6" />
-            </div>
-            <span className={`text-xl font-bold tracking-tight font-serif transition-colors ${logoTextColor}`}>
-              Oeja <span className="text-cyan-500">Swasthsetu</span>
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap');
+        .oeja-nav-link:hover { color: #0047ab !important; }
+        .oeja-notif-item:hover { background: #f0f6ff !important; }
+        .oeja-mobile-link:hover { color: #0047ab !important; }
+      `}</style>
+
+      <nav style={{
+        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200,
+        background: '#ffffff',
+        borderBottom: scrolled ? '1px solid #dce8f5' : '1px solid #e8f0f8',
+        boxShadow: scrolled ? '0 2px 20px rgba(0,71,171,0.07)' : 'none',
+        transition: 'box-shadow 0.3s, border-color 0.3s',
+      }}>
+        <div style={{
+          maxWidth: 1280, margin: '0 auto',
+          padding: '0 32px',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          height: 64,
+        }}>
+
+          {/*LOGO name */}
+          <div
+            style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textDecoration: 'none' }}
+            onClick={() => handleNavClick('')}
+          >
+            <OejaLogo />
+            <span style={{
+              fontFamily: "'Cormorant Garamond', serif",
+              fontSize: '2.00rem',
+              fontWeight: 700,
+              color: '#0047ab',
+              letterSpacing: '-0.01em',
+              lineHeight: 1,
+            }}>
+              Oeja Swasthsetu
             </span>
           </div>
 
-          {/* MIDDLE LINKS (Only show if logged out) */}
-          {!isAuthenticated && (
-            <div className="hidden md:flex items-center gap-8 text-sm font-bold">
-              <button onClick={() => handleNavClick('')} className={`${textColor} transition-colors`}>Home</button>
-              <button onClick={() => handleNavClick('services')} className={`${textColor} transition-colors`}>Services</button>
-              <button onClick={() => handleNavClick('about')} className={`${textColor} transition-colors`}>About</button>
-              <Link to="/team" className={`${textColor} transition-colors`}>Team</Link>
-              <Link to="/research" className={`${textColor} transition-colors`}>Research</Link>
-              <Link to="/careers" className={`${textColor} transition-colors`}>Careers</Link>
-            </div>
-          )}
+          {/* ── CENTER NAV LINKS  */}
+          <div className="hidden md:flex" style={{ alignItems: 'center', gap: 32 }}>
+            {!isAuthenticated && (
+              <>
+                <button
+                  className="oeja-nav-link"
+                  style={navLinkStyle}
+                  onClick={() => handleNavClick('')}
+                >Home</button>
+                <button
+                  className="oeja-nav-link"
+                  style={navLinkStyle}
+                  onClick={() => handleNavClick('services')}
+                >Services</button>
+                <button
+                  className="oeja-nav-link"
+                  style={navLinkStyle}
+                  onClick={() => handleNavClick('about')}
+                >About</button>
+              </>
+            )}
+            <Link
+              to="/team"
+              className="oeja-nav-link"
+              style={location.pathname === '/team' ? activeNavLinkStyle : navLinkStyle}
+            >Team</Link>
+            <Link
+              to="/research"
+              className="oeja-nav-link"
+              style={location.pathname === '/research' ? activeNavLinkStyle : navLinkStyle}
+            >Research</Link>
+            <Link
+              to="/careers"
+              className="oeja-nav-link"
+              style={location.pathname === '/careers' ? activeNavLinkStyle : navLinkStyle}
+            >Career</Link>
+          </div>
 
-          {/* RIGHT ACTIONS */}
-          <div className="hidden md:flex items-center space-x-4">
+          {/* ── RIGHT ACTIONS ── */}
+          <div className="hidden md:flex" style={{ alignItems: 'center', gap: 12 }}>
             {isAuthenticated ? (
               <>
-                <span className="text-sm font-bold mr-2 text-slate-700">
+                {/* Hello user */}
+                <span style={{
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: '0.82rem', fontWeight: 500, color: '#3d5070',
+                }}>
                   Hello, {user?.firstName}
                 </span>
 
-                {showAskDocCta ? (
-                  <Link to="/askdoc" className="flex items-center px-4 py-2 text-sm font-bold rounded-xl transition-colors text-cyan-700 bg-cyan-50 hover:bg-cyan-100">
-                    <MessageCircle className="w-4 h-4 mr-2" /> AskDoc
+                {/* AskDoc */}
+                {showAskDocCta && (
+                  <Link to="/askdoc" style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: '0.72rem', fontWeight: 600,
+                    letterSpacing: '0.08em', textTransform: 'uppercase',
+                    color: '#0d9488', textDecoration: 'none',
+                    padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
+                    borderRadius: 4, background: 'rgba(13,148,136,0.05)',
+                    transition: 'all 0.2s',
+                  }}>
+                    <MessageCircle size={13} /> AskDoc
                   </Link>
-                ) : null}
+                )}
 
-                {/* Notification Bell */}
-                <div className="relative" ref={notificationRef}>
-                  <button 
-                    onClick={() => setShowNotifications(!showNotifications)}
-                    className="relative p-2 rounded-full transition-colors focus:outline-none text-slate-500 hover:bg-slate-100"
+                {/* Notification bell */}
+                <div style={{ position: 'relative' }} ref={notificationRef}>
+                  <button
+                    onClick={() => setShowNotifications(v => !v)}
+                    style={{
+                      width: 36, height: 36, borderRadius: 4,
+                      border: '1.5px solid #dce8f5', background: '#f4f8fd',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      cursor: 'pointer', position: 'relative', transition: 'all 0.2s',
+                    }}
                   >
-                    <Bell className="w-5 h-5" />
+                    <Bell size={15} color="#3d5070" />
                     {unreadCount > 0 && (
-                      <span className="absolute top-1 right-1 flex items-center justify-center w-4 h-4 text-[10px] font-bold text-white bg-rose-500 border-2 border-white rounded-full">
-                        {unreadCount}
-                      </span>
+                      <span style={{
+                        position: 'absolute', top: 5, right: 5,
+                        width: 8, height: 8, borderRadius: '50%',
+                        background: '#e11d48', border: '2px solid #fff',
+                      }} />
                     )}
                   </button>
 
-                  {/* Dropdown */}
                   {showNotifications && (
-                    <div className="absolute right-0 w-80 mt-2 bg-white border rounded-xl shadow-xl border-slate-200 top-full overflow-hidden animate-in fade-in zoom-in duration-200">
-                      <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
-                        <h3 className="text-sm font-bold text-slate-800">Notifications</h3>
+                    <div style={{
+                      position: 'absolute', right: 0, top: 'calc(100% + 8px)',
+                      width: 310, background: '#fff', borderRadius: 8,
+                      boxShadow: '0 8px 32px rgba(0,71,171,0.12)', border: '1px solid #dce8f5',
+                      overflow: 'hidden', zIndex: 300,
+                    }}>
+                      <div style={{ padding: '12px 16px', borderBottom: '1px solid #eef3f8', background: '#f8fafd' }}>
+                        <span style={{ fontFamily: "'DM Sans',sans-serif", fontWeight: 700, fontSize: '0.78rem', color: '#07112e', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                          Notifications
+                        </span>
                       </div>
-                      <div className="max-h-80 overflow-y-auto">
+                      <div style={{ maxHeight: 280, overflowY: 'auto' }}>
                         {notifications.length === 0 ? (
-                          <div className="p-6 text-sm text-center text-slate-500">No notifications yet.</div>
-                        ) : (
-                          notifications.map((notif) => (
-                            <div 
-                              key={notif._id} 
-                              onClick={() => handleMarkAsRead(notif._id, notif.isRead)}
-                              className={`p-4 border-b border-slate-50 cursor-pointer transition-colors hover:bg-slate-50 ${!notif.isRead ? 'bg-indigo-50/50' : 'bg-white'}`}
-                            >
-                              <p className={`text-sm ${!notif.isRead ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{notif.message}</p>
-                              <span className="block mt-1 text-[10px] text-slate-400 uppercase tracking-wider font-bold">
-                                {new Date(notif.createdAt).toLocaleDateString()} • {new Date(notif.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                              </span>
-                            </div>
-                          ))
-                        )}
+                          <div style={{ padding: 24, textAlign: 'center', fontFamily: "'DM Sans',sans-serif", fontSize: '0.83rem', color: '#94a3b8' }}>
+                            No notifications yet.
+                          </div>
+                        ) : notifications.map(n => (
+                          <div
+                            key={n._id}
+                            className="oeja-notif-item"
+                            onClick={() => handleMarkAsRead(n._id, n.isRead)}
+                            style={{
+                              padding: '12px 16px', borderBottom: '1px solid #eef3f8',
+                              cursor: 'pointer', background: !n.isRead ? 'rgba(0,71,171,0.04)' : '#fff',
+                              transition: 'background 0.15s',
+                            }}
+                          >
+                            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: '0.82rem', fontWeight: n.isRead ? 400 : 600, color: '#07112e', marginBottom: 3 }}>
+                              {n.message}
+                            </p>
+                            <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: '0.68rem', color: '#94a3b8' }}>
+                              {new Date(n.createdAt).toLocaleDateString()} · {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )}
                 </div>
 
-                <Link to={getDashboardLink()} className="flex items-center px-4 py-2 text-sm font-bold text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition-colors">
-                  <LayoutDashboard className="w-4 h-4 mr-2" /> Dashboard
+                {/* Dashboard */}
+                <Link to={getDashboardLink()} style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: '0.72rem', fontWeight: 600,
+                  letterSpacing: '0.08em', textTransform: 'uppercase',
+                  color: '#0047ab', textDecoration: 'none',
+                  padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
+                  borderRadius: 4, background: 'rgba(0,71,171,0.04)',
+                  transition: 'all 0.2s',
+                }}>
+                  <LayoutDashboard size={13} /> Dashboard
                 </Link>
 
-                <button onClick={handleLogout} className="flex items-center px-4 py-2 text-sm font-bold text-white transition-colors bg-rose-500 rounded-xl hover:bg-rose-600 shadow-md shadow-rose-200">
-                  <LogOut className="w-4 h-4 mr-2" /> Logout
+                {/* Logout — matching "CONNECT WITH US" solid button style */}
+                <button onClick={handleLogout} style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: '0.72rem', fontWeight: 700,
+                  letterSpacing: '0.1em', textTransform: 'uppercase',
+                  color: '#fff', background: '#e11d48',
+                  padding: '9px 18px', border: 'none', borderRadius: 4,
+                  cursor: 'pointer', transition: 'background 0.2s',
+                }}>
+                  <LogOut size={13} /> Logout
                 </button>
               </>
             ) : (
               <>
-                {showAskDocCta ? (
-                  <Link to="/askdoc" className="px-5 py-2.5 rounded-xl font-bold text-sm transition-all text-cyan-700 hover:bg-cyan-50">
-                    AskDoc
+                {showAskDocCta && (
+                  <Link to="/askdoc" style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: '0.72rem', fontWeight: 600,
+                    letterSpacing: '0.08em', textTransform: 'uppercase',
+                    color: '#0d9488', textDecoration: 'none',
+                    padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
+                    borderRadius: 4, background: 'rgba(13,148,136,0.05)',
+                  }}>
+                    <MessageCircle size={13} /> AskDoc
                   </Link>
-                ) : null}
-                <Link to="/login" className="px-5 py-2.5 rounded-xl font-bold text-sm transition-all text-slate-700 hover:bg-slate-100">
+                )}
+
+                {/* Sign In */}
+                <Link to="/login" style={{
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: '0.72rem', fontWeight: 600,
+                  letterSpacing: '0.1em', textTransform: 'uppercase',
+                  color: '#1a2e4a', textDecoration: 'none',
+                  padding: '9px 18px', border: '1.5px solid #dce8f5',
+                  borderRadius: 4, background: '#fff',
+                  transition: 'all 0.2s',
+                }}>
                   Sign In
                 </Link>
-                <Link to="/register" className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-indigo-600 to-cyan-500 shadow-lg shadow-indigo-200 hover:shadow-xl hover:-translate-y-0.5 transition-all">
+
+                {/* Register — solid cobalt blue matching "CONNECT WITH US" */}
+                <Link to="/register" style={{
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: '0.72rem', fontWeight: 700,
+                  letterSpacing: '0.1em', textTransform: 'uppercase',
+                  color: '#fff', textDecoration: 'none',
+                  padding: '9px 20px', background: '#0047ab',
+                  border: 'none', borderRadius: 4,
+                  transition: 'background 0.2s',
+                  display: 'inline-block',
+                }}>
                   Register
                 </Link>
               </>
             )}
           </div>
 
-          {/* MOBILE MENU TOGGLE */}
-          <div className="md:hidden flex items-center">
-            <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="p-2 text-slate-900">
-              {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
+          {/* Mobile toggle */}
+          <button
+            className="md:hidden"
+            onClick={() => setIsMobileMenuOpen(v => !v)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1a2e4a', padding: 4 }}
+          >
+            {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
         </div>
-      </div>
 
-      {/* MOBILE DROPDOWN MENU */}
-      {isMobileMenuOpen && (
-        <div className="md:hidden absolute top-full left-0 w-full bg-white border-b border-slate-200 shadow-xl py-4 px-6 flex flex-col gap-4 animate-in slide-in-from-top-4">
-          {!isAuthenticated ? (
-            <>
-              <button onClick={() => handleNavClick('')} className="text-left text-slate-700 font-bold py-2">Home</button>
-              <button onClick={() => handleNavClick('services')} className="text-left text-slate-700 font-bold py-2">Services</button>
-              <button onClick={() => handleNavClick('about')} className="text-left text-slate-700 font-bold py-2">About Us</button>
-              <Link to="/team" onClick={() => setIsMobileMenuOpen(false)} className="text-left text-slate-700 font-bold py-2">Team</Link>
-            <Link to="/research" onClick={() => setIsMobileMenuOpen(false)} className="text-left text-slate-700 font-bold py-2">Research</Link>
-            <Link to="/careers" onClick={() => setIsMobileMenuOpen(false)} className="text-left text-slate-700 font-bold py-2">Careers</Link>
-              <div className="h-px bg-slate-100 my-2"></div>
-              {showAskDocCta ? (
-                <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} className="text-center bg-cyan-50 text-cyan-700 font-bold py-3 rounded-xl">AskDoc</Link>
-              ) : null}
-              <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} className="text-center bg-slate-100 text-slate-800 font-bold py-3 rounded-xl">Sign In</Link>
-              <Link to="/register" onClick={() => setIsMobileMenuOpen(false)} className="text-center bg-gradient-to-r from-indigo-600 to-cyan-500 text-white font-bold py-3 rounded-xl">Register</Link>
-            </>
-          ) : (
-            <>
-               <span className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-2">Menu</span>
-               {showAskDocCta ? (
-                 <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center text-cyan-700 font-bold py-2">
-                   <MessageCircle className="w-5 h-5 mr-3" /> AskDoc
-                 </Link>
-               ) : null}
-               <Link to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} className="flex items-center text-slate-700 font-bold py-2">
-                 <LayoutDashboard className="w-5 h-5 mr-3 text-indigo-500" /> Dashboard
-               </Link>
-               <button onClick={handleLogout} className="flex items-center text-rose-600 font-bold py-2 text-left">
-                 <LogOut className="w-5 h-5 mr-3" /> Logout
-               </button>
-            </>
-          )}
-        </div>
-      )}
-    </nav>
+        {/* ── MOBILE MENU ── */}
+        {isMobileMenuOpen && (
+          <div style={{
+            background: '#fff', borderTop: '1px solid #dce8f5',
+            padding: '16px 24px 24px',
+            display: 'flex', flexDirection: 'column', gap: 16,
+          }}>
+            {!isAuthenticated ? (
+              <>
+                <button className="oeja-mobile-link" onClick={() => handleNavClick('')} style={{ ...navLinkStyle, textAlign: 'left' }}>Home</button>
+                <button className="oeja-mobile-link" onClick={() => handleNavClick('services')} style={{ ...navLinkStyle, textAlign: 'left' }}>Services</button>
+                <button className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={{ ...navLinkStyle, textAlign: 'left' }}>About</button>
+                <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
+                <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
+                <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
+                <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
+                {showAskDocCta && (
+                  <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488' }}>AskDoc</Link>
+                )}
+                <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle }}>Sign In</Link>
+                <Link to="/register" onClick={() => setIsMobileMenuOpen(false)} style={{
+                  fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
+                  letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
+                  background: '#0047ab', padding: '10px 20px', borderRadius: 4,
+                  textDecoration: 'none', textAlign: 'center',
+                }}>Register</Link>
+              </>
+            ) : (
+              <>
+                <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
+                <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
+                <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
+                <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
+                {showAskDocCta && (
+                  <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <MessageCircle size={14} /> AskDoc
+                  </Link>
+                )}
+                <Link to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <LayoutDashboard size={14} /> Dashboard
+                </Link>
+                <button onClick={handleLogout} style={{
+                  fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
+                  letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
+                  background: '#e11d48', padding: '10px 20px', borderRadius: 4,
+                  border: 'none', cursor: 'pointer', textAlign: 'center',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                }}>
+                  <LogOut size={14} /> Logout
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </nav>
+    </>
   );
 };
 
