@@ -15,14 +15,18 @@ const DoctorHome = () => {
     patients: 0
   });
   const [loading, setLoading] = useState(true);
+  const [isOnline, setIsOnline] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
         // Fetch both appointments and unique patients simultaneously
-        const [appointmentsRes, patientsRes] = await Promise.all([
+        const [appointmentsRes, patientsRes, profileRes] = await Promise.all([
           api.get('/appointments/doctor-schedule'),
-          api.get('/doctors/my-patients')
+          api.get('/doctors/my-patients'),
+          api.get('/doctors/profile')
         ]);
 
         const appointments = appointmentsRes.data || [];
@@ -44,6 +48,7 @@ const DoctorHome = () => {
           pending: pendingRequests.length,
           patients: patients.length
         });
+        setIsOnline(Boolean(profileRes?.data?.isOnline));
 
       } catch (error) {
         console.error("Failed to fetch dashboard stats:", error);
@@ -54,6 +59,23 @@ const DoctorHome = () => {
 
     fetchDashboardData();
   }, []);
+
+  const handleToggleOnlineStatus = async () => {
+    setStatusMessage('');
+    setStatusLoading(true);
+
+    try {
+      const nextStatus = !isOnline;
+      const response = await api.put('/doctors/online-status', { isOnline: nextStatus });
+      setIsOnline(Boolean(response?.data?.isOnline));
+      setStatusMessage(response?.data?.message || `You are now ${nextStatus ? 'online' : 'offline'}.`);
+    } catch (error) {
+      console.error('Failed to toggle online status:', error);
+      setStatusMessage(error?.response?.data?.message || 'Unable to update status right now.');
+    } finally {
+      setStatusLoading(false);
+    }
+  };
 
   return (
     // ---> THE FIX: Added pt-20 (Padding Top) to push everything below the fixed Navbar <---
@@ -71,6 +93,30 @@ const DoctorHome = () => {
             <p className="mt-2 text-lg text-slate-600">
               Welcome back, Dr. {user?.firstName || 'Doctor'}! Here is your daily overview.
             </p>
+            <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold tracking-wider uppercase ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}`}>
+                {isOnline ? 'Online for AskDoc' : 'Offline for AskDoc'}
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleOnlineStatus}
+                disabled={statusLoading}
+                className={`inline-flex items-center justify-center px-4 py-2 rounded-xl text-sm font-bold transition-colors disabled:opacity-70 disabled:cursor-not-allowed ${isOnline ? 'bg-slate-800 text-white hover:bg-slate-900' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
+              >
+                {statusLoading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Updating...
+                  </span>
+                ) : isOnline ? (
+                  'Go Offline'
+                ) : (
+                  'Go Online'
+                )}
+              </button>
+            </div>
+            {statusMessage ? (
+              <p className="mt-2 text-sm text-slate-600">{statusMessage}</p>
+            ) : null}
           </div>
 
           {/* Dynamic Content */}

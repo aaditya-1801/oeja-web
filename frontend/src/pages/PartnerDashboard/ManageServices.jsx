@@ -21,10 +21,11 @@ const ManageServices = () => {
   const [formData, setFormData] = useState({
     partnerType: '',
     clinicName: '',
+    officialPhone: '',
     facilities: '', 
     address: { street: '', city: '', state: '', zipCode: '' },
     operatingHours: { openTime: '', closeTime: '', is24x7: false },
-    hospitalDetails: { totalBeds: 0, availableBeds: 0 },
+    hospitalDetails: { totalICUBeds: 0, availableICUBeds: 0, totalGeneralBeds: 0, availableGeneralBeds: 0 },
     ambulanceDetails: { vehicleNumber: '', isAvailable: true },
     chemistDetails: { homeDeliveryAvailable: false }
   });
@@ -38,10 +39,16 @@ const ManageServices = () => {
         setFormData(prev => ({
           partnerType: data.partnerType || '',
           clinicName: data.clinicName || '',
+          officialPhone: data.officialPhone || '',
           facilities: data.facilities?.join(', ') || '',
           address: { ...prev.address, ...data.address },
           operatingHours: { ...prev.operatingHours, ...data.operatingHours },
-          hospitalDetails: { ...prev.hospitalDetails, ...data.hospitalDetails },
+          hospitalDetails: {
+            totalICUBeds: data.hospitalDetails?.beds?.totalICUBeds ?? data.hospitalDetails?.totalICUBeds ?? prev.hospitalDetails.totalICUBeds,
+            availableICUBeds: data.hospitalDetails?.beds?.availableICUBeds ?? data.hospitalDetails?.availableICUBeds ?? prev.hospitalDetails.availableICUBeds,
+            totalGeneralBeds: data.hospitalDetails?.beds?.totalGeneralBeds ?? data.hospitalDetails?.totalGeneralBeds ?? prev.hospitalDetails.totalGeneralBeds,
+            availableGeneralBeds: data.hospitalDetails?.beds?.availableGeneralBeds ?? data.hospitalDetails?.availableGeneralBeds ?? prev.hospitalDetails.availableGeneralBeds,
+          },
           ambulanceDetails: { ...prev.ambulanceDetails, ...data.ambulanceDetails },
           chemistDetails: { ...prev.chemistDetails, ...data.chemistDetails }
         }));
@@ -71,8 +78,25 @@ const ManageServices = () => {
     }
   };
 
+  const validateForm = (data) => {
+    const errors = {};
+    if (!data.clinicName) errors.clinicName = 'Facility name is required.';
+    if (!data.address.street || !data.address.city || !data.address.zipCode) errors.address = 'Complete address is required.';
+    if (!/^[0-9]{10}$/.test(data.officialPhone)) errors.officialPhone = 'Phone must be 10 digits.';
+    if (data.partnerType === 'Hospital') {
+      if (data.hospitalDetails.totalICUBeds < 0 || data.hospitalDetails.totalGeneralBeds < 0) errors.hospitalDetails = 'Bed counts can’t be negative.';
+    }
+    return errors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const errors = validateForm(formData);
+    if (Object.keys(errors).length > 0) {
+      setMessage({ type: 'error', text: Object.values(errors)[0] });
+      return;
+    }
+
     setSaving(true);
     setMessage({ type: '', text: '' });
 
@@ -80,15 +104,22 @@ const ManageServices = () => {
       const rawFacilities = formData.facilities || '';
       const payload = {
         ...formData,
-        facilities: rawFacilities.split(',').map(f => f.trim()).filter(f => f)
+        facilities: rawFacilities.split(',').map(f => f.trim()).filter(f => f),
+        hospitalDetails: {
+          beds: {
+            totalICUBeds: Number(formData.hospitalDetails.totalICUBeds),
+            availableICUBeds: Number(formData.hospitalDetails.availableICUBeds),
+            totalGeneralBeds: Number(formData.hospitalDetails.totalGeneralBeds),
+            availableGeneralBeds: Number(formData.hospitalDetails.availableGeneralBeds),
+          }
+        }
       };
 
       await api.put('/partner/profile', payload);
       setMessage({ type: 'success', text: 'Services updated successfully!' });
-      
       setTimeout(() => setMessage({ type: '', text: '' }), 3000);
     } catch (err) {
-      console.error("Update Error:", err);
+      console.error('Update Error:', err);
       setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to update services.' });
     } finally {
       setSaving(false);
@@ -153,6 +184,12 @@ const ManageServices = () => {
               <input name="facilities" value={formData.facilities} onChange={handleChange} placeholder="X-Ray, ICU, Pharmacy"
                 className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
             </div>
+
+            <div className="space-y-2 md:col-span-3">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Contact Number</label>
+              <input type="tel" name="officialPhone" value={formData.officialPhone} onChange={handleChange} placeholder="10-digit contact number"
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
+            </div>
           </div>
         </div>
 
@@ -166,13 +203,25 @@ const ManageServices = () => {
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Total Beds</label>
-                  <input type="number" name="hospitalDetails.totalBeds" value={formData.hospitalDetails.totalBeds} onChange={handleChange}
+                  <label className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Total ICU Beds</label>
+                  <input type="number" min="0" name="hospitalDetails.totalICUBeds" value={formData.hospitalDetails.totalICUBeds} onChange={handleChange}
                     className="w-full px-4 py-3 bg-white border border-indigo-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Available Beds (Live)</label>
-                  <input type="number" name="hospitalDetails.availableBeds" value={formData.hospitalDetails.availableBeds} onChange={handleChange}
+                  <label className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Available ICU Beds</label>
+                  <input type="number" min="0" name="hospitalDetails.availableICUBeds" value={formData.hospitalDetails.availableICUBeds} onChange={handleChange}
+                    className="w-full px-4 py-3 bg-white border border-indigo-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Total General Beds</label>
+                  <input type="number" min="0" name="hospitalDetails.totalGeneralBeds" value={formData.hospitalDetails.totalGeneralBeds} onChange={handleChange}
+                    className="w-full px-4 py-3 bg-white border border-indigo-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Available General Beds</label>
+                  <input type="number" min="0" name="hospitalDetails.availableGeneralBeds" value={formData.hospitalDetails.availableGeneralBeds} onChange={handleChange}
                     className="w-full px-4 py-3 bg-white border border-indigo-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
                 </div>
               </div>

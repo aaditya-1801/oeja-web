@@ -11,35 +11,28 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
-
     try {
       const response = await api.post('/auth/login', formData);
       const token = response.data.token;
       const user = response.data.user ? response.data.user : response.data;
-
-      // Save to Redux and LocalStorage
       dispatch(setCredentials({ user, token }));
       localStorage.setItem('token', token);
-
-      // Role-based redirection
       switch (user.role) {
-        case 'Patient': navigate('/patient/dashboard'); break;
-        case 'Doctor': navigate('/doctor/dashboard'); break;
-        case 'Admin': navigate('/admin/dashboard'); break;
-        case 'Partner': navigate('/partner/dashboard'); break;
-        default: navigate('/');
+        case 'Patient':   navigate('/patient/dashboard'); break;
+        case 'Doctor':    navigate('/doctor/dashboard'); break;
+        case 'Admin':     navigate('/admin/dashboard'); break;
+        case 'Partner':   navigate('/partner/dashboard'); break;
+        case 'Volunteer': navigate('/volunteer/dashboard'); break;
+        default:          navigate('/');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Something went wrong. Please try again.');
@@ -49,83 +42,140 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-900">
-      <Navbar />
-      
-      <main className="flex-1 relative flex items-center justify-center px-6 py-32 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-900 via-indigo-800 to-cyan-700 opacity-90"></div>
-        <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-cyan-500/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2"></div>
-        
-        <div className="relative z-10 w-full max-w-md animate-in fade-in zoom-in duration-500">
-          <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-[2rem] p-8 md:p-10 shadow-2xl">
-            
-            <div className="flex flex-col items-center mb-8">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center text-white mb-4 shadow-lg">
-                <HeartPulse className="w-7 h-7" />
-              </div>
-              <h2 className="text-3xl font-bold text-white font-serif">Welcome Back</h2>
-              <p className="text-indigo-200 text-sm mt-2 text-center">Sign in to your Swasthsetu account</p>
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;700&display=swap');
+        .login-wrap * { box-sizing: border-box; }
+        .login-input {
+          width: 100%;
+          padding: 13px 14px 13px 44px;
+          font-family: 'DM Sans', sans-serif;
+          font-size: .88rem;
+          font-weight: 400;
+          color: #0a1628;
+          background: #f4f8fd;
+          border: 1.5px solid #d4e2ef;
+          border-radius: 10px;
+          outline: none;
+          transition: border-color .2s, background .2s;
+        }
+        .login-input:focus { border-color: #0047ab; background: #fff; }
+        .login-input::placeholder { color: #9aacbf; }
+        .login-submit {
+          width: 100%;
+          padding: 15px;
+          background: linear-gradient(135deg, #0057d9, #0047ab);
+          color: #fff;
+          font-family: 'DM Sans', sans-serif;
+          font-size: .76rem;
+          font-weight: 700;
+          letter-spacing: .1em;
+          text-transform: uppercase;
+          border: none;
+          border-radius: 12px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          transition: all .25s;
+          box-shadow: 0 10px 30px rgba(0,71,171,.18);
+        }
+        .login-submit:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(0,71,171,.24); }
+        .login-submit:disabled { opacity: .65; cursor: not-allowed; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spin { animation: spin .8s linear infinite; }
+      `}</style>
+
+      <div className="login-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <Navbar />
+
+        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '64px 24px 40px', position: 'relative' }}>
+          {/* Subtle grid bg */}
+          <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
+
+          <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 440 }}>
+
+            {/* Card */}
+            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '48px 44px' }}>
+
+              {/* Logo mark */}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 36 }}>
+                <div style={{ marginBottom: 20 }}>
+              <img
+                src="/logo.png"
+                alt="Swasthsetu Logo"
+                style={{
+                  width: 64,
+                  height: 64,
+                  objectFit: 'contain'
+                }}
+              />
             </div>
-
-            {error && (
-              <div className="mb-6 p-4 bg-rose-500/20 border border-rose-500/30 rounded-xl flex items-center gap-3 text-rose-100 text-sm">
-                <AlertCircle className="w-5 h-5 shrink-0" />
-                {error}
+                <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2.2rem', fontWeight: 600, color: '#07112e', letterSpacing: '-.02em', margin: '0 0 6px', lineHeight: 1 }}>
+                  Welcome Back
+                </h1>
+                <p style={{ fontSize: '.85rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
+                  Sign in to your Swasthsetu account
+                </p>
               </div>
-            )}
 
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-xs font-bold text-indigo-200 uppercase tracking-widest mb-2 ml-1">Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-3.5 w-5 h-5 text-indigo-300" />
-                  <input 
-                    name="email"
-                    type="email" 
-                    required
-                    placeholder="name@example.com"
-                    className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-indigo-300/50 outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white/10 transition-all"
-                    value={formData.email}
-                    onChange={handleChange}
-                  />
+              {/* Error */}
+              {error && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', background: '#fff1f2', border: '1.5px solid #fecdd3', borderRadius: 10, marginBottom: 24 }}>
+                  <AlertCircle size={16} color="#e11d48" style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: '.82rem', color: '#be123c', fontWeight: 500 }}>{error}</span>
                 </div>
-              </div>
+              )}
 
-              <div>
-                <label className="block text-xs font-bold text-indigo-200 uppercase tracking-widest mb-2 ml-1">Password</label>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-3.5 w-5 h-5 text-indigo-300" />
-                  <input 
-                    name="password"
-                    type="password" 
-                    required
-                    placeholder="••••••••"
-                    className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-indigo-300/50 outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white/10 transition-all"
-                    value={formData.password}
-                    onChange={handleChange}
-                  />
+              {/* Form */}
+              <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>
+                    Email Address
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <Mail size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
+                    <input name="email" type="email" required placeholder="name@example.com" className="login-input" value={formData.email} onChange={handleChange} />
+                  </div>
                 </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>
+                    Password
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <Lock size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
+                    <input name="password" type="password" required placeholder="••••••••" className="login-input" value={formData.password} onChange={handleChange} />
+                  </div>
+                </div>
+
+                <button type="submit" disabled={loading} className="login-submit" style={{ marginTop: 4 }}>
+                  {loading
+                    ? <Loader2 size={18} className="spin" />
+                    : <> Sign In <ArrowRight size={16} /> </>
+                  }
+                </button>
+              </form>
+
+              {/* Footer */}
+              <div style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid #edf2f7', textAlign: 'center' }}>
+                <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
+                  New to Swasthsetu?{' '}
+                  <Link to="/register" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>
+                    Create account
+                  </Link>
+                </p>
               </div>
 
-              <button 
-                type="submit" 
-                disabled={loading}
-                className="w-full py-4 bg-white text-indigo-900 rounded-xl font-bold uppercase tracking-widest hover:bg-cyan-50 transition-all flex items-center justify-center gap-2 mt-4 shadow-xl disabled:opacity-70"
-              >
-                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <>Sign In <ArrowRight className="w-5 h-5" /></>}
-              </button>
-            </form>
-
-            <div className="mt-8 pt-8 border-t border-white/10 text-center">
-              <p className="text-indigo-200 text-sm">
-                New to Swasthsetu? <Link to="/register" className="text-white font-bold hover:text-cyan-300 transition-colors">Create account</Link>
-              </p>
             </div>
           </div>
-        </div>
-      </main>
-      <Footer />
-    </div>
+        </main>
+
+        <Footer />
+      </div>
+    </>
   );
 };
 
