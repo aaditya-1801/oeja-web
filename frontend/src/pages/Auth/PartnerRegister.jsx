@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
 import {
   UserCircle, Mail, Phone, Lock, Building2, MapPin,
-  FileText, Upload, ArrowRight, Loader2, AlertCircle, CheckCircle2, X
+  FileText, Upload, ArrowRight, Loader2, AlertCircle, CheckCircle2, X, ChevronLeft
 } from 'lucide-react';
 
 const PartnerRegister = () => {
@@ -85,7 +84,6 @@ const PartnerRegister = () => {
       <>
         <style>{`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;700&display=swap');`}</style>
         <div style={{ fontFamily: "'DM Sans',sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-          <Navbar />
           <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '64px 24px 60px' }}>
             <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '56px 48px', maxWidth: 480, width: '100%', textAlign: 'center' }}>
               <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#f0fdf4', border: '2px solid #86efac', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}>
@@ -125,14 +123,22 @@ const PartnerRegister = () => {
         .pr-upload-zone { display:flex; align-items:center; justify-content:center; gap:12px; padding:22px; border:2px dashed #d4e2ef; border-radius:12px; cursor:pointer; transition:all .2s; background:#f4f8fd; }
         .pr-upload-zone:hover { border-color:#0047ab; background:#edf4ff; }
         .pr-hint { font-size:.65rem; fontWeight:600; color:#0047ab; }
+        .back-home-btn { display:inline-flex; align-items:center; gap:5px; font-family:'DM Sans',sans-serif; font-size:.78rem; font-weight:600; color:#536274; text-decoration:none; padding:8px 14px; border-radius:8px; border:1.5px solid #d4e2ef; background:#fff; transition:all .2s; }
+        .back-home-btn:hover { border-color:#0047ab; color:#0047ab; background:#edf4ff; }
         @keyframes spin { to { transform:rotate(360deg); } }
         .spin { animation:spin .8s linear infinite; }
       `}</style>
 
       <div className="pr-wrap" style={{ fontFamily: "'DM Sans',sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <Navbar />
 
-        <main style={{ flex: 1, padding: '64px 24px 60px', position: 'relative' }}>
+        {/* Back to Home — top right */}
+<div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 32px', height: 64 }}>
+  <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
+    <ChevronLeft size={15} /> Back to Home
+  </Link>
+</div>
+
+        <main style={{ flex: 1, padding: '85px 24px 60px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, maxWidth: 760, margin: '0 auto' }}>
@@ -182,7 +188,6 @@ const PartnerRegister = () => {
 
               <form onSubmit={handleSubmit}>
 
-                {/* ── STEP 1 ── */}
                 {step === 1 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -220,7 +225,6 @@ const PartnerRegister = () => {
                   </div>
                 )}
 
-                {/* ── STEP 2 ── */}
                 {step === 2 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -268,7 +272,6 @@ const PartnerRegister = () => {
                   </div>
                 )}
 
-                {/* ── STEP 3 ── */}
                 {step === 3 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <div>
@@ -296,7 +299,6 @@ const PartnerRegister = () => {
                   </div>
                 )}
 
-                {/* ── STEP 4 ── */}
                 {step === 4 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: '0 0 8px' }}>
@@ -333,7 +335,6 @@ const PartnerRegister = () => {
                   </div>
                 )}
 
-                {/* Nav buttons */}
                 <div style={{ display: 'flex', gap: 12, marginTop: 36 }}>
                   {step > 1 && <button type="button" onClick={() => setStep(step - 1)} className="pr-btn-back">← Back</button>}
                   {step < 4 ? (

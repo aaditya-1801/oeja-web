@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
 import {
   User, Mail, Lock, Phone, Stethoscope, IndianRupee, Building2,
   FileText, Calendar, Clock, ArrowRight, Loader2, AlertCircle,
-  CheckCircle2, Upload, X
+  CheckCircle2, Upload, X, ChevronLeft
 } from 'lucide-react';
 
 const DoctorRegister = () => {
@@ -107,12 +106,21 @@ const DoctorRegister = () => {
   const inputCls = { width: '100%', padding: '12px 14px', fontFamily: "'DM Sans', sans-serif", fontSize: '.88rem', color: '#0a1628', background: '#f4f8fd', border: '1.5px solid #d4e2ef', borderRadius: 10, outline: 'none', transition: 'border-color .2s', appearance: 'none' };
   const labelCls = { display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 };
 
+  /* ── Shared top bar ── */
+  const TopBar = () => (
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 32px', height: 64 }}>
+  <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
+    <ChevronLeft size={15} /> Back to Home
+  </Link>
+</div>
+  );
+
   if (isPendingApproval) {
     return (
       <>
         <style>{`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;700&display=swap');`}</style>
         <div style={{ fontFamily: "'DM Sans',sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-          <Navbar />
+          <TopBar />
           <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '64px 24px 60px' }}>
             <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '56px 48px', maxWidth: 480, width: '100%', textAlign: 'center' }}>
               <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#f0fdf4', border: '2px solid #86efac', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}>
@@ -168,9 +176,9 @@ const DoctorRegister = () => {
       `}</style>
 
       <div className="dr-wrap" style={{ fontFamily: "'DM Sans',sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <Navbar />
+        <TopBar />
 
-        <main style={{ flex: 1, padding: '64px 24px 60px', position: 'relative' }}>
+        <main style={{ flex: 1, padding: '88px 24px 60px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, maxWidth: 760, margin: '0 auto' }}>

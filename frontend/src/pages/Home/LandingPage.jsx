@@ -119,7 +119,7 @@ export default function LandingPage() {
       <div className="lp">
 
         {/* ── HERO ── */}
-        <section style={{ display:'grid', gridTemplateColumns:'1fr 1fr', minHeight:'92vh', position:'relative', background:'rgba(228, 237, 249, 0.92)', paddingTop: 64 
+        <section style={{ display:'grid', gridTemplateColumns:'1fr 1fr', minHeight:'110vh', position:'relative', background:'rgba(228, 237, 249, 0.92)', paddingTop: 64 
          }}>
           {/* Grid pattern */}
           <div style={{ position:'absolute', inset:0, pointerEvents:'none', backgroundImage:'linear-gradient(rgba(0,71,171,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.028) 1px,transparent 1px)', backgroundSize:'52px 52px' }} />
