@@ -54,8 +54,8 @@ const CareersPage = () => {
             We're assembling a team of researchers, engineers, and operators to rebuild India's healthcare infrastructure from the ground up. If you believe in research-first, mission-driven work — we want to hear from you.
           </p>
 
-          <div style={{ marginTop: 30, animation: 'fadeUp 0.65s 0.48s both', fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(200,223,244,0.65)', lineHeight: 1.8, maxWidth: 600, display: 'flex', flexWrap: 'wrap', gap: '18px' }}>
-            {ROLES.map(r => <span key={r}>{r}</span>)}
+          <div style={{ marginTop: 30, animation: 'fadeUp 0.65s 0.48s both', fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(200,223,244,0.65)', lineHeight: 1.8, maxWidth: 600 }}>
+            {ROLES.join('\u00A0\u00A0·\u00A0\u00A0')}
           </div>
         </div>
       </div>

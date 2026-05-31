@@ -136,12 +136,10 @@ function ProjectCard({ p }) {
           ))}
         </div>
 
-        {/* Tags */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {p.tags.map(t => (
-            <span key={t} style={{ padding: '4px 12px', borderRadius: 20, background: `${c}0d`, border: `1px solid ${c}25`, fontSize: '0.72rem', fontWeight: 600, color: c }}>{t}</span>
-          ))}
-        </div>
+        {/* Tags — plain text, no badges */}
+        <p style={{ fontSize: '0.82rem', color: '#3d5070' }}>
+          {p.tags.join(' · ')}
+        </p>
       </div>
     </article>
   );
