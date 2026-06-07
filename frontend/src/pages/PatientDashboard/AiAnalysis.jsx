@@ -1,0 +1,356 @@
+import { useState, useEffect, useRef } from 'react';
+import Sidebar from '../../components/common/Sidebar';
+import api from '../../services/api';
+import {
+  Brain, UploadCloud, Loader2, CheckCircle2, XCircle,
+  AlertTriangle, ChevronDown, ChevronUp, Clock,
+  Info, Microscope, ShieldAlert, Stethoscope, Activity,
+} from 'lucide-react';
+
+// ─── Risk configuration ──────────────────────────────────────────────────────
+const RISK_CONFIG = {
+  Low:      { text: 'text-emerald-600', bg: 'bg-emerald-50',  border: 'border-emerald-200', bar: 'bg-emerald-500', badge: 'bg-emerald-100 text-emerald-700 border-emerald-300' },
+  Moderate: { text: 'text-amber-600',   bg: 'bg-amber-50',    border: 'border-amber-200',   bar: 'bg-amber-500',   badge: 'bg-amber-100   text-amber-700   border-amber-300'   },
+  High:     { text: 'text-orange-600',  bg: 'bg-orange-50',   border: 'border-orange-200',  bar: 'bg-orange-500',  badge: 'bg-orange-100  text-orange-700  border-orange-300'  },
+  Critical: { text: 'text-red-600',     bg: 'bg-red-50',      border: 'border-red-200',     bar: 'bg-red-600',     badge: 'bg-red-100     text-red-700     border-red-300'     },
+  Unknown:  { text: 'text-slate-500',   bg: 'bg-slate-50',    border: 'border-slate-200',   bar: 'bg-slate-400',   badge: 'bg-slate-100   text-slate-600   border-slate-300'   },
+};
+const risk = (level) => RISK_CONFIG[level] || RISK_CONFIG.Unknown;
+
+// ─── Confidence arc (SVG) ────────────────────────────────────────────────────
+const ConfidenceRing = ({ value, riskLevel }) => {
+  const r = 52, c = 2 * Math.PI * r;
+  const offset = c - (value / 100) * c;
+  const cfg = risk(riskLevel);
+  const barColor = riskLevel === 'Low' ? '#10b981' : riskLevel === 'Moderate' ? '#f59e0b' : riskLevel === 'High' ? '#f97316' : '#ef4444';
+
+  return (
+    <div className="relative w-36 h-36 flex items-center justify-center">
+      <svg className="absolute inset-0 -rotate-90" width="144" height="144" viewBox="0 0 144 144">
+        <circle cx="72" cy="72" r={r} fill="none" stroke="#e2e8f0" strokeWidth="12" />
+        <circle
+          cx="72" cy="72" r={r} fill="none"
+          stroke={barColor} strokeWidth="12"
+          strokeDasharray={c} strokeDashoffset={offset}
+          strokeLinecap="round"
+          style={{ transition: 'stroke-dashoffset 1s ease-in-out' }}
+        />
+      </svg>
+      <div className="text-center z-10">
+        <p className={`text-3xl font-black ${cfg.text}`}>{value.toFixed(1)}%</p>
+        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Confidence</p>
+      </div>
+    </div>
+  );
+};
+
+// ─── Single analysis result card ─────────────────────────────────────────────
+const AnalysisCard = ({ analysis, defaultOpen = false }) => {
+  const [open, setOpen]       = useState(defaultOpen);
+  const [rawOpen, setRawOpen] = useState(false);
+  const cfg = risk(analysis.riskLevel);
+
+  const date = new Date(analysis.createdAt).toLocaleDateString('en-IN', {
+    day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+
+  return (
+    <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-shadow hover:shadow-md ${analysis.status === 'failed' ? 'border-red-200' : 'border-slate-200'}`}>
+      {/* Header ─── click to expand */}
+      <button
+        onClick={() => setOpen((p) => !p)}
+        className="w-full flex items-center justify-between p-5 text-left hover:bg-slate-50/60 transition-colors"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`shrink-0 p-2 rounded-xl ${analysis.status === 'failed' ? 'bg-red-50' : cfg.bg}`}>
+            {analysis.status === 'completed'
+              ? <CheckCircle2 className={`w-5 h-5 ${cfg.text}`} />
+              : analysis.status === 'failed'
+              ? <XCircle className="w-5 h-5 text-red-500" />
+              : <Loader2 className="w-5 h-5 text-slate-400 animate-spin" />}
+          </div>
+          <div className="min-w-0">
+            <p className="font-semibold text-slate-900 truncate text-sm">{analysis.fileName}</p>
+            <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
+              <Clock className="w-3 h-3" /> {date}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 shrink-0 ml-4">
+          {analysis.status === 'completed' && analysis.prediction && (
+            <span className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${cfg.badge}`}>
+              <Microscope className="w-3 h-3" />
+              {analysis.prediction}
+            </span>
+          )}
+          {analysis.status === 'failed' && (
+            <span className="text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded-full border border-red-200">Failed</span>
+          )}
+          {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+        </div>
+      </button>
+
+      {/* Body */}
+      {open && (
+        <div className="px-5 pb-6 border-t border-slate-100 pt-5">
+          {analysis.status === 'failed' ? (
+            <div className="flex items-start gap-3 p-4 bg-red-50 rounded-xl border border-red-200">
+              <AlertTriangle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="font-semibold text-red-700 text-sm">Analysis Failed</p>
+                <p className="text-sm text-red-600 mt-1">{analysis.errorMessage || 'The AI service could not process this file. Please try again.'}</p>
+              </div>
+            </div>
+          ) : analysis.status === 'completed' ? (
+            <div className="space-y-4">
+              {/* Prediction + Confidence row */}
+              <div className="flex flex-col sm:flex-row items-center gap-6 p-5 rounded-2xl border bg-gradient-to-br from-violet-50 to-indigo-50 border-violet-100">
+                <ConfidenceRing value={analysis.confidence || 0} riskLevel={analysis.riskLevel} />
+                <div className="flex-1 text-center sm:text-left">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-violet-400 mb-1">AI Prediction</p>
+                  <p className="text-3xl font-black text-slate-900">{analysis.prediction}</p>
+                  <p className="text-base font-semibold text-slate-600 mt-0.5">{analysis.predictionFull}</p>
+                  <div className="mt-3">
+                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${cfg.badge}`}>
+                      <ShieldAlert className="w-3 h-3" />
+                      {analysis.riskLevel || 'Unknown'} Risk
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Description */}
+              {analysis.description && (
+                <div className="p-4 rounded-xl border border-slate-100 bg-slate-50">
+                  <p className="flex items-center text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">
+                    <Activity className="w-3.5 h-3.5 mr-1.5" /> About this Condition
+                  </p>
+                  <p className="text-sm text-slate-700 leading-relaxed">{analysis.description}</p>
+                </div>
+              )}
+
+              {/* Recommendations */}
+              {analysis.recommendations && (
+                <div className={`p-4 rounded-xl border ${cfg.border} ${cfg.bg}`}>
+                  <p className={`flex items-center text-[10px] font-bold uppercase tracking-widest mb-1.5 ${cfg.text}`}>
+                    <Stethoscope className="w-3.5 h-3.5 mr-1.5" /> What to do next
+                  </p>
+                  <p className="text-sm text-slate-700 leading-relaxed">{analysis.recommendations}</p>
+                </div>
+              )}
+
+              {/* Raw JSON toggle */}
+              <div>
+                <button
+                  onClick={() => setRawOpen((p) => !p)}
+                  className="text-xs text-indigo-500 hover:text-indigo-700 font-semibold flex items-center gap-1"
+                >
+                  {rawOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  {rawOpen ? 'Hide' : 'Show'} raw AI response
+                </button>
+                {rawOpen && (
+                  <pre className="mt-2 p-3 bg-slate-900 text-emerald-300 rounded-xl text-xs overflow-x-auto">
+                    {JSON.stringify(analysis.analysisResult, null, 2)}
+                  </pre>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-slate-500 text-sm">
+              <Loader2 className="w-4 h-4 animate-spin" /> Analysis in progress…
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+const AiAnalysis = () => {
+  const [file, setFile]           = useState(null);
+  const [dragging, setDragging]   = useState(false);
+  const [analysing, setAnalysing] = useState(false);
+  const [error, setError]         = useState('');
+  const [latestResult, setLatest] = useState(null);
+  const [history, setHistory]     = useState([]);
+  const [histLoading, setHistLoad]= useState(true);
+  const fileInputRef              = useRef(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await api.get('/ai-analysis/my-analyses');
+        setHistory(res.data || []);
+      } catch (e) {
+        console.error('History load error:', e);
+      } finally {
+        setHistLoad(false);
+      }
+    })();
+  }, []);
+
+  const validateFile = (f) => {
+    if (!f) return false;
+    const allowed = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowed.includes(f.type)) { setError('Only JPG, PNG, or PDF files are supported.'); return false; }
+    if (f.size > 10 * 1024 * 1024) { setError('File must be smaller than 10 MB.'); return false; }
+    setError('');
+    return true;
+  };
+
+  const handleFile = (f) => { if (validateFile(f)) setFile(f); };
+
+  const onDrop = (e) => {
+    e.preventDefault();
+    setDragging(false);
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  };
+
+  const handleAnalyse = async () => {
+    if (!file) { setError('Please select a file first.'); return; }
+    setError('');
+    setAnalysing(true);
+    setLatest(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post('/ai-analysis/analyze', formData);
+      const result = res.data.analysis;
+      setLatest(result);
+      setHistory((prev) => [result, ...prev]);
+      setFile(null);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Analysis failed. Please try again.');
+    } finally {
+      setAnalysing(false);
+    }
+  };
+
+  return (
+    <div className="flex bg-slate-50 min-h-screen pt-20">
+      <Sidebar />
+      <div className="flex-1 p-6 md:p-10 overflow-y-auto">
+        <div className="max-w-3xl mx-auto">
+
+          {/* Header */}
+          <div className="mb-8">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="p-2.5 bg-violet-100 rounded-xl">
+                <Brain className="w-6 h-6 text-violet-600" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-black text-slate-900 tracking-tight">AI Medical Analysis</h1>
+                <p className="text-slate-400 text-xs font-medium mt-0.5">Powered by Deep Learning · Skin condition detection</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Disclaimer */}
+          <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl mb-6">
+            <Info className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+            <p className="text-xs text-amber-700 leading-relaxed">
+              <strong>Medical Disclaimer:</strong> AI results are for informational purposes only and do not constitute medical advice.
+              Always consult a qualified dermatologist or healthcare professional for a proper diagnosis.
+            </p>
+          </div>
+
+          {/* Upload Zone */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 mb-6">
+            <h2 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <UploadCloud className="w-5 h-5 text-violet-500" /> Upload Skin Image or Report
+            </h2>
+
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={onDrop}
+              onClick={() => !analysing && fileInputRef.current?.click()}
+              className={`relative flex flex-col items-center justify-center p-10 rounded-xl border-2 border-dashed cursor-pointer transition-all duration-200
+                ${dragging ? 'border-violet-400 bg-violet-50 scale-[1.01]' : 'border-slate-200 bg-slate-50 hover:border-violet-300 hover:bg-violet-50/40'}
+                ${analysing ? 'opacity-60 cursor-not-allowed' : ''}
+              `}
+            >
+              <UploadCloud className={`w-10 h-10 mb-3 transition-colors ${dragging ? 'text-violet-500' : 'text-slate-300'}`} />
+              {file ? (
+                <div className="text-center">
+                  <p className="font-semibold text-slate-700 text-sm">{file.name}</p>
+                  <p className="text-xs text-slate-400 mt-1">{(file.size / 1024).toFixed(1)} KB · {file.type}</p>
+                  <span className="mt-2 inline-block text-xs text-violet-500 font-semibold">Click to change file</span>
+                </div>
+              ) : (
+                <div className="text-center">
+                  <p className="font-semibold text-slate-600 text-sm">Drag & drop your image or file here</p>
+                  <p className="text-xs text-slate-400 mt-1">or click to browse</p>
+                  <p className="text-xs text-slate-300 mt-2 font-medium">JPG · PNG · PDF · Max 10 MB</p>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                className="hidden"
+                onChange={(e) => { if (e.target.files[0]) handleFile(e.target.files[0]); }}
+                disabled={analysing}
+              />
+            </div>
+
+            {error && (
+              <div className="flex items-center gap-2 mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                <XCircle className="w-4 h-4 text-red-500 shrink-0" />
+                <p className="text-sm text-red-600">{error}</p>
+              </div>
+            )}
+
+            <button
+              onClick={handleAnalyse}
+              disabled={!file || analysing}
+              className="mt-4 w-full flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold rounded-xl shadow-md hover:from-violet-700 hover:to-indigo-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+            >
+              {analysing ? (
+                <><Loader2 className="w-5 h-5 animate-spin" /> Analysing — please wait…</>
+              ) : (
+                <><Brain className="w-5 h-5" /> Analyse with AI</>
+              )}
+            </button>
+          </div>
+
+          {/* Latest result (freshly analysed) */}
+          {latestResult && (
+            <div className="mb-6">
+              <h2 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+                <Microscope className="w-5 h-5 text-violet-500" /> Latest Result
+              </h2>
+              <AnalysisCard analysis={latestResult} defaultOpen={true} />
+            </div>
+          )}
+
+          {/* History */}
+          <div>
+            <h2 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+              <Clock className="w-5 h-5 text-slate-400" /> Analysis History
+            </h2>
+            {histLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-7 h-7 text-violet-500 animate-spin" />
+              </div>
+            ) : history.length === 0 ? (
+              <div className="bg-white border-2 border-dashed border-slate-200 rounded-2xl py-16 text-center">
+                <Brain className="w-10 h-10 text-slate-200 mx-auto mb-3" />
+                <p className="font-semibold text-slate-700">No analyses yet</p>
+                <p className="text-slate-400 text-sm mt-1">Upload a skin image above to get your first AI prediction.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {history.map((a) => <AnalysisCard key={a._id} analysis={a} />)}
+              </div>
+            )}
+          </div>
+
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AiAnalysis;

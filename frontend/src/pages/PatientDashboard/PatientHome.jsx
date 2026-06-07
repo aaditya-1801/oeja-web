@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
-import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle } from 'lucide-react';
+import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain } from 'lucide-react';
 import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 
 const buildSocketBaseUrl = () => {
@@ -166,6 +166,25 @@ const PatientHome = () => {
                 <div className="relative z-10 mt-6">
                   <Link to="/patient/chat" className="flex items-center text-sm font-bold text-cyan-600 hover:text-cyan-700">
                     Open Chat Assistant <ArrowRight className="w-4 h-4 ml-1" />
+                  </Link>
+                </div>
+              </div>
+
+              {/* Card 4: AI Medical Analysis */}
+              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
+                <div className="absolute w-24 h-24 transition-transform bg-violet-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
+                <div className="relative z-10 flex items-start justify-between">
+                  <div>
+                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">AI Analysis</h3>
+                    <p className="text-5xl font-black text-violet-600">AI</p>
+                  </div>
+                  <div className="p-3 text-violet-600 bg-violet-50 rounded-xl">
+                    <Brain className="w-6 h-6" />
+                  </div>
+                </div>
+                <div className="relative z-10 mt-6">
+                  <Link to="/patient/ai-analysis" className="flex items-center text-sm font-bold text-violet-600 hover:text-violet-700">
+                    Analyse a Report <ArrowRight className="w-4 h-4 ml-1" />
                   </Link>
                 </div>
               </div>
