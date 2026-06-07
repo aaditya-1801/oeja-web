@@ -36,7 +36,7 @@ const PartnerHome = () => {
   };
 
   return (
-    <div className="flex bg-slate-50" style={{ minHeight: 'calc(100vh - 4rem)' }}>
+    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
       
       <div className="flex-1 p-8 overflow-y-auto">

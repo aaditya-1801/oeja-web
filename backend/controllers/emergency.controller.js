@@ -25,6 +25,12 @@ const canAccessEmergencyStatus = (req, emergency, trackingKey) => {
     return true;
   }
 
+  // Allow the accepted volunteer to view the status of this emergency
+  const acceptedVolUser = emergency.acceptedVolunteer?.user?._id || emergency.acceptedVolunteer?.user;
+  if (req.user && acceptedVolUser?.toString() === req.user._id.toString()) {
+    return true;
+  }
+
   return false;
 };
 
