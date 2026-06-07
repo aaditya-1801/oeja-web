@@ -3,9 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { setCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
-import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
-import { User, UserRound, Users, Building2, Lock, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
+import { User, UserRound, Users, Building2, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
 
 const Register = () => {
   const [role, setRole] = useState('Patient');
@@ -104,21 +103,41 @@ const Register = () => {
         }
         .reg-submit:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(0,71,171,.24); }
         .reg-submit:disabled { opacity: .65; cursor: not-allowed; }
+        .back-home-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-family: 'DM Sans', sans-serif;
+          font-size: .78rem;
+          font-weight: 600;
+          color: #536274;
+          text-decoration: none;
+          padding: 8px 14px;
+          border-radius: 8px;
+          border: 1.5px solid #d4e2ef;
+          background: #fff;
+          transition: all .2s;
+        }
+        .back-home-btn:hover { border-color: #0047ab; color: #0047ab; background: #edf4ff; }
         @keyframes spin { to { transform: rotate(360deg); } }
         .spin { animation: spin .8s linear infinite; }
       `}</style>
 
       <div className="reg-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <Navbar />
+
+        {/* Back to Home — top right */}
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 32px', height: 64 }}>
+  <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
+    <ChevronLeft size={15} /> Back to Home
+  </Link>
+</div>
 
         <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '100px 24px 60px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 640 }}>
-
             <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '48px 44px' }}>
 
-              {/* Header */}
               <div style={{ textAlign: 'center', marginBottom: 36 }}>
                 <span style={{ fontSize: '.65rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase', color: '#0d9488', display: 'block', marginBottom: 12 }}>
                   Get Started
@@ -131,7 +150,6 @@ const Register = () => {
                 </p>
               </div>
 
-              {/* Error */}
               {error && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', background: '#fff1f2', border: '1.5px solid #fecdd3', borderRadius: 10, marginBottom: 24 }}>
                   <AlertCircle size={16} color="#e11d48" style={{ flexShrink: 0 }} />
@@ -141,7 +159,6 @@ const Register = () => {
 
               <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
 
-                {/* Role selector */}
                 <div>
                   <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 12 }}>
                     I am registering as
@@ -165,7 +182,6 @@ const Register = () => {
                   </div>
                 </div>
 
-                {/* Name row */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>First Name</label>
@@ -177,7 +193,6 @@ const Register = () => {
                   </div>
                 </div>
 
-                {/* Email + Phone */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
@@ -189,7 +204,6 @@ const Register = () => {
                   </div>
                 </div>
 
-                {/* DOB + Gender */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Date of Birth</label>
@@ -206,7 +220,6 @@ const Register = () => {
                   </div>
                 </div>
 
-                {/* Password */}
                 <div>
                   <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Create Password</label>
                   <div style={{ position: 'relative' }}>
@@ -216,10 +229,7 @@ const Register = () => {
                 </div>
 
                 <button type="submit" disabled={loading} className="reg-submit" style={{ marginTop: 4 }}>
-                  {loading
-                    ? <Loader2 size={18} className="spin" />
-                    : <> Create Account <ArrowRight size={16} /> </>
-                  }
+                  {loading ? <Loader2 size={18} className="spin" /> : <> Create Account <ArrowRight size={16} /> </>}
                 </button>
               </form>
 
