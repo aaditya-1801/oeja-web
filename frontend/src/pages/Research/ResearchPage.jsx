@@ -10,7 +10,7 @@ const phaseLabel = { completed: 'Completed', 'in-progress': 'In Progress', pendi
 
 const PROJECTS_AI = [
   {
-    initials: 'AA', name: 'Anjali Aggarwal', role: 'Chief Research Officer',
+    initials: 'AA', name: 'Ms. Anjali Aggarwal', role: 'Chief Research Officer',
     avatarGrad: 'linear-gradient(135deg,#1b6ca8,#4a7ab5)',
     title: 'Symptom-to-Department Classification Model',
     subtitle: 'Intelligent symptom analysis for accurate department routing in healthcare facilities',
@@ -25,7 +25,7 @@ const PROJECTS_AI = [
     tags: ['NLP', 'Transformers', 'Multi-Lingual', 'Classification'],
   },
   {
-    initials: 'AT', name: 'Aashna Tasawwur', role: 'Research Officer (Lead)',
+    initials: 'AT', name: 'Ms. Aashna', role: 'Research Officer (Lead)',
     avatarGrad: 'linear-gradient(135deg,#2d4a7c,#4a7ab5)',
     title: 'Brain Tumor Detection Model',
     subtitle: 'Deep learning model for automated MRI-based brain tumor identification and classification',
@@ -40,7 +40,7 @@ const PROJECTS_AI = [
     tags: ['Computer Vision', 'CNN', 'MRI Analysis', 'Medical Imaging'],
   },
   {
-    initials: 'VY', name: 'Vikash Yadav', role: 'Research Officer',
+    initials: 'VY', name: 'Mr. Vikash Yadav', role: 'Research Officer',
     avatarGrad: 'linear-gradient(135deg,#7a5c3a,#a67c52)',
     title: 'Chest X-Ray Analysis with Explainable AI',
     subtitle: 'Multi-disease detection in chest X-rays with interpretable heat-map visualizations',
@@ -58,7 +58,7 @@ const PROJECTS_AI = [
 
 const PROJECTS_ENG = [
   {
-    initials: 'PY', name: 'Prabhat Yadav', role: 'Web Application Head',
+    initials: 'PY', name: 'Mr. Prabhat Yadav', role: 'Web Application Head',
     avatarGrad: 'linear-gradient(135deg,#1a3a8f,#07112e)',
     title: 'Unified Healthcare Platform Development',
     subtitle: 'Full-stack web application integrating AI models, patient records, and care coordination',
@@ -136,12 +136,10 @@ function ProjectCard({ p }) {
           ))}
         </div>
 
-        {/* Tags */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {p.tags.map(t => (
-            <span key={t} style={{ padding: '4px 12px', borderRadius: 20, background: `${c}0d`, border: `1px solid ${c}25`, fontSize: '0.72rem', fontWeight: 600, color: c }}>{t}</span>
-          ))}
-        </div>
+        {/* Tags — plain text, no badges */}
+        <p style={{ fontSize: '0.82rem', color: '#3d5070' }}>
+          {p.tags.join(' · ')}
+        </p>
       </div>
     </article>
   );

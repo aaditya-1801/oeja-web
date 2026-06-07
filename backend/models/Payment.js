@@ -14,7 +14,7 @@ const paymentSchema = new mongoose.Schema({
   appointment: { 
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'Appointment', 
-    required: true 
+    required: false 
   },
   amount: { type: Number, required: true },
   currency: { type: String, default: 'INR' },

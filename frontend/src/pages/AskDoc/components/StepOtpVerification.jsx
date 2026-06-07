@@ -40,6 +40,7 @@ const StepOtpVerification = ({
         type="submit"
         disabled={loading.verifyOtp}
         className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 py-3 text-white font-bold disabled:opacity-70 disabled:cursor-not-allowed"
+        style={{ background: 'linear-gradient(135deg, #0047abd0, #0c205bd5)' }}
       >
         {loading.verifyOtp ? (
           <span className="flex items-center justify-center gap-2">
@@ -55,6 +56,7 @@ const StepOtpVerification = ({
         onClick={onResend}
         disabled={loading.resendOtp}
         className="flex-1 rounded-xl border border-slate-300 bg-white py-3 text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-70 disabled:cursor-not-allowed"
+        
       >
         {loading.resendOtp ? (
           <span className="flex items-center justify-center gap-2">

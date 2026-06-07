@@ -58,6 +58,7 @@ const StepUserDetails = ({ form, loadingInit, onSubmit, onFieldChange }) => (
       type="submit"
       disabled={loadingInit}
       className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 py-3 text-white font-bold shadow-lg shadow-indigo-200 disabled:opacity-70 disabled:cursor-not-allowed"
+      style={{ background: 'linear-gradient(135deg, #0047abd0, #0c205bd5)' }}
     >
       {loadingInit ? (
         <span className="flex items-center justify-center gap-2">

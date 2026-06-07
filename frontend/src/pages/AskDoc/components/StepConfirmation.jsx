@@ -17,6 +17,7 @@ const StepConfirmation = ({ consultation }) => (
       target="_blank"
       rel="noreferrer"
       className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 py-3 text-white font-bold shadow-lg shadow-indigo-200"
+      style={{ background: 'linear-gradient(135deg, #0047abd0, #0c205bd5)' }}
     >
       <Video className="w-4 h-4" /> Join Consultation
     </a>

@@ -96,7 +96,7 @@ const VolunteerHome = () => {
 
   if (loading) {
     return (
-      <div className="flex bg-slate-50" style={{ minHeight: 'calc(100vh - 4rem)' }}>
+      <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
         <Sidebar />
         <div className="flex-1 p-8 flex items-center justify-center">
           <Loader2 className="w-10 h-10 animate-spin text-indigo-600" />
@@ -106,7 +106,7 @@ const VolunteerHome = () => {
   }
 
   return (
-    <div className="flex bg-slate-50" style={{ minHeight: 'calc(100vh - 4rem)' }}>
+    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
       <div className="flex-1 p-8 overflow-y-auto">
         <div className="max-w-5xl mx-auto space-y-6">
