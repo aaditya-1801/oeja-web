@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { io } from 'socket.io-client';
+import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { AlertTriangle, Loader2, MapPin, ShieldAlert, X } from 'lucide-react';
 
@@ -23,7 +24,7 @@ const createIdempotencyKey = () => {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
-const EmergencyTrigger = ({ className = '', fullWidth = false }) => {
+const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDisclaimer = false }) => {
   const { isAuthenticated, user, role } = useSelector((state) => state.auth);
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -258,8 +259,8 @@ const EmergencyTrigger = ({ className = '', fullWidth = false }) => {
         </div>
       )}
 
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center px-4 bg-slate-900/70 backdrop-blur-sm">
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 bg-slate-900/70 backdrop-blur-sm">
           <div className="w-full max-w-xl rounded-2xl bg-white shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
               <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -271,6 +272,12 @@ const EmergencyTrigger = ({ className = '', fullWidth = false }) => {
             </div>
 
             <div className="px-5 py-5 space-y-4">
+              {showServiceDisclaimer && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-800">
+                  This is a free service for both registered and unregistered patients. Please use it only when necessary.
+                </div>
+              )}
+
               {!isAuthenticated && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <input
@@ -339,7 +346,8 @@ const EmergencyTrigger = ({ className = '', fullWidth = false }) => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

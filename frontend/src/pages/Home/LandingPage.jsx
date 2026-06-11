@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Footer from '../../components/common/Footer';
+import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 
 export default function LandingPage() {
   const [activeCard, setActiveCard] = useState(0);
@@ -162,6 +163,7 @@ export default function LandingPage() {
             <div style={{ display:'flex', gap:12, flexWrap:'wrap' }}>
               <Link to="/research" className="lp-btn-solid">Explore Our Work →</Link>
               <Link to="/register" className="lp-btn-ghost">Book Appointment</Link>
+              <EmergencyTrigger showServiceDisclaimer />
             </div>
           </div>
 
