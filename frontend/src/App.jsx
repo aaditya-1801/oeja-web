@@ -15,7 +15,7 @@ function App() {
   return (
     <div className="flex flex-col min-h-screen font-sans bg-slate-50">
       {showNavbar && <Navbar />}
-      <main className="flex-grow">
+      <main className="flex-grow" style={{ paddingTop: showNavbar ? 64 : 0 }}>
         <AppRoutes />
       </main>
     </div>

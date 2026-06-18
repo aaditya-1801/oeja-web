@@ -51,31 +51,15 @@ const AppRoutes = () => {
       <Route path="/register-doctor" element={<DoctorRegister />} />
       <Route path="/register-partner" element={<PartnerRegister />} />
       <Route path="/askdoc" element={<AskDocPage />} />
-      
 
-      {/* 2. Protected Routes */}
-      
-      <Route element={<PrivateRoute />}>
-      
-        {/* Patient Only */}
-        <Route element={<RoleRoute allowedRoles={['Patient']} />}>
-          <Route path="/patient/dashboard" element={<PatientHome />} />
-          <Route path="/patient/appointments/book" element={<BookAppointment />} />
-          <Route path="/patient/appointments" element={<MyAppointments />} />
-          <Route path="/patient/profile" element={<PatientProfile />} />
-          <Route path="/patient/records" element={<PatientRecords />} />
-          <Route path="/patient/chat" element={<ChatWithBot />} />
-          
-        </Route>
-
-        {/* Doctor Only */}
+      {/* Doctor Only */}
         <Route element={<RoleRoute allowedRoles={['Doctor']} />}>
           <Route path="/doctor/dashboard" element={<DoctorHome />} />
           <Route path="/doctor/schedule" element={<DoctorSchedule />} />
           <Route path="/doctor/patients" element={<MyPatients />} />
           <Route path="/doctor/profile" element={<DoctorProfile />} /> 
         </Route>
-
+        
         {/* Admin Only */}
         <Route element={<RoleRoute allowedRoles={['Admin']} />}>
           <Route path="/admin/dashboard" element={<AdminHome />} />
@@ -92,6 +76,28 @@ const AppRoutes = () => {
         <Route element={<RoleRoute allowedRoles={['Volunteer']} />}>
           <Route path="/volunteer/dashboard" element={<VolunteerHome />} />
         </Route>
+      
+
+      {/* 2. Protected Routes */}
+      
+      <Route element={<PrivateRoute />}>
+
+      {/* Patient Only */}
+      <Route element={<RoleRoute allowedRoles={['Patient']} />}>
+          <Route path="/patient/dashboard" element={<PatientHome />} />
+          <Route path="/patient/appointments/book" element={<BookAppointment />} />
+          <Route path="/patient/appointments" element={<MyAppointments />} />
+          <Route path="/patient/profile" element={<PatientProfile />} />
+          <Route path="/patient/records" element={<PatientRecords />} />
+          <Route path="/patient/chat" element={<ChatWithBot />} />
+          
+        </Route>
+      
+        
+
+        
+
+        
 
       </Route>
 

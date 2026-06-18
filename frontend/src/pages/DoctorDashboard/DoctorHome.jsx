@@ -78,8 +78,7 @@ const DoctorHome = () => {
   };
 
   return (
-    // ---> THE FIX: Added pt-20 (Padding Top) to push everything below the fixed Navbar <---
-    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
+    <div className="flex bg-slate-50 " style={{ minHeight: '100vh' }}>
       <Sidebar />
       
       <div className="flex-1 p-8 overflow-y-auto">
