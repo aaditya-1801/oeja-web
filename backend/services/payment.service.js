@@ -23,3 +23,8 @@ export const razorpayInstance = new Razorpay({
   key_id: RAZORPAY_KEY_ID,
   key_secret: RAZORPAY_KEY_SECRET,
 });
+
+export const isRazorpayMock =
+  process.env.RAZORPAY_MOCK === 'true' ||
+  RAZORPAY_KEY_ID.includes('placeholder') ||
+  RAZORPAY_KEY_SECRET.includes('placeholder');

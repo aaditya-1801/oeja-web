@@ -66,7 +66,7 @@ const AdminHome = () => {
   // ====================================================
   if (selectedPartner) {
     return (
-      <div className="flex bg-slate-50" style={{ minHeight: 'calc(100vh - 4rem)' }}>
+      <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
         <Sidebar />
         <div className="flex-1 p-8 overflow-y-auto">
           <div className="max-w-4xl mx-auto">
@@ -217,7 +217,7 @@ const AdminHome = () => {
   // MAIN DASHBOARD VIEW
   // ====================================================
   return (
-    <div className="flex bg-slate-50" style={{ minHeight: 'calc(100vh - 4rem)' }}>
+    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
       <Sidebar />
       <div className="flex-1 p-8 overflow-y-auto">
         <div className="max-w-6xl mx-auto">
