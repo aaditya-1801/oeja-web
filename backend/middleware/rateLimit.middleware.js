@@ -1,3 +1,10 @@
+import logger from '../utils/logger.js';
+
+// Emit the warning once at startup rather than on every request to avoid log spam.
+logger.warn('Rate limiter using in-memory store — counters will reset on restart and will not work in multi-process deployments. Use Redis for production.', {
+	recommendation: 'Replace Map with ioredis or rate-limiter-flexible',
+});
+
 const counters = new Map();
 
 const getActorKey = (req) => {
