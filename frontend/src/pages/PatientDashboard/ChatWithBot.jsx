@@ -76,43 +76,51 @@ const ChatWithBot = () => {
   };
 
   return (
-    <div className="flex bg-slate-50 min-h-screen">
+    <div className="flex min-h-screen" style={{ background: '#eef3fb' }}>
       <Sidebar />
 
       <div className="flex-1 p-8 overflow-y-auto">
         <div className="max-w-4xl mx-auto">
           <div className="mb-6">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Patient Assistant</h1>
-            <p className="text-slate-600 mt-1">Ask health-related questions and get informational guidance.</p>
+            <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">
+              Patient <span className="text-3xl font-bold text-[#07112e]" >Assistant</span>
+            </h1>
+            <p className="mt-1.5 text-[#3d5070] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+              Ask health-related questions and get informational guidance.
+            </p>
           </div>
 
-          <div className="mb-4 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 flex items-start gap-3">
+          <div
+            className="mb-4 p-4 rounded-xl border flex items-start gap-3"
+            style={{ background: 'rgba(235, 193, 108, 0.25)', borderColor: 'rgba(180, 130, 31, 0.36)', color: '#cd8c15' }}
+          >
             <ShieldAlert className="w-5 h-5 mt-0.5" />
-            <p className="text-sm">
+            <p className="text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
               This chatbot provides informational guidance only and is not emergency care or a diagnosis tool.
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-slate-800 font-semibold">
-                <MessageCircle className="w-5 h-5 text-indigo-600" />
+          <div className="bg-white border rounded-2xl shadow-sm overflow-hidden" style={{ borderColor: '#dce8f5' }}>
+            <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: '#eef3f8' }}>
+              <div className="flex items-center gap-2 font-semibold text-[#07112e]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+                <MessageCircle className="w-5 h-5" style={{ color: '#0047ab' }} />
                 SwasthSetu Assistant
               </div>
               {session && (
                 <button
                   onClick={handleClose}
-                  className="text-sm font-medium text-slate-600 hover:text-slate-900"
+                  className="text-sm font-medium text-slate-500 hover:text-[#07112e] transition-colors"
+                  style={{ fontFamily: "'DM Sans', sans-serif" }}
                 >
                   Close Session
                 </button>
               )}
             </div>
 
-            <div className="h-[480px] overflow-y-auto p-5 space-y-4 bg-slate-50">
+            <div className="h-[480px] overflow-y-auto p-5 space-y-4" style={{ background: '#f8fafd' }}>
               {isLoading ? (
                 <div className="flex h-full items-center justify-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+                  <Loader2 className="w-8 h-8 animate-spin" style={{ color: '#0047ab' }} />
                 </div>
               ) : messages.length === 0 ? (
                 <div className="text-center text-slate-500 py-16">No messages yet.</div>
@@ -122,11 +130,12 @@ const ChatWithBot = () => {
                   return (
                     <div key={msg._id} className={`flex ${isPatient ? 'justify-end' : 'justify-start'}`}>
                       <div
-                        className={`max-w-[75%] px-4 py-3 rounded-2xl text-sm leading-relaxed ${
+                        className="max-w-[75%] px-4 py-3 rounded-2xl text-sm leading-relaxed"
+                        style={
                           isPatient
-                            ? 'bg-indigo-600 text-white rounded-br-md'
-                            : 'bg-white text-slate-800 border border-slate-200 rounded-bl-md'
-                        }`}
+                            ? { background: '#0047ab', color: '#fff', borderBottomRightRadius: '6px' }
+                            : { background: '#fff', color: '#07112e', border: '1px solid #dce8f5', borderBottomLeftRadius: '6px' }
+                        }
                       >
                         {msg.content}
                       </div>
@@ -136,26 +145,32 @@ const ChatWithBot = () => {
               )}
             </div>
 
-            <form onSubmit={handleSend} className="p-4 border-t border-slate-200 bg-white">
+            <form onSubmit={handleSend} className="p-4 border-t bg-white" style={{ borderColor: '#eef3f8' }}>
               <div className="flex gap-3">
                 <input
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Type your health question..."
-                  className="flex-1 px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="flex-1 px-4 py-3 rounded-xl outline-none border"
+                  style={{ borderColor: '#dce8f5', fontFamily: "'DM Sans', sans-serif" }}
+                  onFocus={(e) => (e.target.style.boxShadow = '0 0 0 2px rgba(0,71,171,0.25)')}
+                  onBlur={(e) => (e.target.style.boxShadow = 'none')}
                   disabled={!session || isSending}
                 />
                 <button
                   type="submit"
                   disabled={!canSend}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-indigo-600 text-white font-medium disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl font-medium disabled:opacity-50 transition-colors"
+                  style={{ background: '#0454c5', color: '#fff', fontFamily: "'DM Sans', sans-serif" }}
+                  onMouseEnter={(e) => !e.currentTarget.disabled && (e.currentTarget.style.background = '#0353c3')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = '#0047ab')}
                 >
                   {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <SendHorizontal className="w-4 h-4" />}
                   Send
                 </button>
               </div>
-              {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+              {error && <p className="mt-3 text-sm font-medium" style={{ color: '#e11d48' }}>{error}</p>}
             </form>
           </div>
         </div>

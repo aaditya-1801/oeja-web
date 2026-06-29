@@ -12,6 +12,14 @@ const buildSocketBaseUrl = () => {
   return apiBase.replace(/\/api\/?$/, '');
 };
 
+const ACCENTS = {
+  cobalt: { tint: 'rgba(0,71,171,0.07)', color: '#0047ab', border: 'rgba(0,71,171,0.18)' },
+  teal: { tint: 'rgba(13,148,136,0.08)', color: '#0d9488', border: 'rgba(13,148,136,0.2)' },
+  navy: { tint: 'rgba(15,30,60,0.06)', color: '#1a2e4a', border: 'rgba(15,30,60,0.15)' },
+  gold: { tint: 'rgba(180,131,31,0.1)', color: '#9a6c14', border: 'rgba(180,131,31,0.22)' },
+  emerald: { tint: 'rgba(5,150,105,0.08)', color: '#059669', border: 'rgba(5,150,105,0.2)' },
+};
+
 const PatientHome = () => {
   const { user } = useSelector((state) => state.auth);
   
@@ -82,133 +90,176 @@ const PatientHome = () => {
     };
   }, [user?._id]);
 
+  const statCards = [
+    {
+      label: 'Upcoming Appointments',
+      value: stats.upcoming,
+      icon: Calendar,
+      to: '/patient/appointments',
+      cta: 'View Appointments',
+      accent: 'cobalt',
+    },
+    {
+      label: 'Active Prescriptions',
+      value: stats.prescriptions,
+      icon: Pill,
+      to: '/patient/records',
+      cta: 'View Prescriptions',
+      accent: 'teal',
+    },
+    {
+      label: 'Pending Reports',
+      value: stats.reports,
+      icon: FileText,
+      to: '/patient/records',
+      cta: 'Check Medical Records',
+      accent: 'emerald',
+    },
+  ];
+
+  const featureCards = [
+    {
+      label: 'Health Chat Assistant',
+      description: 'Get instant guidance from our AI health assistant, anytime you need it.',
+      icon: MessageCircle,
+      to: '/patient/chat',
+      cta: 'Open Chat Assistant',
+      accent: 'navy',
+    },
+    {
+      label: 'AI Analysis',
+      description: 'Upload a medical report and let our AI surface the key findings for you.',
+      icon: Brain,
+      to: '/patient/ai-analysis',
+      cta: 'Analyse a Report',
+      accent: 'gold',
+    },
+  ];
+
   return (
-    <div className="flex bg-slate-50 " style={{ minHeight: '100vh' }}>
+    <div className="flex" style={{ minHeight: '100vh', background: '#eef3fb' }}>
       <Sidebar />
       
       <div className="flex-1 p-8 overflow-y-auto">
-        <div className="max-w-6xl mx-auto">
+        <div className="max-w-5xl mx-auto">
           
-          {/* Header Section */}
-          <div className="animate-in fade-in slide-in-from-top-4 duration-500">
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
-              Welcome back, {user?.firstName}!
+          {/* Header */}
+          <div>
+            <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">
+              Welcome back, <span className="italic" style={{ color: '#0047ab' }}>{user?.firstName}</span>!
             </h1>
-            <p className="mt-2 text-lg text-slate-600">
+            <p className="mt-1.5 text-[#3d5070] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
               Here is an overview of your health journey.
             </p>
-            <div className="mt-5 max-w-md">
-              <EmergencyTrigger fullWidth />
+            <div className="mt-5 inline-block">
+              <EmergencyTrigger />
             </div>
             {liveEmergencyText && (
-              <p className="mt-3 text-sm font-semibold text-rose-700">{liveEmergencyText}</p>
+              <p className="mt-3 text-sm font-semibold text-red-600">{liveEmergencyText}</p>
             )}
           </div>
 
-          {/* Dynamic Content */}
+          {/* Loading */}
           {loading ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
+              <Loader2 className="w-8 h-8 animate-spin" style={{ color: '#0047ab' }} />
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-6 mt-8 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              
-              {/* Card 1: Upcoming Appointments */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-blue-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">Upcoming Appointments</h3>
-                    <p className="text-5xl font-black text-blue-600">{stats.upcoming}</p>
-                  </div>
-                  <div className="p-3 text-blue-600 bg-blue-50 rounded-xl">
-                    <Calendar className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/patient/appointments" className="flex items-center text-sm font-bold text-blue-600 hover:text-blue-700">
-                    View Appointments <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
-              </div>
-              
-              {/* Card 2: Active Prescriptions */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-indigo-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">Active Prescriptions</h3>
-                    <p className="text-5xl font-black text-indigo-500">{stats.prescriptions}</p>
-                  </div>
-                  <div className="p-3 text-indigo-500 bg-indigo-50 rounded-xl">
-                    <Pill className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/patient/records" className="flex items-center text-sm font-bold text-indigo-600 hover:text-indigo-700">
-                    View Prescriptions <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
-              </div>
-
-              {/* Card 3: Chat Assistant */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-cyan-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">Health Chat Assistant</h3>
-                    <p className="text-5xl font-black text-cyan-600">AI</p>
-                  </div>
-                  <div className="p-3 text-cyan-600 bg-cyan-50 rounded-xl">
-                    <MessageCircle className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/patient/chat" className="flex items-center text-sm font-bold text-cyan-600 hover:text-cyan-700">
-                    Open Chat Assistant <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
+            <>
+              {/* Stat Cards Row */}
+              <div className="grid grid-cols-1 gap-5 mt-8 sm:grid-cols-3">
+                {statCards.map(({ label, value, icon: Icon, to, cta, accent }) => {
+                  const a = ACCENTS[accent];
+                  return (
+                    <div
+                      key={label}
+                      className="relative overflow-hidden bg-white rounded-2xl border shadow-sm p-7 flex flex-col justify-between transition-shadow hover:shadow-md group"
+                      style={{ borderColor: '#dce8f5', minHeight: 210 }}
+                    >
+                      <div
+                        className="absolute w-28 h-28 rounded-full -right-9 -top-9 transition-transform group-hover:scale-110"
+                        style={{ background: a.tint, opacity: 0.55 }}
+                      />
+                      <div className="relative z-10">
+                        <div className="flex items-start justify-between">
+                          <h3
+                            className="text-[11px] font-bold tracking-widest uppercase text-[#94a3b8] max-w-[70%]"
+                            style={{ fontFamily: "'DM Sans', sans-serif" }}
+                          >
+                            {label}
+                          </h3>
+                          <div className="p-3 rounded-xl" style={{ background: a.tint }}>
+                            <Icon className="w-5 h-5" style={{ color: a.color }} />
+                          </div>
+                        </div>
+                        <p
+                          className="mt-4 text-5xl font-bold"
+                          style={{ fontFamily: "'Cormorant Garamond', serif", color: a.color }}
+                        >
+                          {value}
+                        </p>
+                      </div>
+                      <div className="relative z-10 mt-6">
+                        <Link
+                          to={to}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs font-bold uppercase tracking-wide transition-colors"
+                          style={{
+                            fontFamily: "'DM Sans', sans-serif",
+                            color: a.color,
+                            borderColor: a.border,
+                            background: a.tint,
+                          }}
+                        >
+                          {cta} <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* Card 4: AI Medical Analysis */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-violet-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">AI Analysis</h3>
-                    <p className="text-5xl font-black text-violet-600">AI</p>
-                  </div>
-                  <div className="p-3 text-violet-600 bg-violet-50 rounded-xl">
-                    <Brain className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/patient/ai-analysis" className="flex items-center text-sm font-bold text-violet-600 hover:text-violet-700">
-                    Analyse a Report <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
+              {/* Feature Cards Row */}
+              <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-2">
+                {featureCards.map(({ label, description, icon: Icon, to, cta, accent }) => {
+                  const a = ACCENTS[accent];
+                  return (
+                    <div
+                      key={label}
+                      className="flex items-start gap-5 bg-white rounded-2xl border shadow-sm p-7 transition-shadow hover:shadow-md"
+                      style={{ borderColor: '#dce8f5' }}
+                    >
+                      <div
+                        className="flex items-center justify-center w-14 h-14 rounded-2xl shrink-0"
+                        style={{ background: a.tint }}
+                      >
+                        <Icon className="w-7 h-7" style={{ color: a.color }} />
+                      </div>
+                      <div className="flex-1">
+                        <h3
+                          className="text-base font-bold text-[#07112e] mb-1.5"
+                          style={{ fontFamily: "'DM Sans', sans-serif" }}
+                        >
+                          {label}
+                        </h3>
+                        <p className="text-sm text-[#64748b] mb-4 leading-relaxed">{description}</p>
+                        <Link
+                          to={to}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs font-bold uppercase tracking-wide transition-colors"
+                          style={{
+                            fontFamily: "'DM Sans', sans-serif",
+                            color: a.color,
+                            borderColor: a.border,
+                            background: a.tint,
+                          }}
+                        >
+                          {cta} <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              
-              {/* Card 4: Pending Reports */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-emerald-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">Pending Reports</h3>
-                    <p className="text-5xl font-black text-emerald-500">{stats.reports}</p>
-                  </div>
-                  <div className="p-3 text-emerald-500 bg-emerald-50 rounded-xl">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/patient/records" className="flex items-center text-sm font-bold text-emerald-600 hover:text-emerald-700">
-                    Check Medical Records <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
-              </div>
-
-            </div>
+            </>
           )}
         </div>
       </div>

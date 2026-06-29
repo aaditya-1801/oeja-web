@@ -25,64 +25,100 @@ const MyAppointments = () => {
     fetchAppointments();
   }, []);
 
-  // Helper function for modern, sleek status badges
+  // Helper function for status badges, now using the brand palette
   const getStatusBadge = (status) => {
+    const badgeStyle = (bg, color) => ({ background: bg, color, fontFamily: "'DM Sans', sans-serif" });
     switch (status) {
       case 'Scheduled':
-        return <span className="px-3 py-1 text-xs font-bold text-blue-700 bg-blue-100 rounded-full uppercase tracking-wider">Scheduled</span>;
+        return (
+          <span className="px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider" style={badgeStyle('rgba(0,71,171,0.08)', '#0047ab')}>
+            Scheduled
+          </span>
+        );
       case 'Accepted':
-        return <span className="px-3 py-1 text-xs font-bold text-indigo-700 bg-indigo-100 rounded-full uppercase tracking-wider">Accepted</span>;
+        return (
+          <span className="px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider" style={badgeStyle('rgba(0,71,171,0.14)', '#0047ab')}>
+            Accepted
+          </span>
+        );
       case 'Completed':
-        return <span className="px-3 py-1 text-xs font-bold text-emerald-700 bg-emerald-100 rounded-full uppercase tracking-wider">Completed</span>;
+        return (
+          <span className="px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider" style={badgeStyle('rgba(13,148,136,0.1)', '#0d9488')}>
+            Completed
+          </span>
+        );
       case 'Cancelled':
-        return <span className="px-3 py-1 text-xs font-bold text-red-700 bg-red-100 rounded-full uppercase tracking-wider">Cancelled</span>;
+        return (
+          <span className="px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider" style={badgeStyle('rgba(225,29,72,0.1)', '#e11d48')}>
+            Cancelled
+          </span>
+        );
       default:
-        return <span className="px-3 py-1 text-xs font-bold text-slate-700 bg-slate-100 rounded-full uppercase tracking-wider">{status || 'Pending'}</span>;
+        return (
+          <span className="px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider" style={badgeStyle('#f1f5f9', '#64748b')}>
+            {status || 'Pending'}
+          </span>
+        );
     }
   };
 
   if (loading) return (
-    <div className="flex bg-slate-50 min-h-screen">
+    <div className="flex min-h-screen" style={{ background: '#eef3fb' }}>
       <Sidebar />
       <div className="flex-1 flex flex-col items-center justify-center">
-        <Loader2 className="w-10 h-10 text-indigo-600 animate-spin mb-4" />
-        <p className="text-slate-500 font-medium">Loading your appointments...</p>
+        <Loader2 className="w-10 h-10 animate-spin mb-4" style={{ color: '#0047ab' }} />
+        <p className="text-[#3d5070] font-medium text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+          Loading your appointments...
+        </p>
       </div>
     </div>
   );
 
   return (
-    <div className="flex bg-slate-50 min-h-screen">
+    <div className="flex min-h-screen" style={{ background: '#eef3fb' }}>
       <Sidebar />
       
       <div className="flex-1 p-8 overflow-y-auto">
         <div className="max-w-5xl mx-auto">
           
           <div className="mb-8">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">My Appointments</h1>
-            <p className="mt-1 text-slate-600">View and manage your upcoming and past consultations.</p>
+            <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">
+              My <span className="text-3xl font-bold text-[#07112e]">Appointments</span>
+            </h1>
+            <p className="mt-1.5 text-[#3d5070] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+              View and manage your upcoming and past consultations.
+            </p>
           </div>
 
           {error ? (
-            <div className="p-4 text-red-700 bg-red-50 border border-red-100 rounded-xl">{error}</div>
+            <div className="p-4 rounded-xl border" style={{ background: 'rgba(225,29,72,0.06)', borderColor: 'rgba(225,29,72,0.2)', color: '#e11d48' }}>
+              {error}
+            </div>
           ) : appointments.length === 0 ? (
-            <div className="py-20 text-center bg-white border-2 border-dashed rounded-2xl border-slate-200">
+            <div className="py-20 text-center bg-white border-2 border-dashed rounded-2xl" style={{ borderColor: '#dce8f5' }}>
               <Calendar className="w-12 h-12 mx-auto text-slate-300 mb-4" />
-              <h3 className="text-lg font-bold text-slate-900">No appointments found</h3>
+              <h3 className="text-lg font-bold text-[#07112e]">No appointments found</h3>
               <p className="mt-1 text-sm text-slate-500">You haven't booked any consultations yet.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {appointments.map((apt) => (
-                <div key={apt._id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col">
+                <div
+                  key={apt._id}
+                  className="bg-white border rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col"
+                  style={{ borderColor: '#dce8f5' }}
+                >
                   
                   {/* Doctor Info Header */}
                   <div className="flex items-start space-x-4 mb-5">
-                    <div className="w-12 h-12 bg-indigo-50 rounded-full flex items-center justify-center text-indigo-600 flex-shrink-0">
+                    <div
+                      className="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0"
+                      style={{ background: 'rgba(0,71,171,0.08)', color: '#0047ab' }}
+                    >
                       <User className="w-6 h-6" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-900 text-lg leading-tight">
+                      <h3 className="font-bold text-[#07112e] text-lg leading-tight">
                         Dr. {apt.doctor?.user?.firstName || 'Unknown'} {apt.doctor?.user?.lastName || ''}
                       </h3>
                       <p className="text-xs font-medium text-slate-500 mt-1">{apt.doctor?.specialization || 'Specialist'}</p>
@@ -90,23 +126,23 @@ const MyAppointments = () => {
                   </div>
                   
                   {/* Appointment Details */}
-                  <div className="flex-1 space-y-3 py-4 border-t border-slate-100">
+                  <div className="flex-1 space-y-3 py-4 border-t" style={{ borderColor: '#eef3f8' }}>
                     <div className="flex items-center text-sm text-slate-600">
-                      <Calendar className="w-4 h-4 mr-3 text-slate-400" />
+                      <Calendar className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
                       <span className="font-medium">
                         {new Date(apt.date).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
                       </span>
                     </div>
                     
                     <div className="flex items-center text-sm text-slate-600">
-                      <Clock className="w-4 h-4 mr-3 text-slate-400" />
+                      <Clock className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
                       <span className="font-medium">{apt.timeSlot}</span>
                     </div>
 
                     {/* Displaying Hospital Location if the doctor has it saved */}
                     {apt.doctor?.hospitalName && (
                       <div className="flex items-center text-sm text-slate-600">
-                        <Building2 className="w-4 h-4 mr-3 text-slate-400" />
+                        <Building2 className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
                         <span className="font-medium truncate" title={apt.doctor?.hospitalName}>
                           {apt.doctor?.hospitalName}
                         </span>
@@ -115,21 +151,21 @@ const MyAppointments = () => {
                     
                     {apt.doctor?.workingLocation && (
                       <div className="flex items-center text-sm text-slate-600">
-                        <MapPin className="w-4 h-4 mr-3 text-slate-400" />
+                        <MapPin className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
                         <span className="font-medium">{apt.doctor?.workingLocation}</span>
                       </div>
                     )}
 
                     {apt.doctor?.consultationFee && (
                       <div className="flex items-center text-sm text-slate-600">
-                        <IndianRupee className="w-4 h-4 mr-3 text-emerald-500" />
-                        <span className="font-bold text-emerald-700">₹{apt.doctor?.consultationFee}</span>
+                        <IndianRupee className="w-4 h-4 mr-3" style={{ color: '#0d9488' }} />
+                        <span className="font-bold" style={{ color: '#0d9488' }}>₹{apt.doctor?.consultationFee}</span>
                       </div>
                     )}
                   </div>
 
                   {/* Footer with Status */}
-                  <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between">
+                  <div className="mt-auto pt-4 border-t flex items-center justify-between" style={{ borderColor: '#eef3f8' }}>
                     <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Status</span>
                     {getStatusBadge(apt.status)}
                   </div>

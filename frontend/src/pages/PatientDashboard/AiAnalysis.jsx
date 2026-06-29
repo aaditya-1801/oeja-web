@@ -7,7 +7,7 @@ import {
   Info, Microscope, ShieldAlert, Stethoscope, Activity,
 } from 'lucide-react';
 
-// ─── Risk configuration ──────────────────────────────────────────────────────
+// ─── Risk configuration (kept as semantic clinical colors — not brand colors) ──
 const RISK_CONFIG = {
   Low:      { text: 'text-emerald-600', bg: 'bg-emerald-50',  border: 'border-emerald-200', bar: 'bg-emerald-500', badge: 'bg-emerald-100 text-emerald-700 border-emerald-300' },
   Moderate: { text: 'text-amber-600',   bg: 'bg-amber-50',    border: 'border-amber-200',   bar: 'bg-amber-500',   badge: 'bg-amber-100   text-amber-700   border-amber-300'   },
@@ -55,22 +55,30 @@ const AnalysisCard = ({ analysis, defaultOpen = false }) => {
   });
 
   return (
-    <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-shadow hover:shadow-md ${analysis.status === 'failed' ? 'border-red-200' : 'border-slate-200'}`}>
+    <div
+      className="bg-white rounded-2xl border shadow-sm overflow-hidden transition-shadow hover:shadow-md"
+      style={{ borderColor: analysis.status === 'failed' ? 'rgba(225,29,72,0.25)' : '#dce8f5' }}
+    >
       {/* Header ─── click to expand */}
       <button
         onClick={() => setOpen((p) => !p)}
-        className="w-full flex items-center justify-between p-5 text-left hover:bg-slate-50/60 transition-colors"
+        className="w-full flex items-center justify-between p-5 text-left hover:bg-[#f8fafd] transition-colors"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className={`shrink-0 p-2 rounded-xl ${analysis.status === 'failed' ? 'bg-red-50' : cfg.bg}`}>
-            {analysis.status === 'completed'
-              ? <CheckCircle2 className={`w-5 h-5 ${cfg.text}`} />
-              : analysis.status === 'failed'
-              ? <XCircle className="w-5 h-5 text-red-500" />
-              : <Loader2 className="w-5 h-5 text-slate-400 animate-spin" />}
+          <div
+            className="shrink-0 p-2 rounded-xl"
+            style={{ background: analysis.status === 'failed' ? 'rgba(225,29,72,0.07)' : undefined }}
+          >
+            <div className={analysis.status === 'failed' ? '' : cfg.bg + ' p-0 rounded-xl'}>
+              {analysis.status === 'completed'
+                ? <CheckCircle2 className={`w-5 h-5 ${cfg.text}`} />
+                : analysis.status === 'failed'
+                ? <XCircle className="w-5 h-5" style={{ color: '#e11d48' }} />
+                : <Loader2 className="w-5 h-5 text-slate-400 animate-spin" />}
+            </div>
           </div>
           <div className="min-w-0">
-            <p className="font-semibold text-slate-900 truncate text-sm">{analysis.fileName}</p>
+            <p className="font-semibold text-[#07112e] truncate text-sm">{analysis.fileName}</p>
             <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
               <Clock className="w-3 h-3" /> {date}
             </p>
@@ -84,7 +92,12 @@ const AnalysisCard = ({ analysis, defaultOpen = false }) => {
             </span>
           )}
           {analysis.status === 'failed' && (
-            <span className="text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded-full border border-red-200">Failed</span>
+            <span
+              className="text-xs font-bold px-2 py-1 rounded-full border"
+              style={{ color: '#e11d48', background: 'rgba(225,29,72,0.06)', borderColor: 'rgba(225,29,72,0.25)' }}
+            >
+              Failed
+            </span>
           )}
           {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
         </div>
@@ -92,23 +105,29 @@ const AnalysisCard = ({ analysis, defaultOpen = false }) => {
 
       {/* Body */}
       {open && (
-        <div className="px-5 pb-6 border-t border-slate-100 pt-5">
+        <div className="px-5 pb-6 border-t pt-5" style={{ borderColor: '#eef3f8' }}>
           {analysis.status === 'failed' ? (
-            <div className="flex items-start gap-3 p-4 bg-red-50 rounded-xl border border-red-200">
-              <AlertTriangle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
+            <div
+              className="flex items-start gap-3 p-4 rounded-xl border"
+              style={{ background: 'rgba(225,29,72,0.05)', borderColor: 'rgba(225,29,72,0.2)' }}
+            >
+              <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0" style={{ color: '#e11d48' }} />
               <div>
-                <p className="font-semibold text-red-700 text-sm">Analysis Failed</p>
-                <p className="text-sm text-red-600 mt-1">{analysis.errorMessage || 'The AI service could not process this file. Please try again.'}</p>
+                <p className="font-semibold text-sm" style={{ color: '#e11d48' }}>Analysis Failed</p>
+                <p className="text-sm mt-1" style={{ color: '#b91c1c' }}>{analysis.errorMessage || 'The AI service could not process this file. Please try again.'}</p>
               </div>
             </div>
           ) : analysis.status === 'completed' ? (
             <div className="space-y-4">
               {/* Prediction + Confidence row */}
-              <div className="flex flex-col sm:flex-row items-center gap-6 p-5 rounded-2xl border bg-gradient-to-br from-violet-50 to-indigo-50 border-violet-100">
+              <div
+                className="flex flex-col sm:flex-row items-center gap-6 p-5 rounded-2xl border"
+                style={{ background: 'linear-gradient(135deg, rgba(0,71,171,0.05), rgba(13,148,136,0.05))', borderColor: 'rgba(0,71,171,0.12)' }}
+              >
                 <ConfidenceRing value={analysis.confidence || 0} riskLevel={analysis.riskLevel} />
                 <div className="flex-1 text-center sm:text-left">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-violet-400 mb-1">AI Prediction</p>
-                  <p className="text-3xl font-black text-slate-900">{analysis.prediction}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest mb-1" style={{ color: '#0047ab' }}>AI Prediction</p>
+                  <p className="text-3xl font-black text-[#07112e]" style={{ fontFamily: "'Cormorant Garamond', serif" }}>{analysis.prediction}</p>
                   <p className="text-base font-semibold text-slate-600 mt-0.5">{analysis.predictionFull}</p>
                   <div className="mt-3">
                     <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${cfg.badge}`}>
@@ -121,7 +140,7 @@ const AnalysisCard = ({ analysis, defaultOpen = false }) => {
 
               {/* Description */}
               {analysis.description && (
-                <div className="p-4 rounded-xl border border-slate-100 bg-slate-50">
+                <div className="p-4 rounded-xl border" style={{ borderColor: '#eef3f8', background: '#f8fafd' }}>
                   <p className="flex items-center text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">
                     <Activity className="w-3.5 h-3.5 mr-1.5" /> About this Condition
                   </p>
@@ -129,7 +148,7 @@ const AnalysisCard = ({ analysis, defaultOpen = false }) => {
                 </div>
               )}
 
-              {/* Recommendations */}
+              {/* Recommendations — keeps risk-level color since it's a clinical signal */}
               {analysis.recommendations && (
                 <div className={`p-4 rounded-xl border ${cfg.border} ${cfg.bg}`}>
                   <p className={`flex items-center text-[10px] font-bold uppercase tracking-widest mb-1.5 ${cfg.text}`}>
@@ -143,13 +162,14 @@ const AnalysisCard = ({ analysis, defaultOpen = false }) => {
               <div>
                 <button
                   onClick={() => setRawOpen((p) => !p)}
-                  className="text-xs text-indigo-500 hover:text-indigo-700 font-semibold flex items-center gap-1"
+                  className="text-xs font-semibold flex items-center gap-1 transition-colors"
+                  style={{ color: '#0047ab' }}
                 >
                   {rawOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                   {rawOpen ? 'Hide' : 'Show'} raw AI response
                 </button>
                 {rawOpen && (
-                  <pre className="mt-2 p-3 bg-slate-900 text-emerald-300 rounded-xl text-xs overflow-x-auto">
+                  <pre className="mt-2 p-3 rounded-xl text-xs overflow-x-auto" style={{ background: '#0a1628', color: '#5eead4' }}>
                     {JSON.stringify(analysis.analysisResult, null, 2)}
                   </pre>
                 )}
@@ -228,7 +248,7 @@ const AiAnalysis = () => {
   };
 
   return (
-    <div className="flex bg-slate-50 min-h-screen ">
+    <div className="flex min-h-screen" style={{ background: '#eef3fb' }}>
       <Sidebar />
       <div className="flex-1 p-6 md:p-10 overflow-y-auto">
         <div className="max-w-3xl mx-auto">
@@ -236,29 +256,34 @@ const AiAnalysis = () => {
           {/* Header */}
           <div className="mb-8">
             <div className="flex items-center gap-3 mb-2">
-              <div className="p-2.5 bg-violet-100 rounded-xl">
-                <Brain className="w-6 h-6 text-violet-600" />
+              <div className="p-2.5 rounded-xl" style={{ background: 'rgba(0,71,171,0.08)' }}>
+                <Brain className="w-6 h-6" style={{ color: '#0047ab' }} />
               </div>
               <div>
-                <h1 className="text-2xl font-black text-slate-900 tracking-tight">AI Medical Analysis</h1>
+                <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">
+                  AI Medical <span className="ext-3xl font-bold text-[#07112e]" >Analysis</span>
+                </h1>
                 <p className="text-slate-400 text-xs font-medium mt-0.5">Powered by Deep Learning · Skin condition detection</p>
               </div>
             </div>
           </div>
 
           {/* Disclaimer */}
-          <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl mb-6">
-            <Info className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-            <p className="text-xs text-amber-700 leading-relaxed">
+          <div
+            className="flex items-start gap-3 p-4 rounded-xl border mb-6"
+            style={{ background: 'rgba(224, 181, 95, 0.21)', borderColor: 'rgba(180,131,31,0.22)' }}
+          >
+            <Info className="w-4 h-4 mt-0.5 shrink-0" style={{ color: '#b9821c' }} />
+            <p className="text-xs leading-relaxed" style={{ color: '#b9821c' }}>
               <strong>Medical Disclaimer:</strong> AI results are for informational purposes only and do not constitute medical advice.
               Always consult a qualified dermatologist or healthcare professional for a proper diagnosis.
             </p>
           </div>
 
           {/* Upload Zone */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 mb-6">
-            <h2 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
-              <UploadCloud className="w-5 h-5 text-violet-500" /> Upload Skin Image or Report
+          <div className="bg-white rounded-2xl border shadow-sm p-6 mb-6" style={{ borderColor: '#dce8f5' }}>
+            <h2 className="text-base font-bold text-[#07112e] mb-4 flex items-center gap-2">
+              <UploadCloud className="w-5 h-5" style={{ color: '#0047ab' }} /> Upload Skin Image or Report
             </h2>
 
             <div
@@ -266,17 +291,19 @@ const AiAnalysis = () => {
               onDragLeave={() => setDragging(false)}
               onDrop={onDrop}
               onClick={() => !analysing && fileInputRef.current?.click()}
-              className={`relative flex flex-col items-center justify-center p-10 rounded-xl border-2 border-dashed cursor-pointer transition-all duration-200
-                ${dragging ? 'border-violet-400 bg-violet-50 scale-[1.01]' : 'border-slate-200 bg-slate-50 hover:border-violet-300 hover:bg-violet-50/40'}
-                ${analysing ? 'opacity-60 cursor-not-allowed' : ''}
-              `}
+              className={`relative flex flex-col items-center justify-center p-10 rounded-xl border-2 border-dashed cursor-pointer transition-all duration-200 ${analysing ? 'opacity-60 cursor-not-allowed' : ''}`}
+              style={
+                dragging
+                  ? { borderColor: '#0047ab', background: 'rgba(0,71,171,0.05)' }
+                  : { borderColor: '#dce8f5', background: '#f8fafd' }
+              }
             >
-              <UploadCloud className={`w-10 h-10 mb-3 transition-colors ${dragging ? 'text-violet-500' : 'text-slate-300'}`} />
+              <UploadCloud className="w-10 h-10 mb-3 transition-colors" style={{ color: dragging ? '#0047ab' : '#cbd5e1' }} />
               {file ? (
                 <div className="text-center">
-                  <p className="font-semibold text-slate-700 text-sm">{file.name}</p>
+                  <p className="font-semibold text-[#07112e] text-sm">{file.name}</p>
                   <p className="text-xs text-slate-400 mt-1">{(file.size / 1024).toFixed(1)} KB · {file.type}</p>
-                  <span className="mt-2 inline-block text-xs text-violet-500 font-semibold">Click to change file</span>
+                  <span className="mt-2 inline-block text-xs font-semibold" style={{ color: '#0047ab' }}>Click to change file</span>
                 </div>
               ) : (
                 <div className="text-center">
@@ -296,16 +323,22 @@ const AiAnalysis = () => {
             </div>
 
             {error && (
-              <div className="flex items-center gap-2 mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
-                <XCircle className="w-4 h-4 text-red-500 shrink-0" />
-                <p className="text-sm text-red-600">{error}</p>
+              <div
+                className="flex items-center gap-2 mt-3 p-3 rounded-lg border"
+                style={{ background: 'rgba(225,29,72,0.05)', borderColor: 'rgba(225,29,72,0.2)' }}
+              >
+                <XCircle className="w-4 h-4 shrink-0" style={{ color: '#e11d48' }} />
+                <p className="text-sm" style={{ color: '#e11d48' }}>{error}</p>
               </div>
             )}
 
             <button
               onClick={handleAnalyse}
               disabled={!file || analysing}
-              className="mt-4 w-full flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold rounded-xl shadow-md hover:from-violet-700 hover:to-indigo-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+              className="mt-4 w-full flex items-center justify-center gap-2 px-6 py-3.5 font-bold rounded-xl shadow-sm transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              style={{ background: '#0047ab', color: '#fff' }}
+              onMouseEnter={(e) => !e.currentTarget.disabled && (e.currentTarget.style.background = '#003a8c')}
+              onMouseLeave={(e) => (e.currentTarget.style.background = '#0047ab')}
             >
               {analysing ? (
                 <><Loader2 className="w-5 h-5 animate-spin" /> Analysing — please wait…</>
@@ -318,8 +351,8 @@ const AiAnalysis = () => {
           {/* Latest result (freshly analysed) */}
           {latestResult && (
             <div className="mb-6">
-              <h2 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-                <Microscope className="w-5 h-5 text-violet-500" /> Latest Result
+              <h2 className="text-base font-bold text-[#07112e] mb-3 flex items-center gap-2">
+                <Microscope className="w-5 h-5" style={{ color: '#0047ab' }} /> Latest Result
               </h2>
               <AnalysisCard analysis={latestResult} defaultOpen={true} />
             </div>
@@ -327,17 +360,17 @@ const AiAnalysis = () => {
 
           {/* History */}
           <div>
-            <h2 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+            <h2 className="text-base font-bold text-[#07112e] mb-3 flex items-center gap-2">
               <Clock className="w-5 h-5 text-slate-400" /> Analysis History
             </h2>
             {histLoading ? (
               <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-7 h-7 text-violet-500 animate-spin" />
+                <Loader2 className="w-7 h-7 animate-spin" style={{ color: '#0047ab' }} />
               </div>
             ) : history.length === 0 ? (
-              <div className="bg-white border-2 border-dashed border-slate-200 rounded-2xl py-16 text-center">
+              <div className="bg-white border-2 border-dashed rounded-2xl py-16 text-center" style={{ borderColor: '#dce8f5' }}>
                 <Brain className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                <p className="font-semibold text-slate-700">No analyses yet</p>
+                <p className="font-semibold text-[#07112e]">No analyses yet</p>
                 <p className="text-slate-400 text-sm mt-1">Upload a skin image above to get your first AI prediction.</p>
               </div>
             ) : (

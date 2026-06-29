@@ -230,7 +230,7 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
       <button
         type="button"
         onClick={openModal}
-        className={`${fullWidth ? 'w-full' : ''} inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-rose-600 text-white font-bold shadow-lg shadow-rose-300 hover:bg-rose-700 transition-colors`}
+        className={`${fullWidth ? 'w-full' : ''} inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-rose-500 text-white font-bold shadow-lg shadow-rose-300 hover:bg-rose-600 transition-colors`}
       >
         <ShieldAlert className="w-5 h-5" />
         {triggerLabel}
