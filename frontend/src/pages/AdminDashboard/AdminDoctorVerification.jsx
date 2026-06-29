@@ -85,7 +85,7 @@ const AdminDoctorVerification = () => {
 
   if (selectedDoctor) {
     return (
-      <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
+      <div className="flex bg-slate-50" style={{ minHeight: '100vh' }}>
         <Sidebar />
         
         <div className="flex-1 p-8 overflow-y-auto">
@@ -338,7 +338,7 @@ const AdminDoctorVerification = () => {
   }
 
   return (
-    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
+    <div className="flex bg-slate-50" style={{ minHeight: '100vh' }}>
       <Sidebar />
       
       <div className="flex-1 p-8 overflow-y-auto">

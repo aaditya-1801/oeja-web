@@ -78,7 +78,7 @@ const DoctorHome = () => {
   };
 
   return (
-    <div className="flex bg-slate-50 " style={{ minHeight: '100vh' }}>
+    <div className="flex bg-slate-50" style={{ minHeight: '100vh' }}>
       <Sidebar />
       
       <div className="flex-1 p-8 overflow-y-auto">
