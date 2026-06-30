@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
-// --> ADDED 'Activity' to the imports below! <--
 import { User, MapPin, Building2, Award, Save, Loader2, CheckCircle2, AlertCircle, IndianRupee, Briefcase, Activity } from 'lucide-react';
+
+const inputClass = 'w-full border border-[#dce8f5] bg-[#f8fbff] px-4 py-2.5 font-medium text-[#07112e] outline-none placeholder:text-[#91a1b5] focus:bg-white focus:ring-2 focus:ring-[#9bdad2]';
 
 const DoctorProfile = () => {
   const [formData, setFormData] = useState({
@@ -23,7 +24,6 @@ const DoctorProfile = () => {
     const fetchProfile = async () => {
       try {
         const res = await api.get('/doctors/profile');
-        // Pre-fill form with existing data from MongoDB
         setFormData({
           designation: res.data.designation || '',
           hospitalName: res.data.hospitalName || '',
@@ -50,8 +50,6 @@ const DoctorProfile = () => {
     try {
       await api.put('/doctors/profile', formData);
       setMessage({ type: 'success', text: 'Professional profile updated successfully!' });
-      
-      // Clear success message after 3 seconds
       setTimeout(() => setMessage({ type: '', text: '' }), 3000);
     } catch {
       setMessage({ type: 'error', text: 'Failed to update profile. Please check your connection.' });
@@ -60,153 +58,175 @@ const DoctorProfile = () => {
     }
   };
 
+  const updateField = (field, value) => {
+    setFormData({ ...formData, [field]: value });
+  };
+
   if (loading) return (
-    // ---> THE FIX: Added pt-20 and inline minHeight for the loading screen <---
-    <div className="flex bg-slate-50" style={{ minHeight: '100vh' }}>
+    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
       <Sidebar />
-      <div className="flex-1 flex flex-col items-center justify-center">
-        <Loader2 className="w-10 h-10 text-blue-600 animate-spin mb-4" />
-        <p className="text-slate-500 font-medium">Fetching your professional details...</p>
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden">
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
+        <div className="relative flex flex-col items-center">
+          <Loader2 className="mb-4 h-10 w-10 animate-spin text-[#0047ab]" />
+          <p className="text-sm font-medium text-[#49617f]">Fetching your professional details...</p>
+        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="flex bg-slate-50 " style={{ minHeight: '100vh' }}>
+    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
       <Sidebar />
-      <div className="flex-1 p-8">
-        <div className="max-w-4xl mx-auto">
-          
+      <div className="relative flex-1 overflow-hidden">
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
+
+        <div className="relative mx-auto max-w-5xl px-5 py-8 sm:px-8 lg:px-10">
           <div className="mb-8">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Professional Profile</h1>
-            <p className="text-slate-600 text-sm">Update your designation, hospital affiliation, and clinic location.</p>
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0047ab]">Doctor Credentials</p>
+            <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="mt-2 text-4xl font-bold leading-tight text-[#07112e]">
+              Professional Profile
+            </h1>
+            <p className="mt-1 text-sm text-[#49617f]">Update your designation, hospital affiliation, and clinic location.</p>
           </div>
 
           {message.text && (
-            <div className={`mb-6 p-4 rounded-xl flex items-center space-x-3 animate-in fade-in slide-in-from-top-4 duration-300 ${
-              message.type === 'success' 
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-100 shadow-sm' 
-                : 'bg-red-50 text-red-700 border border-red-100 shadow-sm'
-            }`}>
-              {message.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+            <div className={`mb-6 flex items-center space-x-3 border p-4 shadow-sm animate-in fade-in slide-in-from-top-4 duration-300 ${
+              message.type === 'success'
+                ? 'border-[#9bdad2] bg-[#ddf7f4] text-[#0f8f84]'
+                : 'border-red-100 bg-red-50 text-red-700'
+            }`} style={{ borderRadius: 8 }}>
+              {message.type === 'success' ? <CheckCircle2 className="h-5 w-5" /> : <AlertCircle className="h-5 w-5" />}
               <span className="text-sm font-semibold">{message.text}</span>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
-                
-                {/* Designation */}
+            <div className="border border-[#cfe0f3] bg-white/88 p-6 shadow-[0_18px_48px_rgba(0,71,171,0.08)] backdrop-blur md:p-8" style={{ borderRadius: 8 }}>
+              <div className="mb-7 flex items-start gap-4 border-b border-[#eef3f8] pb-6">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center bg-[#e8f2ff] text-[#0047ab]" style={{ borderRadius: 8 }}>
+                  <User className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-black text-[#07112e]">Clinical identity</h2>
+                  <p className="mt-1 text-sm text-[#49617f]">These details appear in patient booking and consultation surfaces.</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
                 <div className="space-y-2">
-                  <label className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    <Award className="w-3.5 h-3.5 mr-2" /> Current Designation
+                  <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
+                    <Award className="mr-2 h-3.5 w-3.5" /> Current Designation
                   </label>
-                  <input 
+                  <input
                     type="text"
                     required
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-700 font-medium"
+                    className={inputClass}
+                    style={{ borderRadius: 8 }}
                     placeholder="e.g. Senior Consultant Cardiologist"
                     value={formData.designation}
-                    onChange={(e) => setFormData({...formData, designation: e.target.value})}
+                    onChange={(e) => updateField('designation', e.target.value)}
                   />
                 </div>
 
-                {/* Hospital Name */}
                 <div className="space-y-2">
-                  <label className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    <Building2 className="w-3.5 h-3.5 mr-2" /> Primary Hospital / Clinic
+                  <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
+                    <Building2 className="mr-2 h-3.5 w-3.5" /> Primary Hospital / Clinic
                   </label>
-                  <input 
+                  <input
                     type="text"
                     required
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-700 font-medium"
+                    className={inputClass}
+                    style={{ borderRadius: 8 }}
                     placeholder="e.g. Apollo Speciality Hospital"
                     value={formData.hospitalName}
-                    onChange={(e) => setFormData({...formData, hospitalName: e.target.value})}
+                    onChange={(e) => updateField('hospitalName', e.target.value)}
                   />
                 </div>
 
-                {/* Working Location */}
                 <div className="space-y-2">
-                  <label className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    <MapPin className="w-3.5 h-3.5 mr-2" /> Working Location (City)
+                  <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
+                    <MapPin className="mr-2 h-3.5 w-3.5" /> Working Location (City)
                   </label>
-                  <input 
+                  <input
                     type="text"
                     required
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-700 font-medium"
+                    className={inputClass}
+                    style={{ borderRadius: 8 }}
                     placeholder="e.g. Bandra, Mumbai"
                     value={formData.workingLocation}
-                    onChange={(e) => setFormData({...formData, workingLocation: e.target.value})}
+                    onChange={(e) => updateField('workingLocation', e.target.value)}
                   />
                 </div>
 
-                {/* Consultation Fee */}
                 <div className="space-y-2">
-                  <label className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    <IndianRupee className="w-3.5 h-3.5 mr-2" /> Consultation Fee (per session)
+                  <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
+                    <IndianRupee className="mr-2 h-3.5 w-3.5" /> Consultation Fee (per session)
                   </label>
-                  <input 
+                  <input
                     type="number"
                     required
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-700 font-medium"
+                    className={inputClass}
+                    style={{ borderRadius: 8 }}
                     placeholder="e.g. 800"
                     value={formData.consultationFee}
-                    onChange={(e) => setFormData({...formData, consultationFee: e.target.value})}
+                    onChange={(e) => updateField('consultationFee', e.target.value)}
                   />
                 </div>
 
-                {/* Experience */}
                 <div className="space-y-2">
-                  <label className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    <Briefcase className="w-3.5 h-3.5 mr-2" /> Years of Experience
+                  <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
+                    <Briefcase className="mr-2 h-3.5 w-3.5" /> Years of Experience
                   </label>
-                  <input 
+                  <input
                     type="number"
                     required
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-700 font-medium"
+                    className={inputClass}
+                    style={{ borderRadius: 8 }}
                     value={formData.experienceYears}
-                    onChange={(e) => setFormData({...formData, experienceYears: e.target.value})}
+                    onChange={(e) => updateField('experienceYears', e.target.value)}
                   />
                 </div>
 
-                {/* Specialization */}
                 <div className="space-y-2">
-                  <label className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    <Activity className="w-3.5 h-3.5 mr-2" /> Primary Specialization
+                  <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
+                    <Activity className="mr-2 h-3.5 w-3.5" /> Primary Specialization
                   </label>
-                  <input 
+                  <input
                     type="text"
                     required
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-700 font-medium"
+                    className={inputClass}
+                    style={{ borderRadius: 8 }}
                     value={formData.specialization}
-                    onChange={(e) => setFormData({...formData, specialization: e.target.value})}
+                    onChange={(e) => updateField('specialization', e.target.value)}
                   />
                 </div>
               </div>
 
-              {/* Bio */}
               <div className="mt-8 space-y-2">
-                <label className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                   About You / Professional Bio
+                <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
+                  About You / Professional Bio
                 </label>
-                <textarea 
+                <textarea
                   rows="4"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all resize-none text-slate-700 text-sm leading-relaxed"
+                  className={`${inputClass} resize-none text-sm leading-relaxed`}
+                  style={{ borderRadius: 8 }}
                   placeholder="Tell patients about your expertise and clinical background..."
                   value={formData.bio}
-                  onChange={(e) => setFormData({...formData, bio: e.target.value})}
+                  onChange={(e) => updateField('bio', e.target.value)}
                 />
               </div>
 
-              <div className="mt-10 pt-6 border-t border-slate-100 flex justify-end">
-                <button 
-                  type="submit" 
+              <div className="mt-10 flex justify-end border-t border-[#eef3f8] pt-6">
+                <button
+                  type="submit"
                   disabled={saving}
-                  className="px-10 py-3 bg-slate-900 text-white rounded-xl font-bold uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-blue-600 transition-all shadow-lg shadow-slate-200 disabled:opacity-70"
+                  className="flex items-center justify-center space-x-2 bg-[#10265f] px-10 py-3 font-bold uppercase tracking-widest text-white shadow-lg shadow-[#10265f]/15 hover:bg-[#0047ab] disabled:opacity-70"
+                  style={{ borderRadius: 4 }}
                 >
-                  {saving ? <Loader2 className="animate-spin w-5 h-5 mr-2" /> : <Save className="w-5 h-5 mr-2" />}
+                  {saving ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Save className="mr-2 h-5 w-5" />}
                   <span>{saving ? 'Updating...' : 'Save Professional Profile'}</span>
                 </button>
               </div>
