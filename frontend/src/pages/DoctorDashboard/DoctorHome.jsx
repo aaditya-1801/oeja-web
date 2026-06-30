@@ -3,7 +3,43 @@ import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
-import { Calendar, Clock, Users, Loader2, ArrowRight } from 'lucide-react';
+import { Activity, ArrowRight, Calendar, Clock, Loader2, MessageCircle, ShieldCheck, Users } from 'lucide-react';
+
+const statCards = [
+  {
+    key: 'today',
+    label: 'Appointments Today',
+    description: 'Confirmed sessions queued for your day',
+    action: 'View Schedule',
+    to: '/doctor/schedule',
+    icon: Calendar,
+    valueClass: 'text-[#0047ab]',
+    badgeClass: 'bg-[#e8f2ff] text-[#0047ab]',
+    barClass: 'bg-[#0047ab]',
+  },
+  {
+    key: 'pending',
+    label: 'Pending Requests',
+    description: 'Consultation requests awaiting review',
+    action: 'Review Requests',
+    to: '/doctor/schedule',
+    icon: Clock,
+    valueClass: 'text-[#10265f]',
+    badgeClass: 'bg-[#e9eefb] text-[#10265f]',
+    barClass: 'bg-[#10265f]',
+  },
+  {
+    key: 'patients',
+    label: 'Total Patients',
+    description: 'People currently connected to your care',
+    action: 'View Patient List',
+    to: '/doctor/patients',
+    icon: Users,
+    valueClass: 'text-[#14a397]',
+    badgeClass: 'bg-[#ddf7f4] text-[#0f8f84]',
+    barClass: 'bg-[#14a397]',
+  },
+];
 
 const DoctorHome = () => {
   const { user } = useSelector((state) => state.auth);
@@ -78,111 +114,128 @@ const DoctorHome = () => {
   };
 
   return (
-    <div className="flex bg-slate-50" style={{ minHeight: '100vh' }}>
+    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
       <Sidebar />
-      
-      <div className="flex-1 p-8 overflow-y-auto">
-        <div className="max-w-6xl mx-auto">
+
+      <div className="relative flex-1 overflow-hidden">
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
+
+        <div className="relative mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-10">
           
           {/* Header Section */}
-          <div className="animate-in fade-in slide-in-from-top-4 duration-500">
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
-              Doctor Portal
-            </h1>
-            <p className="mt-2 text-lg text-slate-600">
-              Welcome back, Dr. {user?.firstName || 'Doctor'}! Here is your daily overview.
-            </p>
-            <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold tracking-wider uppercase ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}`}>
-                {isOnline ? 'Online for AskDoc' : 'Offline for AskDoc'}
+          <div className="grid gap-6 lg:grid-cols-[1fr_360px] animate-in fade-in slide-in-from-top-4 duration-500">
+            <section className="overflow-hidden border border-[#cfe0f3] bg-white/78 p-6 shadow-[0_24px_70px_rgba(0,71,171,0.10)] backdrop-blur md:p-8" style={{ borderRadius: 8 }}>
+              <div className="mb-7 inline-flex items-center gap-2 border border-[#a9c8ef] bg-[#e8f2ff]/80 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-[#0047ab]" style={{ borderRadius: 999 }}>
+                <span className="h-2 w-2 rounded-full bg-[#14a397]" />
+                Doctor Care Command
               </div>
-              <button
-                type="button"
-                onClick={handleToggleOnlineStatus}
-                disabled={statusLoading}
-                className={`inline-flex items-center justify-center px-4 py-2 rounded-xl text-sm font-bold transition-colors disabled:opacity-70 disabled:cursor-not-allowed ${isOnline ? 'bg-slate-800 text-white hover:bg-slate-900' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
-              >
-                {statusLoading ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Updating...
-                  </span>
-                ) : isOnline ? (
-                  'Go Offline'
-                ) : (
-                  'Go Online'
-                )}
-              </button>
-            </div>
-            {statusMessage ? (
-              <p className="mt-2 text-sm text-slate-600">{statusMessage}</p>
-            ) : null}
+              <div className="max-w-3xl">
+                <h1 className="font-serif text-4xl font-bold leading-tight tracking-normal text-[#07112e] sm:text-5xl">
+                  Welcome back, Dr. {user?.firstName || 'Doctor'}
+                </h1>
+                <p className="mt-4 max-w-2xl text-base leading-7 text-[#49617f] sm:text-lg">
+                  Your daily clinical overview is ready, with AskDoc availability, patient flow, and appointment requests in one calm workspace.
+                </p>
+              </div>
+
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className={`inline-flex w-fit items-center gap-2 px-3.5 py-2 text-xs font-bold uppercase tracking-[0.16em] ${isOnline ? 'border border-[#9bdad2] bg-[#ddf7f4] text-[#0f8f84]' : 'border border-[#d5dfed] bg-[#eef3f8] text-[#49617f]'}`} style={{ borderRadius: 999 }}>
+                  <span className={`h-2.5 w-2.5 rounded-full ${isOnline ? 'bg-[#14a397]' : 'bg-[#91a1b5]'}`} />
+                  {isOnline ? 'Online for AskDoc' : 'Offline for AskDoc'}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleOnlineStatus}
+                  disabled={statusLoading}
+                  className={`inline-flex h-11 w-fit items-center justify-center gap-2 px-5 text-sm font-bold shadow-lg disabled:cursor-not-allowed disabled:opacity-70 ${isOnline ? 'bg-[#10265f] text-white shadow-[#10265f]/20 hover:bg-[#07112e]' : 'bg-[#0047ab] text-white shadow-[#0047ab]/22 hover:bg-[#003b8f]'}`}
+                  style={{ borderRadius: 4 }}
+                >
+                  {statusLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Updating
+                    </>
+                  ) : (
+                    <>
+                      <MessageCircle className="h-4 w-4" />
+                      {isOnline ? 'Go Offline' : 'Go Online'}
+                    </>
+                  )}
+                </button>
+              </div>
+              {statusMessage ? (
+                <p className="mt-3 text-sm font-medium text-[#49617f]">{statusMessage}</p>
+              ) : null}
+            </section>
+
+            <aside className="border border-[#cfe0f3] bg-[#10265f] p-6 text-white shadow-[0_24px_70px_rgba(16,38,95,0.18)]" style={{ borderRadius: 8 }}>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/60">Today</p>
+                  <p className="mt-2 text-2xl font-bold">Care Snapshot</p>
+                </div>
+                <div className="flex h-12 w-12 items-center justify-center bg-white/10 text-[#9be3dc]" style={{ borderRadius: 8 }}>
+                  <ShieldCheck className="h-6 w-6" />
+                </div>
+              </div>
+              <div className="mt-8 grid grid-cols-3 gap-3">
+                <div className="border border-white/10 bg-white/[0.08] p-3" style={{ borderRadius: 6 }}>
+                  <p className="text-2xl font-black">{stats.today}</p>
+                  <p className="mt-1 text-[0.65rem] font-bold uppercase tracking-[0.14em] text-white/55">Visits</p>
+                </div>
+                <div className="border border-white/10 bg-white/[0.08] p-3" style={{ borderRadius: 6 }}>
+                  <p className="text-2xl font-black">{stats.pending}</p>
+                  <p className="mt-1 text-[0.65rem] font-bold uppercase tracking-[0.14em] text-white/55">Requests</p>
+                </div>
+                <div className="border border-white/10 bg-white/[0.08] p-3" style={{ borderRadius: 6 }}>
+                  <p className="text-2xl font-black">{stats.patients}</p>
+                  <p className="mt-1 text-[0.65rem] font-bold uppercase tracking-[0.14em] text-white/55">Patients</p>
+                </div>
+              </div>
+              <div className="mt-7 flex items-start gap-3 border-t border-white/10 pt-5 text-sm leading-6 text-white/70">
+                <Activity className="mt-0.5 h-4 w-4 shrink-0 text-[#9be3dc]" />
+                <p>Keep your AskDoc status current so urgent patients can find available care without delay.</p>
+              </div>
+            </aside>
           </div>
 
           {/* Dynamic Content */}
           {loading ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
+              <Loader2 className="h-10 w-10 animate-spin text-[#0047ab]" />
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-6 mt-8 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              
-              {/* Card 1: Appointments Today */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-indigo-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">Appointments Today</h3>
-                    <p className="text-5xl font-black text-indigo-600">{stats.today}</p>
-                  </div>
-                  <div className="p-3 text-indigo-600 bg-indigo-50 rounded-xl">
-                    <Calendar className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/doctor/schedule" className="flex items-center text-sm font-bold text-indigo-600 hover:text-indigo-700">
-                    View Schedule <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
-              </div>
-              
-              {/* Card 2: Pending Requests */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-amber-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">Pending Requests</h3>
-                    <p className="text-5xl font-black text-amber-500">{stats.pending}</p>
-                  </div>
-                  <div className="p-3 text-amber-500 bg-amber-50 rounded-xl">
-                    <Clock className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/doctor/schedule" className="flex items-center text-sm font-bold text-amber-600 hover:text-amber-700">
-                    Review Requests <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
-              </div>
-              
-              {/* Card 3: Total Patients */}
-              <div className="relative overflow-hidden transition-all bg-white border shadow-sm border-slate-200 rounded-2xl p-6 hover:shadow-md group">
-                <div className="absolute w-24 h-24 transition-transform bg-emerald-50 rounded-full -right-6 -top-6 group-hover:scale-110"></div>
-                <div className="relative z-10 flex items-start justify-between">
-                  <div>
-                    <h3 className="mb-1 text-sm font-bold tracking-widest uppercase text-slate-500">Total Patients</h3>
-                    <p className="text-5xl font-black text-emerald-500">{stats.patients}</p>
-                  </div>
-                  <div className="p-3 text-emerald-500 bg-emerald-50 rounded-xl">
-                    <Users className="w-6 h-6" />
-                  </div>
-                </div>
-                <div className="relative z-10 mt-6">
-                  <Link to="/doctor/patients" className="flex items-center text-sm font-bold text-emerald-600 hover:text-emerald-700">
-                    View Patient List <ArrowRight className="w-4 h-4 ml-1" />
-                  </Link>
-                </div>
-              </div>
+            <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
+              {statCards.map((card) => {
+                const Icon = card.icon;
 
+                return (
+                  <div
+                    key={card.key}
+                    className="group relative overflow-hidden border border-[#cfe0f3] bg-white/86 p-6 shadow-[0_18px_48px_rgba(0,71,171,0.08)] backdrop-blur transition hover:-translate-y-1 hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)]"
+                    style={{ borderRadius: 8 }}
+                  >
+                    <div className={`absolute inset-x-0 top-0 h-1 ${card.barClass}`} />
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-xs font-black uppercase tracking-[0.18em] text-[#60748f]">{card.label}</h3>
+                        <p className={`mt-4 text-5xl font-black leading-none ${card.valueClass}`}>{stats[card.key]}</p>
+                      </div>
+                      <div className={`flex h-12 w-12 items-center justify-center ${card.badgeClass}`} style={{ borderRadius: 8 }}>
+                        <Icon className="h-6 w-6" />
+                      </div>
+                    </div>
+                    <p className="mt-5 min-h-12 text-sm leading-6 text-[#49617f]">{card.description}</p>
+                    <Link
+                      to={card.to}
+                      className="mt-6 inline-flex items-center gap-2 text-sm font-black text-[#0047ab] hover:text-[#14a397]"
+                    >
+                      {card.action}
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    </Link>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

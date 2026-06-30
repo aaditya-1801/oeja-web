@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Home, Calendar, FileText, User, Users, CheckSquare, Award, MessageCircle, Brain } from 'lucide-react';
+import { Home, Calendar, FileText, User, Users, CheckSquare, Award, MessageCircle, Brain, Building2, Settings2 } from 'lucide-react';
 
 const Sidebar = () => {
   const { role } = useSelector((state) => state.auth);
@@ -29,14 +29,20 @@ const Sidebar = () => {
     { name: 'Volunteer Dashboard', path: '/volunteer/dashboard', icon: Home },
   ];
 
+  const partnerLinks = [
+    { name: 'Dashboard', path: '/partner/dashboard', icon: Building2 },
+    { name: 'Manage Services', path: '/partner/dashboard/manage', icon: Settings2 },
+  ];
+
   // 3. Logic to determine which links to render
   let links = [];
   if (role === 'Patient') links = patientLinks;
   if (role === 'Doctor') links = doctorLinks;
+  if (role === 'Partner') links = partnerLinks;
   if (role === 'Volunteer') links = volunteerLinks;
 
   return (
-    <div className="w-64 min-h-screen bg-white border-r shadow-sm border-slate-200 sticky top-0">
+    <div className="sticky top-0 min-h-[calc(100vh-64px)] w-64 border-r border-[#cfe0f3] bg-white/90 shadow-[8px_0_30px_rgba(0,71,171,0.05)] backdrop-blur">
       <nav className="flex flex-col p-4 space-y-2">
         {links.map((link) => {
           const Icon = link.icon;
@@ -46,14 +52,15 @@ const Sidebar = () => {
             <Link
               key={link.name}
               to={link.path}
-              className={`flex items-center px-4 py-3 rounded-xl transition-all duration-200 ${
+              className={`flex items-center px-4 py-3 transition-all duration-200 ${
                 isActive 
-                  ? 'bg-indigo-50 text-indigo-600 font-bold shadow-sm' 
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'bg-[#e8f2ff] text-[#0047ab] font-bold shadow-sm'
+                  : 'text-[#49617f] hover:bg-[#f3f8ff] hover:text-[#07112e]'
               }`}
+              style={{ borderRadius: 6 }}
             >
-              <Icon className={`w-5 h-5 mr-3 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`} />
-              <span className="text-sm tracking-wide">{link.name}</span>
+              <Icon className={`w-5 h-5 mr-3 ${isActive ? 'text-[#0047ab]' : 'text-[#91a1b5]'}`} />
+              <span className="text-sm font-semibold tracking-wide">{link.name}</span>
             </Link>
           );
         })}
