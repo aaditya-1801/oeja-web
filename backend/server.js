@@ -7,9 +7,40 @@ import connectDB from './config/db.js';
 import appRoutes from './routes/index.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
+import logger from './utils/logger.js';
 
 // Load environment variables
 dotenv.config({ path: '../backend-.env' });
+
+// ── Startup: validate critical environment variables ──────────────────────────
+// A missing JWT_SECRET produces confusing "invalid signature" errors at runtime.
+// Catching it here provides an immediately actionable error message.
+if (!process.env.JWT_SECRET) {
+  logger.error('FATAL: JWT_SECRET is not set. Set it in your .env file before starting the server.');
+  process.exit(1);
+}
+
+// ── Process-level error guards ────────────────────────────────────────────────
+// Without these, an unhandled promise rejection or uncaught exception would
+// either silently crash the process (older Node) or emit a deprecation warning
+// but keep running in a potentially corrupt state (newer Node).
+
+process.on('uncaughtException', (err) => {
+  // Log synchronously, then exit — the process is in an undefined state.
+  logger.error('FATAL: Uncaught Exception — shutting down', { error: err });
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  // Log the rejection. In production you may want to exit; here we log and
+  // allow the global errorHandler to respond to the in-flight request if any.
+  logger.error('Unhandled Promise Rejection — consider exiting', {
+    reason: reason instanceof Error ? reason : String(reason),
+  });
+  // Exit so the process manager (PM2, Docker) can restart cleanly.
+  process.exit(1);
+});
+
 // Connect to MongoDB
 connectDB();
 
@@ -46,8 +77,21 @@ const io = initSocket(httpServer);
 
 const PORT = process.env.PORT || 5000;
 
+// Handle OS-level server errors (e.g. port already in use) before listen succeeds.
+httpServer.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    logger.error(`Port ${PORT} is already in use. Choose a different PORT in .env.`, { error: err });
+  } else {
+    logger.error('HTTP server error', { error: err });
+  }
+  process.exit(1);
+});
+
 // IMPORTANT: Listen on httpServer, NOT app
 httpServer.listen(PORT, () => {
-  console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
-  console.log(`Socket.io initialized and listening for events`);
+  logger.info(`Server started`, {
+    mode:    process.env.NODE_ENV || 'development',
+    port:    PORT,
+    sockets: 'Socket.io initialised',
+  });
 });

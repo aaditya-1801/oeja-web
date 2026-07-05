@@ -1,5 +1,9 @@
 import Volunteer from '../models/Volunteer.js';
 import EmergencyRequest from '../models/EmergencyRequest.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 const getOrCreateVolunteerProfile = async (req) => {
   let volunteer = await Volunteer.findOne({ user: req.user._id });
@@ -21,17 +25,18 @@ export const updateVolunteerAvailability = async (req, res) => {
   try {
     const volunteer = await getOrCreateVolunteerProfile(req);
 
-    volunteer.isAvailable = req.body.isAvailable;
-    volunteer.availabilityUpdatedAt = new Date();
+    volunteer.isAvailable            = req.body.isAvailable;
+    volunteer.availabilityUpdatedAt  = new Date();
 
     await volunteer.save();
 
     return res.json({
-      isAvailable: volunteer.isAvailable,
+      isAvailable:           volunteer.isAvailable,
       availabilityUpdatedAt: volunteer.availabilityUpdatedAt,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('updateVolunteerAvailability failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -41,18 +46,19 @@ export const getVolunteerProfile = async (req, res) => {
 
     return res.json({
       volunteer: {
-        id: volunteer._id,
-        isAvailable: volunteer.isAvailable,
+        id:                    volunteer._id,
+        isAvailable:           volunteer.isAvailable,
         availabilityUpdatedAt: volunteer.availabilityUpdatedAt,
         notificationPreferences: volunteer.notificationPreferences,
-        location: volunteer.location,
+        location:              volunteer.location,
         lastLocationUpdatedAt: volunteer.lastLocationUpdatedAt,
-        isOnAssignment: volunteer.isOnAssignment,
-        activeEmergency: volunteer.activeEmergency,
+        isOnAssignment:        volunteer.isOnAssignment,
+        activeEmergency:       volunteer.activeEmergency,
       },
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('getVolunteerProfile failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -61,7 +67,7 @@ export const updateVolunteerPreferences = async (req, res) => {
     const volunteer = await getOrCreateVolunteerProfile(req);
 
     volunteer.notificationPreferences = {
-      smsEnabled: req.body.smsEnabled,
+      smsEnabled:   req.body.smsEnabled,
       emailEnabled: req.body.emailEnabled,
       inAppEnabled: req.body.inAppEnabled,
     };
@@ -72,7 +78,8 @@ export const updateVolunteerPreferences = async (req, res) => {
       notificationPreferences: volunteer.notificationPreferences,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('updateVolunteerPreferences failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -81,7 +88,7 @@ export const updateVolunteerLocation = async (req, res) => {
     const volunteer = await getOrCreateVolunteerProfile(req);
 
     volunteer.location = {
-      type: 'Point',
+      type:        'Point',
       coordinates: req.body.coordinates,
     };
     volunteer.lastLocationUpdatedAt = new Date();
@@ -89,11 +96,12 @@ export const updateVolunteerLocation = async (req, res) => {
     await volunteer.save();
 
     return res.json({
-      location: volunteer.location,
+      location:  volunteer.location,
       updatedAt: volunteer.lastLocationUpdatedAt,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('updateVolunteerLocation failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -110,22 +118,23 @@ export const getVolunteerActiveAssignment = async (req, res) => {
 
     if (!emergency) {
       volunteer.activeEmergency = null;
-      volunteer.isOnAssignment = false;
+      volunteer.isOnAssignment  = false;
       await volunteer.save();
       return res.json({ assignment: null });
     }
 
     return res.json({
       assignment: {
-        emergencyId: emergency._id,
-        status: emergency.status,
+        emergencyId:     emergency._id,
+        status:          emergency.status,
         resolvedAddress: emergency.resolvedAddress,
-        location: emergency.location,
-        medicalSummary: emergency.medicalSummary,
-        acceptedAt: emergency.acceptedAt,
+        location:        emergency.location,
+        medicalSummary:  emergency.medicalSummary,
+        acceptedAt:      emergency.acceptedAt,
       },
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('getVolunteerActiveAssignment failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };

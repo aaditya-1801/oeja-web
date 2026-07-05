@@ -1,6 +1,10 @@
 import Patient from '../models/Patient.js';
 import AiAnalysis from '../models/AiAnalysis.js';
 import { callAiService, normaliseAiResponse } from '../services/aiAnalysis.service.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // ---------------------------------------------------------------------------
 // @desc    Upload a medical file and analyse it with the AI service
@@ -23,9 +27,9 @@ export const analyzeFile = async (req, res) => {
 
     // Create a "pending" record immediately so the patient can track it
     const analysis = await AiAnalysis.create({
-      patient: patient._id,
+      patient:  patient._id,
       fileName: originalname,
-      status: 'pending',
+      status:   'pending',
     });
 
     // -----------------------------------------------------------------------
@@ -35,15 +39,16 @@ export const analyzeFile = async (req, res) => {
     try {
       rawResult = await callAiService(buffer, originalname, mimetype);
     } catch (aiError) {
-      // Mark the record as failed but don't crash — return a friendly error
-      analysis.status = 'failed';
+      // Mark the record as failed but don't crash — return a friendly error.
+      // The AI service error is already logged inside callAiService.
+      analysis.status       = 'failed';
       analysis.errorMessage = aiError.message;
       await analysis.save();
 
       return res.status(502).json({
-        message: `AI service error: ${aiError.message}`,
+        message:    `AI service error: ${aiError.message}`,
         analysisId: analysis._id,
-        status: 'failed',
+        status:     'failed',
       });
     }
 
@@ -66,8 +71,8 @@ export const analyzeFile = async (req, res) => {
       analysis,
     });
   } catch (error) {
-    console.error('analyzeFile error:', error);
-    return res.status(500).json({ message: error.message || 'Server error during analysis.' });
+    logger.error('analyzeFile error', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -88,8 +93,8 @@ export const getMyAnalyses = async (req, res) => {
 
     return res.json(analyses);
   } catch (error) {
-    console.error('getMyAnalyses error:', error);
-    return res.status(500).json({ message: error.message });
+    logger.error('getMyAnalyses error', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -106,7 +111,7 @@ export const getAnalysisById = async (req, res) => {
     }
 
     const analysis = await AiAnalysis.findOne({
-      _id: req.params.id,
+      _id:     req.params.id,
       patient: patient._id, // Ensure patient can only see their own analyses
     });
 
@@ -116,7 +121,7 @@ export const getAnalysisById = async (req, res) => {
 
     return res.json(analysis);
   } catch (error) {
-    console.error('getAnalysisById error:', error);
-    return res.status(500).json({ message: error.message });
+    logger.error('getAnalysisById error', { userId: req.user?._id, analysisId: req.params.id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };

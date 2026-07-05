@@ -1,5 +1,6 @@
 import axios from 'axios';
 import FormData from 'form-data';
+import logger from '../utils/logger.js';
 
 /**
  * Sends the uploaded file buffer to the FastAPI AI analysis service.
@@ -12,7 +13,7 @@ export const callAiService = async (fileBuffer, originalName, mimeType) => {
   // ── MOCK MODE ──────────────────────────────────────────────────────────
   // Set AI_MOCK=true in backend-.env to test without the real FastAPI service
   if (process.env.AI_MOCK === 'true') {
-    console.log('[AI Mock] Returning mock prediction for:', originalName);
+    logger.debug('[AI Mock] Returning mock prediction — real service not called', { originalName });
     await new Promise((r) => setTimeout(r, 1200));
     return { prediction: 'BCC', confidence: 87.34 };
   }
@@ -23,7 +24,7 @@ export const callAiService = async (fileBuffer, originalName, mimeType) => {
 
   const form = new FormData();
   form.append('file', fileBuffer, {
-    filename: originalName,
+    filename:    originalName,
     contentType: mimeType,
   });
 
@@ -40,11 +41,22 @@ export const callAiService = async (fileBuffer, originalName, mimeType) => {
 
     return response.data; // { prediction: "BCC", confidence: 92.51 }
   } catch (error) {
+    const isTimeout = error.code === 'ECONNABORTED';
     const message =
       error.response?.data?.detail ||
       error.response?.data?.message ||
       error.message ||
       'AI service unavailable';
+
+    // Log with context so on-call engineers know which service failed and why.
+    logger.error('AI service request failed', {
+      endpoint,
+      originalName,
+      isTimeout,
+      httpStatus: error.response?.status,
+      error:      { message },
+    });
+
     throw new Error(message);
   }
 };

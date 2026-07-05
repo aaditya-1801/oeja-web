@@ -1,5 +1,9 @@
 import LabReport from '../models/LabReport.js';
 import Appointment from '../models/Appointment.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Create a lab report entry
 // @route   POST /api/lab-reports
@@ -9,9 +13,9 @@ export const createLabReport = async (req, res) => {
     const { patientId, testName, resultSummary, appointmentId } = req.body;
 
     const report = await LabReport.create({
-      patient: patientId,
-      doctor: req.user._id,
-      appointment: appointmentId,
+      patient:       patientId,
+      doctor:        req.user._id,
+      appointment:   appointmentId,
       testName,
       resultSummary,
       // reportUrl will be added in Phase 5 via Cloudinary
@@ -19,7 +23,8 @@ export const createLabReport = async (req, res) => {
 
     res.status(201).json(report);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('createLabReport failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -35,6 +40,7 @@ export const getPatientReports = async (req, res) => {
 
     res.json(reports);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPatientReports failed', { patientId: req.params.patientId, userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
