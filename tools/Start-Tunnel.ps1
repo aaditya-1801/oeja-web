@@ -4,83 +4,98 @@
 
 $config = Get-ToolkitConfig
 
+# ── Resolve logs directory from config ─────────────────────────────────────
+$LogsFolder = Join-Path $PSScriptRoot $config.logs.path
+
+if (!(Test-Path $LogsFolder)) {
+    New-Item -ItemType Directory -Path $LogsFolder | Out-Null
+}
+
+# ── Helper: wait for trycloudflare URL in a log file ───────────────────────
+function Wait-TunnelUrl {
+
+    param(
+        [string]$LogFile,
+        [string]$Label,
+        [int]$TimeoutSeconds = 60
+    )
+
+    $Elapsed = 0
+
+    while ($Elapsed -lt $TimeoutSeconds) {
+
+        Start-Sleep -Seconds 1
+        $Elapsed++
+
+        if (Test-Path $LogFile) {
+
+            $Content = Get-Content $LogFile -Raw -ErrorAction SilentlyContinue
+
+            if ($Content) {
+                $Match = [regex]::Match($Content, "https://[a-z0-9\-]+\.trycloudflare\.com")
+                if ($Match.Success) {
+                    return $Match.Value
+                }
+            }
+        }
+    }
+
+    Write-Log "$Label tunnel URL not found after $TimeoutSeconds seconds. Check cloudflared installation." "ERROR"
+    return $null
+}
+
+# ── Helper: start cloudflared silently, capturing all output to a log file ─
+function Start-CloudflaredTunnel {
+
+    param(
+        [string]$Port,
+        [string]$LogFile
+    )
+
+    if (Test-Path $LogFile) { Remove-Item $LogFile -Force }
+
+    $Process = Start-Process `
+        -FilePath "cmd" `
+        -ArgumentList "/c", "cloudflared tunnel --url http://localhost:$Port >> `"$LogFile`" 2>&1" `
+        -WindowStyle Hidden `
+        -PassThru
+
+    return $Process
+}
+
+# ── Phase A: Backend Tunnel ─────────────────────────────────────────────────
 Write-Log "Starting Backend Tunnel..." "INFO"
 
-$BackendLog = Join-Path $PSScriptRoot "backendTunnel.log"
+$BackendLog = Join-Path $LogsFolder "backendTunnel.log"
 
-if (Test-Path $BackendLog) {
-    Remove-Item $BackendLog -Force
+# Snapshot cloudflared PIDs before starting so we can identify ours precisely.
+$CloudflaredBefore = @((Get-Process cloudflared -ErrorAction SilentlyContinue).Id)
+
+$Runtime.BackendTunnel = Start-CloudflaredTunnel `
+    -Port $config.backend.port `
+    -LogFile $BackendLog
+
+Write-Log "Waiting for Backend Tunnel URL (up to 60s)..." "INFO"
+
+$BackendUrl = Wait-TunnelUrl -LogFile $BackendLog -Label "Backend"
+
+if ($null -eq $BackendUrl) {
+    Write-Log "Cannot continue without Backend Tunnel URL. Exiting." "ERROR"
+    exit 1
 }
 
-Start-Process `
-    -FilePath "cloudflared" `
-    -ArgumentList "tunnel --url http://localhost:$($config.backend.port)" `
-    -RedirectStandardOutput $BackendLog `
-    -WindowStyle Hidden
+# Capture the cloudflared PID that was NOT present before we started.
+# This prevents us from tracking a cloudflared instance belonging to another project.
+$CloudflaredAfter = @((Get-Process cloudflared -ErrorAction SilentlyContinue).Id)
+$Runtime.BackendCloudflaredPID = ($CloudflaredAfter | Where-Object { $_ -notin $CloudflaredBefore }) |
+    Select-Object -First 1
 
-Write-Log "Waiting for Backend Tunnel URL..." "INFO"
+Write-Log "Backend Tunnel Ready : $BackendUrl" "SUCCESS"
 
-$BackendUrl = ""
+$Runtime.BackendUrl = $BackendUrl
 
-while ($BackendUrl -eq "") {
-
-    Start-Sleep 1
-
-    if (Test-Path $BackendLog) {
-
-        $BackendUrl = (Get-Content $BackendLog |
-            Select-String "https://.*trycloudflare.com").Matches.Value |
-            Select-Object -First 1
-    }
-}
-
-Write-Log "Backend Tunnel Created : $BackendUrl" "SUCCESS"
-
+# ── Update Frontend .env NOW so Vite picks up the correct API URL ───────────
 Backup-Env
-
 Update-FrontendApiUrl $BackendUrl
 
-Write-Log "Starting Frontend Tunnel..." "INFO"
-
-$FrontendLog = Join-Path $PSScriptRoot "frontendTunnel.log"
-
-if (Test-Path $FrontendLog) {
-    Remove-Item $FrontendLog -Force
-}
-
-Start-Process `
-    -FilePath "cloudflared" `
-    -ArgumentList "tunnel --url http://localhost:$($config.frontend.port)" `
-    -RedirectStandardOutput $FrontendLog `
-    -WindowStyle Hidden
-
-Write-Log "Waiting for Frontend Tunnel URL..." "INFO"
-
-$FrontendUrl = ""
-
-while ($FrontendUrl -eq "") {
-
-    Start-Sleep 1
-
-    if (Test-Path $FrontendLog) {
-
-        $FrontendUrl = (Get-Content $FrontendLog |
-            Select-String "https://.*trycloudflare.com").Matches.Value |
-            Select-Object -First 1
-    }
-}
-
-Write-Log "Frontend Tunnel Created : $FrontendUrl" "SUCCESS"
-
-$config.tunnel.backendUrl = $BackendUrl
-$config.tunnel.frontendUrl = $FrontendUrl
-
-$config | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $PSScriptRoot "config.json")
-
-Write-Host ""
-Write-Host "========================================="
-Write-Host "Frontend : $FrontendUrl"
-Write-Host "Backend  : $BackendUrl"
-Write-Host "========================================="
-
-Write-Log "Tunnel Initialization Completed." "SUCCESS"
+Write-Log "Frontend .env updated. Vite can now start with the correct API URL." "INFO"

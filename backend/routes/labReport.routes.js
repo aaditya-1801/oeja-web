@@ -5,7 +5,9 @@ import { authorizeRoles } from '../middleware/role.middleware.js';
 
 const router = express.Router();
 
+// Only Doctors and Partners can create lab reports
 router.post('/', protect, authorizeRoles('Doctor', 'Partner'), createLabReport);
-router.get('/patient/:patientId', protect, getPatientReports);
+// Only the Patient themselves, their Doctor, or an Admin can view reports
+router.get('/patient/:patientId', protect, authorizeRoles('Doctor', 'Patient', 'Admin'), getPatientReports);
 
-export default router;
+export default router;

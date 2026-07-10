@@ -38,11 +38,19 @@ function Update-FrontendApiUrl {
 
     $EnvFile = Join-Path $PSScriptRoot $config.frontend.env
 
+    # 1. Read existing content
     $Content = Get-Content $EnvFile
 
-    $Content = $Content -replace '^VITE_API_URL=.*$', "VITE_API_URL=$ApiUrl"
+    # 2. Modify content (append /api to match backend route)
+    $ApiUrlWithPath = "$ApiUrl/api"
+    $Content = $Content -replace '^VITE_API_URL=.*$', "VITE_API_URL=$ApiUrlWithPath"
 
-    Set-Content $EnvFile $Content
+    # 3. Write to a temp file first (Atomic Write)
+    $TempFile = "$EnvFile.tmp"
+    Set-Content $TempFile $Content
+
+    # 4. Rename temp file to actual file (crash-safe atomic swap)
+    Move-Item $TempFile $EnvFile -Force
 
     Write-Log "Frontend API URL updated to $ApiUrl" "SUCCESS"
 }

@@ -1,24 +1,24 @@
 {
-  "project": {
-    "name": "Oeja Swasth Setu",
-    "version": "1.0.0"
-  },
-  "frontend": {
-    "path": "../frontend",
-    "port": 5173,
-    "env": "../frontend/.env"
-  },
-  "backend": {
-    "path": "../backend",
-    "port": 5000
-  },
-  "logs": {
-    "path": "../logs"
-  },
-  "tunnel": {
-    "provider": "cloudflare",
-    "temporary": true,
-    "frontendUrl": "",
-    "backendUrl": ""
-  }
+    "project":  {
+                    "name":  "Oeja Swasth Setu",
+                    "version":  "1.0.0"
+                },
+    "frontend":  {
+                     "path":  "../frontend",
+                     "port":  5173,
+                     "env":  "../frontend/.env"
+                 },
+    "backend":  {
+                    "path":  "../backend",
+                    "port":  5000
+                },
+    "logs":  {
+                 "path":  "../logs"
+             },
+    "tunnel":  {
+                   "provider":  "cloudflare",
+                   "temporary":  true,
+                   "frontendUrl":  null,
+                   "backendUrl":  null
+               }
 }

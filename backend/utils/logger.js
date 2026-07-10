@@ -1,9 +1,11 @@
 /**
  * Lightweight structured logger for SwasthSetu backend.
  *
- * - In production (NODE_ENV=production): outputs a single JSON line per entry
- *   so log aggregators (Datadog, CloudWatch, Papertrail) can parse fields directly.
+ * - In production (NODE_ENV=production): outputs a single JSON line per entry.
  * - In development: outputs a colour-coded, human-readable format.
+ * - In ALL environments: writes to a daily rotating log file in /logs/.
+ *   This includes server start/stop events, all API requests (via morgan),
+ *   and all errors caught by the global error handler.
  *
  * Usage:
  *   import logger from '../utils/logger.js';
@@ -13,9 +15,45 @@
  *   logger.debug('File received', { file: req.file });  // no-op in production
  */
 
+import fs   from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname  = path.dirname(__filename);
+
+// ── Log file setup ──────────────────────────────────────────────────────────
+// Resolve the shared logs/ directory that sits at the project root.
+// Structure: backend/utils/logger.js → ../../logs/
+const LOG_DIR = path.resolve(__dirname, '../../logs');
+
+if (!fs.existsSync(LOG_DIR)) {
+  fs.mkdirSync(LOG_DIR, { recursive: true });
+}
+
+/**
+ * Returns the absolute path of today's log file, e.g. logs/2026-07-10.log
+ */
+function getDailyLogPath() {
+  const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  return path.join(LOG_DIR, `${date}.log`);
+}
+
+/**
+ * Appends a plain-text line to the daily log file.
+ * Uses synchronous write so logs are never lost on process.exit().
+ */
+function writeToFile(line) {
+  try {
+    fs.appendFileSync(getDailyLogPath(), line + '\n', 'utf8');
+  } catch {
+    // If file write fails, silently continue — never crash because of logging.
+  }
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
 const isProd = process.env.NODE_ENV === 'production';
 
-// ANSI colour codes for development pretty-printing
 const COLOURS = {
   reset:  '\x1b[0m',
   red:    '\x1b[31m',
@@ -39,10 +77,8 @@ const serialiseError = (err) => {
   return {
     name:    err.name,
     message: err.message,
-    // Stack traces are always logged server-side; they are never sent to the client.
     stack:   err.stack,
-    // Preserve extra properties (e.g. Mongoose ValidationError details)
-    ...(err.code     !== undefined && { code:    err.code }),
+    ...(err.code       !== undefined && { code:       err.code }),
     ...(err.statusCode !== undefined && { statusCode: err.statusCode }),
   };
 };
@@ -66,10 +102,15 @@ const log = (level, message, meta = {}) => {
     serialisedMeta[key] = value instanceof Error ? serialiseError(value) : value;
   }
 
+  // ── Write to file (all environments) ──────────────────────────────────────
+  // Plain-text format matches the PowerShell toolkit logs for easy reading.
+  const hasMeta      = Object.keys(serialisedMeta).length > 0;
+  const metaSuffix   = hasMeta ? ' ' + JSON.stringify(serialisedMeta) : '';
+  const fileLogLine  = `${timestamp} [${level.toUpperCase()}] ${message}${metaSuffix}`;
+  writeToFile(fileLogLine);
+
+  // ── Write to console ───────────────────────────────────────────────────────
   if (isProd) {
-    // ── Production: single JSON line ─────────────────────────────────────────
-    // Using process.stdout.write avoids extra newlines and is more performant
-    // than console.log for high-throughput log aggregation.
     const entry = JSON.stringify({ level, timestamp, message, ...serialisedMeta });
     if (level === 'error') {
       process.stderr.write(entry + '\n');
@@ -77,13 +118,10 @@ const log = (level, message, meta = {}) => {
       process.stdout.write(entry + '\n');
     }
   } else {
-    // ── Development: human-readable pretty print ──────────────────────────────
     const colour  = LEVEL_COLOUR[level] || COLOURS.reset;
     const prefix  = `${COLOURS.grey}${timestamp}${COLOURS.reset} ${colour}[${level.toUpperCase()}]${COLOURS.reset}`;
-    const hasMeta = Object.keys(serialisedMeta).length > 0;
 
     if (hasMeta) {
-      // Pretty-print the meta object so nested objects (like stacks) are readable
       console.log(`${prefix} ${message}`, serialisedMeta);
     } else {
       console.log(`${prefix} ${message}`);
@@ -119,6 +157,15 @@ const logger = {
    * @param {Record<string, *>} [meta]
    */
   debug: (message, meta = {}) => log('debug', message, meta),
+
+  /**
+   * Returns a morgan-compatible write stream so morgan API request logs
+   * are written to the same daily log file as all other logger output.
+   * Usage: morgan('combined', { stream: logger.stream })
+   */
+  stream: {
+    write: (message) => writeToFile(message.trimEnd()),
+  },
 };
 
 export default logger;

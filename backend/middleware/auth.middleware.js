@@ -25,6 +25,15 @@ const attachActorFromToken = async (token) => {
     throw new Error('Not authorized, user not found');
   }
 
+  // Doctors and Partners must be approved by Admin before they can use the API.
+  // This is the backend counterpart to the frontend PrivateRoute approval guard.
+  if (
+    (user.role === 'Doctor' || user.role === 'Partner') &&
+    user.status !== 'Approved'
+  ) {
+    throw new Error(`Account is ${user.status}. Access is restricted until Admin approval is granted.`);
+  }
+
   return {
     user,
     guest: null,
