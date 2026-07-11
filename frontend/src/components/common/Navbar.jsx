@@ -112,13 +112,13 @@ const Navbar = () => {
   // Nav link 
   const navLinkStyle = {
     fontFamily: "'DM Sans', sans-serif",
-    fontSize: '0.75rem',
+    fontSize: '0.85rem',
     fontWeight: 600,
     letterSpacing: '0.12em',
     textTransform: 'uppercase',
-    color: '#1a2e4acd',
+    color: '#1a2e4ad8',
     textDecoration: 'none',
-    padding: '4px 0',
+    padding: '2px 0',
     border: 'none',
     background: 'none',
     cursor: 'pointer',
@@ -149,7 +149,7 @@ const Navbar = () => {
         transition: 'box-shadow 0.3s, border-color 0.3s',
       }}>
         <div style={{
-          maxWidth: 1450, margin: '0 auto',
+          maxWidth: 1850, margin: '0 auto',
           padding: '0 32px',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           height: 64,
