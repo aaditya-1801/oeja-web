@@ -91,16 +91,37 @@ const Navbar = () => {
     }
   };
 
+  // The navbar is fixed at 64px tall, so a plain scrollIntoView() tucks the
+  // section heading underneath it. This computes the section's position and
+  // subtracts the navbar height (plus a small breathing-room gap), so the
+  // heading lands just below the navbar instead of hidden behind it.
+  // NAV_SCROLL_OFFSETS lets each section have its own fine-tuning nudge
+  // (e.g. "About" needs a little extra downward scroll vs. "Services").
+  const NAVBAR_HEIGHT = 64;
+  const SCROLL_GAP = 16;
+  const NAV_SCROLL_OFFSETS = {
+    products: 38,
+    about: -20, // extra px scrolled past the section top, per feedback that About should land "a little lower"
+  };
+
+  const scrollToSection = (sectionId) => {
+    const el = document.getElementById(sectionId);
+    if (!el) return;
+    const extra = NAV_SCROLL_OFFSETS[sectionId] || 0;
+    const top = el.getBoundingClientRect().top + window.scrollY - NAVBAR_HEIGHT - SCROLL_GAP + extra;
+    window.scrollTo({ top, behavior: 'smooth' });
+  };
+
   const handleNavClick = (sectionId) => {
     setIsMobileMenuOpen(false);
     if (!isHomePage) {
       navigate('/');
       setTimeout(() => {
-        if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        if (sectionId) scrollToSection(sectionId);
         else window.scrollTo({ top: 0, behavior: 'smooth' });
       }, 100);
     } else {
-      if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      if (sectionId) scrollToSection(sectionId);
       else window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -186,7 +207,7 @@ const Navbar = () => {
                   <button
                     className="oeja-nav-link"
                     style={navLinkStyle}
-                    onClick={() => handleNavClick('services')}
+                    onClick={() => handleNavClick('products')}
                   >Services</button>
                   <button
                     className="oeja-nav-link"
@@ -396,7 +417,7 @@ const Navbar = () => {
             {!isAuthenticated ? (
               <>
                 <button className="oeja-mobile-link" onClick={() => handleNavClick('')} style={{ ...navLinkStyle, textAlign: 'left' }}>Home</button>
-                <button className="oeja-mobile-link" onClick={() => handleNavClick('services')} style={{ ...navLinkStyle, textAlign: 'left' }}>Services</button>
+                <button className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={{ ...navLinkStyle, textAlign: 'left' }}>Services</button>
                 <button className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={{ ...navLinkStyle, textAlign: 'left' }}>About</button>
                 <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
                 <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
