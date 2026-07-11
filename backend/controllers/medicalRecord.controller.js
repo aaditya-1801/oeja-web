@@ -47,6 +47,26 @@ export const getPatientRecords = async (req, res) => {
   try {
     const { patientId } = req.params;
 
+    if (req.user.role === 'Patient') {
+      const patient = await Patient.findOne({ user: req.user._id });
+      if (!patient || patient._id.toString() !== patientId) {
+        return res.status(403).json({ message: 'Forbidden: You can only access your own records.' });
+      }
+    } else if (req.user.role === 'Doctor') {
+      const doctor = await Doctor.findOne({ user: req.user._id });
+      if (!doctor) {
+        return res.status(403).json({ message: 'Forbidden: Doctor profile not found.' });
+      }
+      const accessRequest = await MedicalRecordAccess.findOne({
+        doctor:  doctor._id,
+        patient: patientId,
+        status:  'Approved'
+      });
+      if (!accessRequest) {
+        return res.status(403).json({ message: 'Forbidden: Access not approved by patient.' });
+      }
+    }
+
     const records = await MedicalRecord.find({ patient: patientId })
       .populate({
         path: 'doctor',

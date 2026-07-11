@@ -3,7 +3,7 @@ import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import Partner from '../models/Partner.js';
 import Volunteer from '../models/Volunteer.js';
-import generateToken from '../utils/generateToken.js';
+import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
 import logger from '../utils/logger.js';
 
@@ -59,6 +59,7 @@ export const registerUser = async (req, res) => {
       role: user.role,
       status: user.status,
       token: generateToken(user._id),
+      refreshToken: generateRefreshToken(user._id),
     });
   } catch (error) {
     logger.error('User registration failed', { email: req.body?.email, error });
@@ -75,6 +76,12 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email });
 
     if (user && (await user.matchPassword(password))) {
+      if (user.status === 'Rejected') {
+        return res.status(403).json({ message: 'Account rejected. Contact support.' });
+      }
+      if (user.status === 'Pending') {
+        return res.status(403).json({ message: 'Account pending approval.' });
+      }
       res.json({
         _id: user._id,
         firstName: user.firstName,
@@ -83,6 +90,7 @@ export const loginUser = async (req, res) => {
         role: user.role,
         status: user.status,
         token: generateToken(user._id),
+        refreshToken: generateRefreshToken(user._id),
       });
     } else {
       // Log failed login attempts at warn level for security monitoring.
@@ -191,7 +199,7 @@ export const registerDoctor = async (req, res) => {
 
     res.status(201).json({
       message: 'Doctor registration submitted successfully.',
-      _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, token: generateToken(user._id),
+      _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, token: generateToken(user._id), refreshToken: generateRefreshToken(user._id),
     });
   } catch (error) {
     logger.error('Doctor registration failed', { email: req.body?.email, error });
@@ -288,6 +296,7 @@ export const registerPartner = async (req, res) => {
       role:      user.role,
       status:    user.status,
       token:     generateToken(user._id),
+      refreshToken: generateRefreshToken(user._id),
     });
 
   } catch (error) {

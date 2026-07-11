@@ -1,5 +1,7 @@
 import { razorpayInstance, isRazorpayMock } from '../services/payment.service.js';
 import Payment from '../models/Payment.js';
+import Appointment from '../models/Appointment.js';
+import Doctor from '../models/Doctor.js';
 import crypto from 'crypto';
 import logger from '../utils/logger.js';
 
@@ -11,12 +13,33 @@ const clientMessage = (err) =>
 // @access  Private (Patient or Guest)
 export const createOrder = async (req, res) => {
   try {
-    const { appointmentId, amount } = req.body;
+    const { appointmentId } = req.body;
+
+    if (!appointmentId) {
+      return res.status(400).json({ message: 'appointmentId is required' });
+    }
+
+    const appointment = await Appointment.findById(appointmentId).populate('doctor');
+    if (!appointment) {
+      return res.status(404).json({ message: 'Appointment not found' });
+    }
+
+    if (!appointment.doctor) {
+      return res.status(400).json({ message: 'No doctor linked to this appointment' });
+    }
+
+    const fee = appointment.doctor.consultationFee;
+    if (!fee || fee <= 0) {
+      return res.status(400).json({ message: 'Doctor has no valid consultation fee configured' });
+    }
+
+    // Server-authoritative amount — never trust the client for pricing.
+    const amount = fee;
 
     const options = {
       amount:   amount * 100, // paise
       currency: 'INR',
-      receipt:  appointmentId ? `receipt_${appointmentId}` : `receipt_askdoc_${Date.now()}`,
+      receipt:  `receipt_${appointmentId}`,
     };
 
     let order;
@@ -89,9 +112,10 @@ export const verifyPayment = async (req, res) => {
   try {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, paymentId } = req.body;
 
+    const allowMock = process.env.NODE_ENV !== 'production' && isRazorpayMock;
     const isMock = razorpay_order_id && razorpay_order_id.startsWith('mock_order_');
 
-    if (isMock) {
+    if (isMock && allowMock) {
       await Payment.findByIdAndUpdate(paymentId, {
         razorpayPaymentId: razorpay_payment_id || `mock_payment_${crypto.randomBytes(8).toString('hex')}`,
         status:            'Completed',

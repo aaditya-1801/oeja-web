@@ -2,6 +2,8 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
+import helmet from 'helmet';
+import crypto from 'crypto';
 import http from 'http'; // Required for Socket.io
 import connectDB from './config/db.js';
 import appRoutes from './routes/index.js';
@@ -10,7 +12,7 @@ import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
 
 // Load environment variables
-dotenv.config({ path: '../backend-.env' });
+dotenv.config();
 
 // ── Startup: validate critical environment variables ──────────────────────────
 // A missing JWT_SECRET produces confusing "invalid signature" errors at runtime.
@@ -45,16 +47,23 @@ process.on('unhandledRejection', (reason, promise) => {
 connectDB();
 
 const app = express();
-app.use(cors()); // allow all origins
+app.use(helmet());
+
+import { corsOptions } from './config/corsOptions.js';
+app.use(cors(corsOptions));
 
 // --- MIDDLEWARE ---
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use("/uploads", express.static("uploads"));
+app.use((req, res, next) => {
+  req.id = req.headers['x-request-id'] || crypto.randomUUID();
+  next();
+});
+
+app.use(express.json({ limit: '50kb' }));
+app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 
 // --- ROUTES ---
 // Mount all routes from the Master Router (r0)

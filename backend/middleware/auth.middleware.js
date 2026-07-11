@@ -24,6 +24,12 @@ const attachActorFromToken = async (token) => {
   if (!user) {
     throw new Error('Not authorized, user not found');
   }
+  if (user.status === 'Rejected') {
+    throw new Error('Not authorized, account rejected');
+  }
+  if (user.status === 'Pending') {
+    throw new Error('Not authorized, account pending approval');
+  }
 
   return {
     user,
@@ -86,6 +92,9 @@ export const protectOptional = async (req, res, next) => {
       message:   error.message,
       path:      req.originalUrl,
     });
-    return res.status(401).json({ message: 'Not authorized, token failed' });
+    req.user = null;
+    req.guest = null;
+    req.isGuest = false;
+    return next();
   }
 };

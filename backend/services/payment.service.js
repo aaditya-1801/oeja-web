@@ -7,7 +7,7 @@ import logger from '../utils/logger.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
 
-dotenv.config({ path: path.join(__dirname, '../../backend-.env') });
+
 
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = {
   RAZORPAY_KEY_ID:    process.env.RAZORPAY_KEY_ID,

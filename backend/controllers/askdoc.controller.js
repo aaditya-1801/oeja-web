@@ -31,18 +31,12 @@ export const initAskDoc = async (req, res) => {
     const existingUser = await User.findOne({ phone });
 
     if (existingUser) {
-      // Silent login — issue token and send straight to payment
-      const token = generateToken(existingUser._id);
       return res.status(200).json({
         isRegistered: true,
-        message: "Welcome back! Redirecting to payment.",
-        token,
+        message: "Phone number is registered. Please log in to continue.",
         user: {
-          _id:       existingUser._id,
           firstName: existingUser.firstName,
           lastName:  existingUser.lastName,
-          phone:     existingUser.phone,
-          role:      existingUser.role,
         },
       });
     }
@@ -51,12 +45,15 @@ export const initAskDoc = async (req, res) => {
     const otp          = generateOtp();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    // Upsert: if guest tried before but never verified, update their record
-    let guest = await GuestUser.findOneAndUpdate(
-      { phone },
-      { name, otp, otpExpiresAt, isVerified: false },
-      { upsert: true, new: true },
-    );
+    let guest = await GuestUser.findOne({ phone });
+    if (!guest) {
+      guest = new GuestUser({ phone, name });
+    }
+    guest.name = name;
+    guest.otp = otp;
+    guest.otpExpiresAt = otpExpiresAt;
+    guest.isVerified = false;
+    await guest.save();
 
     // Send OTP via SMS — failures here ARE fatal for this flow (the user can't
     // proceed without the OTP), so we let the error propagate to the catch block.
@@ -98,7 +95,8 @@ export const verifyOtp = async (req, res) => {
         .json({ message: "OTP has expired. Please request a new one." });
     }
 
-    if (guest.otp !== otp) {
+    const isMatch = await guest.matchOtp(otp);
+    if (!isMatch) {
       // Log failed OTP attempts for security monitoring.
       logger.warn('Failed OTP verification attempt', { guestId });
       return res.status(400).json({ message: "Invalid OTP." });

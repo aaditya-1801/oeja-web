@@ -16,7 +16,7 @@ export const errorHandler = (err, req, res, next) => { // eslint-disable-line no
   const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
 
   logger.error('Unhandled request error', {
-    requestId: req.headers['x-request-id'] || undefined,
+    requestId: req.id,
     method: req.method,
     url: req.originalUrl,
     statusCode,

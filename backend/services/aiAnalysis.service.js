@@ -4,11 +4,15 @@ import logger from '../utils/logger.js';
 
 /**
  * Sends the uploaded file buffer to the FastAPI AI analysis service.
- * API: POST https://swell-edgy-unleveled.ngrok-free.dev/predict
+ * API: POST to AI_SERVICE_URL
  * Headers: accept: application/json
  * Input:   multipart/form-data { file: <binary> }
  * Output:  { "prediction": "BCC", "confidence": 92.51 }
  */
+if (process.env.NODE_ENV === 'production' && !process.env.AI_SERVICE_URL) {
+  logger.error('FATAL: AI_SERVICE_URL is required in production.');
+  process.exit(1);
+}
 export const callAiService = async (fileBuffer, originalName, mimeType) => {
   // ── MOCK MODE ──────────────────────────────────────────────────────────
   // Set AI_MOCK=true in backend-.env to test without the real FastAPI service
@@ -19,7 +23,6 @@ export const callAiService = async (fileBuffer, originalName, mimeType) => {
   }
   // ───────────────────────────────────────────────────────────────────────
 
-  // AI_SERVICE_URL already contains the full endpoint URL (e.g. https://...ngrok.../predict)
   const endpoint = process.env.AI_SERVICE_URL || 'http://localhost:8000/predict';
 
   const form = new FormData();
