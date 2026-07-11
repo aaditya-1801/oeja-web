@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwasthSetu - System Architecture</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:#050d1a; --bg2:#0a1628;
+      --border:rgba(255,255,255,0.07);
+      --glow-blue:#0ea5e9; --glow-teal:#14b8a6; --glow-purple:#a855f7;
+      --glow-green:#22c55e; --glow-red:#ef4444; --glow-amber:#f59e0b; --glow-pink:#ec4899;
+      --text:#e2e8f0; --muted:#64748b;
+      --font:'Inter',sans-serif; --mono:'JetBrains Mono',monospace;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);font-family:var(--font);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+    /* HEADER */
+    .page-header{text-align:center;padding:52px 24px 36px}
+    .page-header::after{content:'';display:block;margin:28px auto 0;width:120px;height:2px;background:linear-gradient(90deg,transparent,var(--glow-blue),transparent)}
+    .badge{display:inline-block;padding:4px 14px;border-radius:999px;background:rgba(14,165,233,.12);border:1px solid rgba(14,165,233,.3);font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--glow-blue);margin-bottom:18px}
+    .page-header h1{font-size:clamp(26px,5vw,50px);font-weight:800;letter-spacing:-.03em;background:linear-gradient(135deg,#fff 30%,var(--glow-blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.1}
+    .page-header p{margin-top:10px;color:var(--muted);font-size:15px}
+
+    /* CANVAS */
+    .canvas{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:flex;flex-direction:column}
+
+    /* LAYERS */
+    .layer{position:relative;padding:32px;border-radius:20px;border:1px solid var(--border);margin:0}
+    .layer-label{position:absolute;top:-13px;left:28px;background:var(--bg2);padding:2px 14px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+
+    /* CONNECTORS */
+    .connector{display:flex;flex-direction:column;align-items:center;padding:2px 0}
+    .connector-line{width:2px;height:38px;background:linear-gradient(180deg,var(--glow-blue),transparent);position:relative}
+    .connector-line::after{content:'';position:absolute;bottom:0;left:50%;transform:translateX(-50%);border-left:6px solid transparent;border-right:6px solid transparent;border-top:10px solid var(--glow-blue)}
+    .connector-label{padding:5px 16px;border-radius:999px;font-size:11px;font-weight:600;font-family:var(--mono);white-space:nowrap;border:1px solid rgba(14,165,233,.4);background:rgba(14,165,233,.08);color:var(--glow-blue)}
+
+    /* USER CARDS */
+    .users-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+    .role-card{border-radius:16px;padding:22px 12px;text-align:center;border:1px solid;transition:transform .2s,box-shadow .2s;cursor:default}
+    .role-card:hover{transform:translateY(-4px)}
+    .role-card .iw{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:22px}
+    .role-card h3{font-size:13px;font-weight:700}
+    .role-card p{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+    .rc-p{border-color:rgba(14,165,233,.35);background:rgba(14,165,233,.05)}.rc-p .iw{background:rgba(14,165,233,.15);color:var(--glow-blue)}.rc-p:hover{box-shadow:0 8px 32px rgba(14,165,233,.2)}
+    .rc-d{border-color:rgba(20,184,166,.35);background:rgba(20,184,166,.05)}.rc-d .iw{background:rgba(20,184,166,.15);color:var(--glow-teal)}.rc-d:hover{box-shadow:0 8px 32px rgba(20,184,166,.2)}
+    .rc-pa{border-color:rgba(168,85,247,.35);background:rgba(168,85,247,.05)}.rc-pa .iw{background:rgba(168,85,247,.15);color:var(--glow-purple)}.rc-pa:hover{box-shadow:0 8px 32px rgba(168,85,247,.2)}
+    .rc-v{border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.05)}.rc-v .iw{background:rgba(34,197,94,.15);color:var(--glow-green)}.rc-v:hover{box-shadow:0 8px 32px rgba(34,197,94,.2)}
+    .rc-a{border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.05)}.rc-a .iw{background:rgba(239,68,68,.15);color:var(--glow-red)}.rc-a:hover{box-shadow:0 8px 32px rgba(239,68,68,.2)}
+
+    /* FRONTEND */
+    .frontend-layer{background:rgba(14,165,233,.04);border-color:rgba(14,165,233,.2)}
+    .fe-modules{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+    .fe-module{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:12px;padding:16px}
+    .fe-module .mi{font-size:20px;margin-bottom:8px}
+    .fe-module h4{font-size:13px;font-weight:700}
+    .fe-module p{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+    .tech-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
+    .tp{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--border);background:rgba(255,255,255,.03);color:var(--muted)}
+
+    /* AUTH */
+    .auth-layer{background:rgba(245,158,11,.04);border-color:rgba(245,158,11,.25)}
+    .auth-flow{display:grid;grid-template-columns:repeat(7,1fr);gap:0;align-items:center;margin-bottom:14px}
+    .astep{text-align:center;padding:14px 6px}
+    .astep .sn{width:30px;height:30px;border-radius:50%;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.4);display:flex;align-items:center;justify-content:center;margin:0 auto 8px;font-size:12px;font-weight:700;color:var(--glow-amber)}
+    .astep h4{font-size:12px;font-weight:700}
+    .astep p{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.5;font-family:var(--mono)}
+    .aarrow{text-align:center;color:var(--glow-amber);font-size:18px}
+    .jwt-badges{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+    .jb{display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border-radius:8px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);font-size:11px;font-weight:700;font-family:var(--mono);color:var(--glow-amber)}
+    .auth-guards{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .guard{border-radius:12px;padding:14px;border:1px dashed}
+    .guard h5{font-size:12px;font-weight:700;margin-bottom:8px}
+    .guard ul{list-style:none}
+    .guard ul li{font-size:11px;color:var(--muted);padding:2px 0;display:flex;align-items:flex-start;gap:6px}
+    .guard ul li::before{content:'\2192';color:var(--glow-amber);flex-shrink:0}
+
+    /* BACKEND */
+    .backend-layer{background:rgba(168,85,247,.04);border-color:rgba(168,85,247,.2)}
+    .be-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+    .rtbadge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:10px;background:rgba(168,85,247,.1);border:1px solid rgba(168,85,247,.3);font-size:12px;font-weight:700;color:var(--glow-purple)}
+    .rtbadge .dot{width:8px;height:8px;border-radius:50%;background:var(--glow-purple);animation:pulse 1.5s infinite}
+    @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.5)}}
+    .api-modules{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+    .amod{border-radius:14px;padding:18px;border:1px solid;transition:transform .2s}
+    .amod:hover{transform:translateY(-3px)}
+    .amod .mh{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+    .amod .mico{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+    .amod .mtitle{font-size:13px;font-weight:700}
+    .amod .mroute{font-size:10px;font-family:var(--mono);color:var(--muted)}
+    .amod .mdesc{font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:8px}
+    .eps{display:flex;flex-wrap:wrap;gap:4px}
+    .et{font-size:9px;font-weight:700;font-family:var(--mono);padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.05em}
+    .get{background:rgba(34,197,94,.15);color:#86efac}
+    .post{background:rgba(14,165,233,.15);color:#7dd3fc}
+    .put{background:rgba(245,158,11,.15);color:#fcd34d}
+    .ws{background:rgba(168,85,247,.15);color:#d8b4fe}
+    .m1{border-color:rgba(245,158,11,.3);background:rgba(245,158,11,.04)}.m1 .mico{background:rgba(245,158,11,.15);color:var(--glow-amber)}
+    .m2{border-color:rgba(14,165,233,.3);background:rgba(14,165,233,.04)}.m2 .mico{background:rgba(14,165,233,.15);color:var(--glow-blue)}
+    .m3{border-color:rgba(20,184,166,.3);background:rgba(20,184,166,.04)}.m3 .mico{background:rgba(20,184,166,.15);color:var(--glow-teal)}
+    .m4{border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.04)}.m4 .mico{background:rgba(239,68,68,.15);color:var(--glow-red)}
+    .m5{border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.04)}.m5 .mico{background:rgba(34,197,94,.15);color:var(--glow-green)}
+    .m6{border-color:rgba(236,72,153,.3);background:rgba(236,72,153,.04)}.m6 .mico{background:rgba(236,72,153,.15);color:var(--glow-pink)}
+    .m7{border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.04)}.m7 .mico{background:rgba(239,68,68,.15);color:var(--glow-red)}
+    .m8{border-color:rgba(168,85,247,.3);background:rgba(168,85,247,.04)}.m8 .mico{background:rgba(168,85,247,.15);color:var(--glow-purple)}
+    .m9{border-color:rgba(20,184,166,.3);background:rgba(20,184,166,.04)}.m9 .mico{background:rgba(20,184,166,.15);color:var(--glow-teal)}
+
+    /* DATA */
+    .data-layer{background:rgba(20,184,166,.04);border-color:rgba(20,184,166,.2)}
+    .data-grid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:20px}
+    .dc{border-radius:16px;padding:20px;border:1px solid}
+    .dc-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+    .dc-logo{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+    .dc-name{font-size:14px;font-weight:700}
+    .dc-sub{font-size:11px;color:var(--muted);margin-top:1px}
+    .tags{display:flex;flex-wrap:wrap;gap:6px}
+    .tag{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:6px;padding:3px 10px;font-size:11px;font-family:var(--mono);color:var(--muted)}
+    .col-label{font-size:11px;color:var(--muted);margin-bottom:8px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+    .d1{border-color:rgba(20,184,166,.3);background:rgba(20,184,166,.04)}.d1 .dc-logo{background:rgba(20,184,166,.15)}
+    .d2{border-color:rgba(14,165,233,.3);background:rgba(14,165,233,.04)}.d2 .dc-logo{background:rgba(14,165,233,.15);color:var(--glow-blue)}
+    .d3{border-color:rgba(236,72,153,.3);background:rgba(236,72,153,.04)}.d3 .dc-logo{background:rgba(236,72,153,.15);color:var(--glow-pink)}
+
+    /* EXTERNAL */
+    .ext-layer{background:rgba(34,197,94,.03);border-color:rgba(34,197,94,.18)}
+    .ext-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+    .ec{border-radius:14px;padding:20px;border:1px solid var(--border);background:rgba(255,255,255,.02);text-align:center;transition:transform .2s}
+    .ec:hover{transform:translateY(-3px)}
+    .ec .eico{font-size:30px;margin-bottom:10px}
+    .ec h4{font-size:13px;font-weight:700}
+    .ec p{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.6}
+    .ec .ptag{display:inline-block;margin-top:10px;padding:2px 10px;border-radius:999px;font-size:10px;font-weight:600;border:1px solid var(--border);color:var(--muted)}
+
+    /* SECTION TITLE */
+    .st{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+    .st .si{font-size:18px}
+    .st h2{font-size:16px;font-weight:700}
+    .st .ss{font-size:12px;color:var(--muted);margin-left:4px}
+
+    /* LEGEND */
+    .legend{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:40px;padding:20px 24px;border-radius:16px;background:rgba(255,255,255,.02);border:1px solid var(--border)}
+    .li{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+    .ld{width:10px;height:10px;border-radius:50%}
+
+    ::-webkit-scrollbar{width:6px}
+    ::-webkit-scrollbar-track{background:var(--bg)}
+    ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:3px}
+  </style>
+</head>
+<body>
+
+<div class="page-header">
+  <div class="badge">Architecture Diagram &middot; v1.0 &middot; July 2026</div>
+  <h1>SwasthSetu &mdash; System Architecture</h1>
+  <p>End-to-end flow &nbsp;&middot;&nbsp; Users &rarr; Frontend &rarr; Auth &rarr; Backend API &rarr; Data &amp; External Services</p>
+</div>
+
+<div class="canvas">
+
+<!-- ===== LAYER 1: USERS ===== -->
+<div class="layer" style="background:rgba(255,255,255,.02)">
+  <span class="layer-label" style="color:var(--muted)">&#9312; USER LAYER</span>
+  <div class="st"><span class="si">&#128101;</span><h2>Five Distinct User Roles</h2><span class="ss">&mdash; Each with unique registration, approval &amp; access flow</span></div>
+  <div class="users-grid">
+    <div class="role-card rc-p">
+      <div class="iw"><i class="fa-solid fa-user-injured"></i></div>
+      <h3 style="color:#7dd3fc">Patient</h3>
+      <p>Self-registers. Auto-approved instantly. Books appointments, manages health records &amp; AI lab analysis.</p>
+    </div>
+    <div class="role-card rc-d">
+      <div class="iw"><i class="fa-solid fa-user-doctor"></i></div>
+      <h3 style="color:#5eead4">Doctor</h3>
+      <p>Uploads medical licence + degree + Govt ID. Starts <em>Pending</em>. Admin must approve before dashboard access.</p>
+    </div>
+    <div class="role-card rc-pa">
+      <div class="iw"><i class="fa-solid fa-hospital"></i></div>
+      <h3 style="color:#c084fc">Partner / Clinic</h3>
+      <p>Hospital, Lab, Pharmacy, Ambulance, Chemist. Starts <em>Pending</em>. Requires Admin approval to operate.</p>
+    </div>
+    <div class="role-card rc-v">
+      <div class="iw"><i class="fa-solid fa-hand-holding-heart"></i></div>
+      <h3 style="color:#86efac">Volunteer</h3>
+      <p>Self-registers. Auto-approved. Shares GPS location. Responds to emergency alerts sent by the dispatch engine.</p>
+    </div>
+    <div class="role-card rc-a">
+      <div class="iw"><i class="fa-solid fa-shield-halved"></i></div>
+      <h3 style="color:#fca5a5">Admin</h3>
+      <p>Pre-seeded account. Full platform access. Reviews and approves / rejects Doctor &amp; Partner applications.</p>
+    </div>
+  </div>
+</div>
+
+<!-- CONNECTOR 1 -->
+<div class="connector">
+  <div class="connector-line"></div>
+  <div class="connector-label"><i class="fa-solid fa-display" style="margin-right:6px"></i>Opens Web / Mobile App</div>
+  <div class="connector-line"></div>
+</div>
+
+<!-- ===== LAYER 2: FRONTEND ===== -->
+<div class="layer frontend-layer">
+  <span class="layer-label" style="color:var(--glow-blue)">&#9313; FRONTEND LAYER</span>
+  <div class="st"><span class="si">&#9883;&#65039;</span><h2>React Web Application</h2><span class="ss">&mdash; Vite &middot; Tailwind CSS &middot; Redux Toolkit &middot; Socket.io Client &middot; Axios</span></div>
+  <div class="tech-pills">
+    <span class="tp"><i class="fa-brands fa-react" style="color:#61dafb"></i>&nbsp;React 19</span>
+    <span class="tp">&#9889;&nbsp;Vite 8</span>
+    <span class="tp">&#127912;&nbsp;Tailwind CSS 3</span>
+    <span class="tp">&#128451;&#65039;&nbsp;Redux Toolkit</span>
+    <span class="tp">&#128268;&nbsp;Socket.io-client</span>
+    <span class="tp">&#128225;&nbsp;Axios</span>
+    <span class="tp">&#129513;&nbsp;React Router 7</span>
+    <span class="tp">&#128247;&nbsp;html2canvas + jsPDF</span>
+  </div>
+  <div class="fe-modules">
+    <div class="fe-module">
+      <div class="mi">&#128272;</div>
+      <h4>Auth &amp; Registration</h4>
+      <p>Login, Register (Patient/Volunteer), Doctor multi-step form with document uploads, Partner form, Pending screen for unapproved users, Rejected screen.</p>
+    </div>
+    <div class="fe-module">
+      <div class="mi">&#128202;</div>
+      <h4>Role Dashboards</h4>
+      <p>Separate dashboards for each of 5 roles. Protected by PrivateRoute (auth) + RoleRoute (role) + Status guard (approval). Redux state per role.</p>
+    </div>
+    <div class="fe-module">
+      <div class="mi">&#129330;</div>
+      <h4>AskDoc (Guest OTP)</h4>
+      <p>Anyone enters name+phone &rarr; receives OTP via email &rarr; selects an online doctor &rarr; pays via Razorpay &rarr; gets Zoom meeting link instantly.</p>
+    </div>
+    <div class="fe-module">
+      <div class="mi">&#128682;</div>
+      <h4>Emergency SOS</h4>
+      <p>One-tap trigger using GPS coordinates. Real-time dispatch status polling. Tiered volunteer matching visible to user. Works for guests too.</p>
+    </div>
+  </div>
+</div>
+
+<!-- CONNECTOR 2 -->
+<div class="connector">
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-amber),transparent)"></div>
+  <div class="connector-label" style="border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.08);color:var(--glow-amber)">
+    <i class="fa-solid fa-lock" style="margin-right:6px"></i>Every request carries <strong>Authorization: Bearer &lt;JWT Token&gt;</strong> &nbsp;&middot;&nbsp; CORS enforced
+  </div>
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-amber),transparent)"></div>
+</div>
+
+<!-- ===== LAYER 3: AUTH ===== -->
+<div class="layer auth-layer">
+  <span class="layer-label" style="color:var(--glow-amber)">&#9314; AUTHENTICATION &amp; SECURITY LAYER</span>
+  <div class="st"><span class="si">&#128737;&#65039;</span><h2>JWT Authentication + Two-Layer Approval Enforcement</h2><span class="ss">&mdash; Frontend route guards + Backend protect middleware</span></div>
+  <div class="auth-flow">
+    <div class="astep"><div class="sn">1</div><h4>Login Request</h4><p>POST /api/auth/login<br>email + password</p></div>
+    <div class="aarrow"><i class="fa-solid fa-arrow-right"></i></div>
+    <div class="astep"><div class="sn">2</div><h4>Status Checked</h4><p>Pending &rarr; show info<br>Rejected &rarr; block<br>Approved &rarr; proceed</p></div>
+    <div class="aarrow"><i class="fa-solid fa-arrow-right"></i></div>
+    <div class="astep"><div class="sn">3</div><h4>Token Issued</h4><p>JWT signed with<br>JWT_SECRET<br>Stored in localStorage</p></div>
+    <div class="aarrow"><i class="fa-solid fa-arrow-right"></i></div>
+    <div class="astep"><div class="sn">4</div><h4>API Request</h4><p>Axios interceptor<br>attaches Bearer token<br>to every call</p></div>
+    <div class="aarrow"><i class="fa-solid fa-arrow-right"></i></div>
+    <div class="astep"><div class="sn">5</div><h4>protect Middleware</h4><p>Verifies JWT signature<br>Loads user from DB<br>Checks status &ne; Pending</p></div>
+    <div class="aarrow"><i class="fa-solid fa-arrow-right"></i></div>
+    <div class="astep"><div class="sn">6</div><h4>authorizeRoles</h4><p>Validates req.user.role<br>against allowed roles<br>Returns 403 if wrong</p></div>
+    <div class="aarrow"><i class="fa-solid fa-arrow-right"></i></div>
+    <div class="astep"><div class="sn">7</div><h4>Controller Runs</h4><p>Request reaches<br>business logic safely<br>Response returned</p></div>
+  </div>
+  <div class="jwt-badges">
+    <div class="jb"><i class="fa-solid fa-key"></i> JWT_SECRET via .env</div>
+    <div class="jb"><i class="fa-solid fa-lock"></i> bcryptjs hashing (salt 10)</div>
+    <div class="jb"><i class="fa-solid fa-shield"></i> Joi body validation</div>
+    <div class="jb"><i class="fa-solid fa-gauge-high"></i> Rate limiting on SOS &amp; OTP routes</div>
+    <div class="jb"><i class="fa-solid fa-ban"></i> CORS allowlist in production</div>
+  </div>
+  <div class="auth-guards">
+    <div class="guard" style="border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.04)">
+      <h5 style="color:var(--glow-amber)"><i class="fa-solid fa-display" style="margin-right:6px"></i>Frontend Guards (React Router)</h5>
+      <ul>
+        <li>Login.jsx checks user.status before storing token or navigating</li>
+        <li>PrivateRoute.jsx &mdash; redirects all unauthenticated users to /login</li>
+        <li>RoleRoute.jsx &mdash; blocks wrong-role access, redirects to correct dashboard</li>
+        <li>Pending screen shown for Doctor / Partner awaiting Admin review</li>
+        <li>Rejected users see rejection message and cannot proceed</li>
+      </ul>
+    </div>
+    <div class="guard" style="border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.04)">
+      <h5 style="color:var(--glow-red)"><i class="fa-solid fa-server" style="margin-right:6px"></i>Backend Guards (Express Middleware Chain)</h5>
+      <ul>
+        <li>protect &mdash; verifies JWT, loads user from MongoDB, returns 401 if invalid/expired</li>
+        <li>Status guard &mdash; throws 401 if Doctor/Partner status !== 'Approved'</li>
+        <li>authorizeRoles('Doctor','Admin'...) &mdash; per-route role enforcement, 403 if mismatch</li>
+        <li>emergencyTriggerRateLimit &mdash; prevents SOS flooding</li>
+        <li>validateRequest(schema) &mdash; Joi schema validates all request bodies</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- CONNECTOR 3 -->
+<div class="connector">
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-purple),transparent)"></div>
+  <div class="connector-label" style="border-color:rgba(168,85,247,.4);background:rgba(168,85,247,.08);color:var(--glow-purple)">
+    <i class="fa-solid fa-network-wired" style="margin-right:6px"></i>Authenticated REST calls to /api/* &nbsp;&middot;&nbsp; Morgan logs every request &nbsp;&middot;&nbsp; Error middleware catches all failures
+  </div>
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-purple),transparent)"></div>
+</div>
+
+<!-- ===== LAYER 4: BACKEND ===== -->
+<div class="layer backend-layer">
+  <span class="layer-label" style="color:var(--glow-purple)">&#9315; BACKEND API LAYER</span>
+  <div class="be-top">
+    <div class="st" style="margin-bottom:0"><span class="si">&#129001;</span><h2>Node.js + Express.js REST API</h2><span class="ss">&mdash; Mongoose ODM &middot; Multer &middot; Cloudinary &middot; Nodemailer &middot; Axios</span></div>
+    <div class="rtbadge"><div class="dot"></div><i class="fa-solid fa-bolt"></i>&nbsp;Socket.io Real-time &nbsp;<span style="color:var(--muted);font-size:10px;font-weight:400">&mdash; same HTTP server, private rooms per userId</span></div>
+  </div>
+  <div class="api-modules">
+
+    <div class="amod m1">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-lock"></i></div><div><div class="mtitle">Auth &amp; Registration</div><div class="mroute">/api/auth/*</div></div></div>
+      <p class="mdesc">Login all roles. Register Patient/Volunteer (auto-approve). Register Doctor/Partner (Pending, Multer &rarr; Cloudinary doc upload).</p>
+      <div class="eps"><span class="et post">POST /login</span><span class="et post">POST /register</span><span class="et post">POST /register-doctor</span><span class="et post">POST /register-partner</span></div>
+    </div>
+
+    <div class="amod m2">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-calendar-check"></i></div><div><div class="mtitle">Appointments</div><div class="mroute">/api/appointments/*</div></div></div>
+      <p class="mdesc">Patient books a time slot with a doctor. Doctor accepts / rejects / completes. Zoom link is attached. Supports guest patients too.</p>
+      <div class="eps"><span class="et post">POST / (book)</span><span class="et get">GET /my-appointments</span><span class="et get">GET /doctor-schedule</span><span class="et put">PUT /:id/status</span></div>
+    </div>
+
+    <div class="amod m3">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-file-medical"></i></div><div><div class="mtitle">Medical Records</div><div class="mroute">/api/medical-records/*</div></div></div>
+      <p class="mdesc">Doctors write prescriptions &amp; notes. Patients upload documents. Consent-based access: doctor requests, patient approves/denies.</p>
+      <div class="eps"><span class="et post">POST / (create)</span><span class="et post">POST /upload</span><span class="et get">GET /patient/:id</span><span class="et post">POST /request-access</span><span class="et put">PUT /respond-access</span></div>
+    </div>
+
+    <div class="amod m4">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-truck-medical"></i></div><div><div class="mtitle">Emergency Dispatch</div><div class="mroute">/api/emergencies/*</div></div></div>
+      <p class="mdesc">Geo-based volunteer matching. Tiered escalation: 5km &rarr; 10km &rarr; 20km. Notifies via Socket.io, email. Full audit trail stored.</p>
+      <div class="eps"><span class="et post">POST / (trigger)</span><span class="et get">GET /:id/status</span><span class="et put">PUT /:id/stop</span><span class="et post">POST /:id/respond</span><span class="et ws">WS Notify</span></div>
+    </div>
+
+    <div class="amod m5">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-credit-card"></i></div><div><div class="mtitle">Payments (Razorpay)</div><div class="mroute">/api/payments/*</div></div></div>
+      <p class="mdesc">Backend creates Razorpay order. Frontend opens checkout SDK. Backend verifies HMAC-SHA256 signature. Mock Mode for dev/test.</p>
+      <div class="eps"><span class="et post">POST /create-order</span><span class="et post">POST /verify</span></div>
+    </div>
+
+    <div class="amod m6">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-brain"></i></div><div><div class="mtitle">AI Medical Analysis</div><div class="mroute">/api/ai-analysis/*</div></div></div>
+      <p class="mdesc">Patient uploads image/PDF. Backend forwards (via Axios) to FastAPI Python service. Returns prediction, confidence score, risk level, recommendations.</p>
+      <div class="eps"><span class="et post">POST /analyze</span><span class="et get">GET /my-analyses</span><span class="et get">GET /:id</span></div>
+    </div>
+
+    <div class="amod m7">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-shield-halved"></i></div><div><div class="mtitle">Admin Verification</div><div class="mroute">/api/admin/*</div></div></div>
+      <p class="mdesc">Admin sees pending Doctor/Partner applications with uploaded documents. Approve sets status=Approved + isVerified=true. Reject locks account.</p>
+      <div class="eps"><span class="et get">GET /pending-doctors</span><span class="et put">PUT /approve-doctor</span><span class="et put">PUT /reject-doctor</span><span class="et get">GET /pending-approvals</span><span class="et put">PUT /approve-partner</span><span class="et put">PUT /reject-partner</span></div>
+    </div>
+
+    <div class="amod m8">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-comments"></i></div><div><div class="mtitle">AI Chat + AskDoc</div><div class="mroute">/api/chat/* &middot; /api/askdoc/*</div></div></div>
+      <p class="mdesc">AI chatbot for health queries (Patient). AskDoc: Guest OTP flow to consult an online verified doctor without full registration required.</p>
+      <div class="eps"><span class="et post">POST /chat/start</span><span class="et post">POST /:id/message</span><span class="et get">GET /:id/history</span><span class="et post">POST /askdoc/init</span><span class="et post">POST /verify-otp</span><span class="et get">GET /doctors/available</span></div>
+    </div>
+
+    <div class="amod m9">
+      <div class="mh"><div class="mico"><i class="fa-solid fa-stethoscope"></i></div><div><div class="mtitle">Doctor / Partner Profiles</div><div class="mroute">/api/doctors/* &middot; /api/partner/*</div></div></div>
+      <p class="mdesc">Doctors manage schedule, availability slots, patient list, online status for AskDoc. Partners manage facility, bed counts, associated doctors.</p>
+      <div class="eps"><span class="et get">GET /profile</span><span class="et put">PUT /profile</span><span class="et get">GET /schedule</span><span class="et put">PUT /schedule</span><span class="et get">GET /my-patients</span><span class="et put">PUT /online-status</span><span class="et get">GET /stats</span></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- CONNECTOR 4 -->
+<div class="connector">
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-teal),transparent)"></div>
+  <div class="connector-label" style="border-color:rgba(20,184,166,.4);background:rgba(20,184,166,.08);color:var(--glow-teal)">
+    <i class="fa-solid fa-database" style="margin-right:6px"></i>Mongoose ODM queries to MongoDB &nbsp;&middot;&nbsp; Cloudinary file uploads &nbsp;&middot;&nbsp; Axios calls to FastAPI AI service
+  </div>
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-teal),transparent)"></div>
+</div>
+
+<!-- ===== LAYER 5: DATA ===== -->
+<div class="layer data-layer">
+  <span class="layer-label" style="color:var(--glow-teal)">&#9316; DATA &amp; AI SERVICES LAYER</span>
+  <div class="st"><span class="si">&#128452;&#65039;</span><h2>Database &middot; Cloud Storage &middot; AI Microservice</h2></div>
+  <div class="data-grid">
+    <div class="dc d1">
+      <div class="dc-header">
+        <div class="dc-logo"><span style="color:#4db33d">&#127807;</span></div>
+        <div><div class="dc-name">MongoDB (Mongoose ODM)</div><div class="dc-sub">Primary Database &mdash; NoSQL Document Store</div></div>
+      </div>
+      <div class="col-label">Collections</div>
+      <div class="tags">
+        <span class="tag">Users</span><span class="tag">Doctors</span><span class="tag">Partners</span><span class="tag">Patients</span>
+        <span class="tag">Volunteers</span><span class="tag">Appointments</span><span class="tag">MedicalRecords</span>
+        <span class="tag">LabReports</span><span class="tag">Payments</span><span class="tag">EmergencyRequests</span>
+        <span class="tag">ChatSessions</span><span class="tag">ChatMessages</span><span class="tag">Notifications</span>
+        <span class="tag">AiAnalyses</span><span class="tag">GuestUsers</span><span class="tag">AuditLogs</span>
+      </div>
+      <div style="margin-top:12px;font-size:11px;color:var(--muted)">
+        <i class="fa-solid fa-location-dot" style="color:var(--glow-teal);margin-right:4px"></i>
+        GeoSpatial 2dsphere index on Volunteer &amp; EmergencyRequest locations &mdash; enables proximity volunteer matching at 5km / 10km / 20km tiers
+      </div>
+    </div>
+    <div class="dc d2">
+      <div class="dc-header">
+        <div class="dc-logo"><i class="fa-solid fa-cloud"></i></div>
+        <div><div class="dc-name">Cloudinary</div><div class="dc-sub">Cloud File Storage &amp; CDN</div></div>
+      </div>
+      <div class="col-label">Stored Files</div>
+      <div class="tags">
+        <span class="tag">Medical Licences</span><span class="tag">Degree Certs</span>
+        <span class="tag">Govt ID Proofs</span><span class="tag">Lab Reports</span>
+        <span class="tag">Medical Records</span><span class="tag">Patient Uploads</span>
+        <span class="tag">Partner Docs</span>
+      </div>
+      <div style="margin-top:12px;font-size:11px;color:var(--muted)">
+        <i class="fa-solid fa-upload" style="color:var(--glow-blue);margin-right:4px"></i>
+        Multer + multer-storage-cloudinary middleware. Returns secure URL stored in DB.
+      </div>
+    </div>
+    <div class="dc d3">
+      <div class="dc-header">
+        <div class="dc-logo">&#129302;</div>
+        <div><div class="dc-name">FastAPI AI Service</div><div class="dc-sub">Python ML Microservice</div></div>
+      </div>
+      <div class="col-label">Capabilities</div>
+      <div class="tags">
+        <span class="tag">Skin Disease Detection</span><span class="tag">Lab File Analysis</span>
+        <span class="tag">Risk Level (Low&rarr;Critical)</span><span class="tag">Confidence Score 0&ndash;100</span>
+        <span class="tag">Clinical Description</span><span class="tag">Recommendations</span>
+      </div>
+      <div style="margin-top:12px;font-size:11px;color:var(--muted)">
+        <i class="fa-solid fa-link" style="color:var(--glow-pink);margin-right:4px"></i>
+        Called via Axios from Node backend. ngrok tunnel in dev; direct URL in production.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CONNECTOR 5 -->
+<div class="connector">
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-green),transparent)"></div>
+  <div class="connector-label" style="border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.08);color:var(--glow-green)">
+    <i class="fa-solid fa-plug" style="margin-right:6px"></i>Third-party SDK calls &amp; REST integrations
+  </div>
+  <div class="connector-line" style="background:linear-gradient(180deg,var(--glow-green),transparent)"></div>
+</div>
+
+<!-- ===== LAYER 6: EXTERNAL ===== -->
+<div class="layer ext-layer">
+  <span class="layer-label" style="color:var(--glow-green)">&#9317; EXTERNAL INTEGRATIONS</span>
+  <div class="st"><span class="si">&#128268;</span><h2>Third-Party Services &amp; Integrations</h2></div>
+  <div class="ext-grid">
+    <div class="ec">
+      <div class="eico">&#128179;</div>
+      <h4>Razorpay</h4>
+      <p>India&rsquo;s leading payment gateway. Backend creates order &rarr; Frontend opens Razorpay checkout SDK &rarr; Backend verifies HMAC-SHA256 payment signature. Mock Mode for development.</p>
+      <span class="ptag" style="color:#00b3b0;border-color:rgba(0,179,176,.3)">Appointments &middot; AskDoc Payments</span>
+    </div>
+    <div class="ec">
+      <div class="eico">&#128249;</div>
+      <h4>Zoom</h4>
+      <p>Video consultation meetings. Meeting link, password &amp; host start URL are generated and stored after each appointment or AskDoc session is confirmed.</p>
+      <span class="ptag" style="color:#0b5cff;border-color:rgba(11,92,255,.3)">Telemedicine &middot; Video Calls</span>
+    </div>
+    <div class="ec">
+      <div class="eico">&#128231;</div>
+      <h4>Nodemailer</h4>
+      <p>Sends email OTP for Guest AskDoc phone verification. Appointment confirmation &amp; reminder emails. Volunteer emergency alert emails (multi-channel dispatch).</p>
+      <span class="ptag" style="color:#f59e0b;border-color:rgba(245,158,11,.3)">OTP &middot; Notifications &middot; Alerts</span>
+    </div>
+    <div class="ec">
+      <div class="eico">&#127785;&#65039;</div>
+      <h4>Cloudflare Tunnel</h4>
+      <p>Exposes both local backend (port 5000) and frontend (port 5173) as public HTTPS URLs during development. No port forwarding or static IP needed.</p>
+      <span class="ptag">Dev Tunneling &middot; trycloudflare.com</span>
+    </div>
+  </div>
+</div>
+
+<!-- LEGEND -->
+<div class="legend">
+  <div class="li"><div class="ld" style="background:var(--glow-blue)"></div>Patient / Auth Flow</div>
+  <div class="li"><div class="ld" style="background:var(--glow-teal)"></div>Doctor / Medical Data</div>
+  <div class="li"><div class="ld" style="background:var(--glow-purple)"></div>Partner / Admin</div>
+  <div class="li"><div class="ld" style="background:var(--glow-red)"></div>Emergency Dispatch</div>
+  <div class="li"><div class="ld" style="background:var(--glow-green)"></div>Payments / External</div>
+  <div class="li"><div class="ld" style="background:var(--glow-amber)"></div>Auth / JWT Security</div>
+  <div class="li"><div class="ld" style="background:var(--glow-pink)"></div>AI Services</div>
+  <div class="li"><span style="color:var(--glow-purple);margin-right:4px">&#9889;</span>Socket.io Real-time Events</div>
+</div>
+
+<div style="text-align:center;margin-top:28px;color:var(--muted);font-size:12px">
+  SwasthSetu &mdash; Healthcare Management Platform &nbsp;&middot;&nbsp; System Architecture v1.0 &nbsp;&middot;&nbsp; July 2026
+</div>
+
+</div>
+</body>
+</html>

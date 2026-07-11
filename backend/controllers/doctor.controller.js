@@ -59,7 +59,12 @@ export const updateDoctorProfile = async (req, res) => {
 // @access  Private (Patients, Admins, Partners)
 export const getAllDoctors = async (req, res) => {
   try {
-    const doctors = await Doctor.find().populate(
+    // Only return doctors that have been approved and verified by Admin.
+    // This prevents patients from seeing or booking with pending/rejected doctors.
+    const doctors = await Doctor.find({
+      verificationStatus: 'Approved',
+      isVerified: true,
+    }).populate(
       'user',
       'firstName lastName email phone'
     );

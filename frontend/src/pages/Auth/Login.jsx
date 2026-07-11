@@ -23,6 +23,20 @@ const Login = () => {
       const response = await api.post('/auth/login', formData);
       const token = response.data.token;
       const user = response.data.user ? response.data.user : response.data;
+
+      // Guard: Doctors and Partners must be approved by Admin before dashboard access
+      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Pending') {
+        setError('Your account is pending Admin approval. You will be notified once your application has been reviewed.');
+        setLoading(false);
+        return;
+      }
+
+      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Rejected') {
+        setError('Your application has been rejected. Please contact support for more information.');
+        setLoading(false);
+        return;
+      }
+
       dispatch(setCredentials({ user, token }));
       localStorage.setItem('token', token);
       switch (user.role) {
@@ -39,6 +53,7 @@ const Login = () => {
       setLoading(false);
     }
   };
+
 
   return (
     <>

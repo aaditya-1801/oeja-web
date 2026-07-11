@@ -47,14 +47,71 @@ process.on('unhandledRejection', (reason, promise) => {
 connectDB();
 
 const app = express();
-app.use(helmet());
 
-import { corsOptions } from './config/corsOptions.js';
-app.use(cors(corsOptions));
+// ── Development Security & CORS ─────────────────────────────────────────────
+if (process.env.NODE_ENV !== 'production') {
+  // 1. Prevent indexing by search engines (tunnels are public)
+  app.use((req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('X-Dev-Environment', 'true');
+    next();
+  });
+
+  // 2. Restrict CORS: only allow localhost and Cloudflare tunnels
+  const devCorsOptions = {
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, or Postman)
+      if (!origin) return callback(null, true);
+
+      const isLocalhost = origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1');
+      const isTunnel = origin.endsWith('.trycloudflare.com');
+
+      if (isLocalhost || isTunnel) {
+        callback(null, true);
+      } else {
+        logger.warn('Blocked cross-origin request in dev mode', { origin });
+        callback(new Error('CORS not allowed for this origin in dev mode'));
+      }
+    },
+    credentials: true
+  };
+  app.use(cors(devCorsOptions));
+} else {
+  // Production CORS — restrict to a comma-separated allowlist from the environment.
+  // Set ALLOWED_ORIGINS in your production .env, e.g.:
+  //   ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
+  const rawOrigins = process.env.ALLOWED_ORIGINS || '';
+  if (!rawOrigins) {
+    logger.warn('ALLOWED_ORIGINS is not set. No cross-origin requests will be allowed in production.');
+  }
+  const allowedOrigins = rawOrigins
+    .split(',')
+    .map(o => o.trim())
+    .filter(Boolean);
+
+  const prodCorsOptions = {
+    origin: (origin, callback) => {
+      // Allow server-to-server calls with no Origin header
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        logger.warn('Blocked cross-origin request in production', { origin });
+        callback(new Error(`CORS policy: origin '${origin}' is not allowed`));
+      }
+    },
+    credentials: true,
+  };
+  app.use(cors(prodCorsOptions));
+}
+// ────────────────────────────────────────────────────────────────────────────
 
 // --- MIDDLEWARE ---
-if (process.env.NODE_ENV === 'development') {
-  app.use(morgan('dev'));
+// Log every API request to console AND to the daily log file.
+// 'combined' format: IP METHOD URL STATUS size - response-time
+app.use(morgan('combined', { stream: logger.stream }));
+if (process.env.NODE_ENV !== 'production') {
+  app.use(morgan('dev')); // also keep the coloured dev output in the terminal
 }
 
 app.use((req, res, next) => {
@@ -98,9 +155,24 @@ httpServer.on('error', (err) => {
 
 // IMPORTANT: Listen on httpServer, NOT app
 httpServer.listen(PORT, () => {
-  logger.info(`Server started`, {
-    mode:    process.env.NODE_ENV || 'development',
-    port:    PORT,
+  logger.info('Server started', {
+    mode: process.env.NODE_ENV || 'development',
+    port: PORT,
     sockets: 'Socket.io initialised',
   });
 });
+
+// ── Graceful shutdown logging ─────────────────────────────────────────────
+// Capture stop events (SIGINT = Ctrl+C, SIGTERM = Stop-Oeja.ps1 kill)
+const gracefulShutdown = (signal) => {
+  logger.info(`Server stopping`, { signal, port: PORT });
+  httpServer.close(() => {
+    logger.info('Server stopped cleanly');
+    process.exit(0);
+  });
+  // Force exit after 5 s if connections don't drain
+  setTimeout(() => process.exit(1), 5000);
+};
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
