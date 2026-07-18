@@ -1,0 +1,262 @@
+# =============================================================================
+# security.yml — Secret & Credential Scanner
+# =============================================================================
+#
+# PURPOSE:
+#   Scans all tracked files in the repository for accidentally committed
+#   secrets, credentials, and sensitive configuration values.
+#
+#   Does NOT use GitHub Dependency Review.
+#   Uses native grep with regex patterns for full control.
+#
+# DETECTS:
+#   - .env files committed to the repo
+#   - .pem certificate files
+#   - Private key blocks (RSA, EC, generic)
+#   - GitHub Personal Access Tokens (ghp_, github_pat_)
+#   - Azure Storage Connection Strings
+#   - OpenAI API Keys (sk-)
+#
+# IGNORES:
+#   - .git/          (git internals)
+#   - .github/       (this governance folder)
+#   - node_modules/  (third-party packages)
+#   - dist/          (build output)
+#   - build/         (build output)
+#
+# TRIGGER: Every push and every pull_request
+# =============================================================================
+
+name: Security Scan — Secret & Credential Detector
+
+on:
+  push:
+    branches:
+      - main
+      - rel
+      - dev
+      - 'feature/**'
+      - 'bugfix/**'
+      - 'hotfix/**'
+      - 'docs/**'
+      - 'refactor/**'
+  pull_request:
+    branches:
+      - main
+      - rel
+      - dev
+
+jobs:
+  secret-scan:
+    name: 🔐 Scan for Exposed Secrets
+    runs-on: ubuntu-latest
+
+    steps:
+      # -------------------------------------------------------------------------
+      # Step 1: Checkout the repository at the exact commit being scanned
+      # -------------------------------------------------------------------------
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          # Fetch full history so we can inspect all committed content
+          fetch-depth: 0
+
+      # -------------------------------------------------------------------------
+      # Step 2: Define exclusion paths and run all secret pattern scans
+      # Patterns use grep -r (recursive) with --include / --exclude-dir
+      # Each scan is independent; all failures are collected before reporting
+      # -------------------------------------------------------------------------
+      - name: 🔍 Scan — Committed .env Files
+        id: scan_env
+        continue-on-error: true
+        run: |
+          echo "Scanning for committed .env files..."
+
+          # Look for files literally named .env or .env.* (but not .env.example)
+          FOUND=$(find . \
+            -not -path './.git/*' \
+            -not -path './.github/*' \
+            -not -path './node_modules/*' \
+            -not -path './dist/*' \
+            -not -path './build/*' \
+            \( -name ".env" -o -name ".env.local" -o -name ".env.production" -o -name ".env.staging" \) \
+            2>/dev/null)
+
+          if [ -n "$FOUND" ]; then
+            echo "❌ DETECTED committed .env file(s):"
+            echo "$FOUND"
+            echo "env_detected=true" >> $GITHUB_OUTPUT
+          else
+            echo "✅ No committed .env files found."
+            echo "env_detected=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 🔍 Scan — PEM Certificate Files
+        id: scan_pem
+        continue-on-error: true
+        run: |
+          echo "Scanning for .pem certificate files..."
+
+          FOUND=$(find . \
+            -not -path './.git/*' \
+            -not -path './.github/*' \
+            -not -path './node_modules/*' \
+            -not -path './dist/*' \
+            -not -path './build/*' \
+            -name "*.pem" \
+            2>/dev/null)
+
+          if [ -n "$FOUND" ]; then
+            echo "❌ DETECTED .pem certificate file(s):"
+            echo "$FOUND"
+            echo "pem_detected=true" >> $GITHUB_OUTPUT
+          else
+            echo "✅ No .pem files found."
+            echo "pem_detected=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 🔍 Scan — Private Key Blocks
+        id: scan_privkey
+        continue-on-error: true
+        run: |
+          echo "Scanning for private key content blocks..."
+
+          FOUND=$(grep -r \
+            --include="*.js" --include="*.ts" --include="*.json" \
+            --include="*.txt" --include="*.md" --include="*.env*" \
+            --include="*.yml" --include="*.yaml" --include="*.conf" \
+            --exclude-dir=".git" \
+            --exclude-dir=".github" \
+            --exclude-dir="node_modules" \
+            --exclude-dir="dist" \
+            --exclude-dir="build" \
+            -l "BEGIN PRIVATE KEY\|BEGIN RSA PRIVATE KEY\|BEGIN EC PRIVATE KEY\|BEGIN OPENSSH PRIVATE KEY" \
+            . 2>/dev/null || true)
+
+          if [ -n "$FOUND" ]; then
+            echo "❌ DETECTED private key content in:"
+            echo "$FOUND"
+            echo "privkey_detected=true" >> $GITHUB_OUTPUT
+          else
+            echo "✅ No private key blocks found."
+            echo "privkey_detected=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 🔍 Scan — GitHub Personal Access Tokens
+        id: scan_github_token
+        continue-on-error: true
+        run: |
+          echo "Scanning for GitHub Personal Access Tokens..."
+
+          FOUND=$(grep -r \
+            --include="*.js" --include="*.ts" --include="*.json" \
+            --include="*.txt" --include="*.md" --include="*.env*" \
+            --include="*.yml" --include="*.yaml" --include="*.conf" \
+            --exclude-dir=".git" \
+            --exclude-dir=".github" \
+            --exclude-dir="node_modules" \
+            --exclude-dir="dist" \
+            --exclude-dir="build" \
+            -lE "ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82}" \
+            . 2>/dev/null || true)
+
+          if [ -n "$FOUND" ]; then
+            echo "❌ DETECTED GitHub PAT token in:"
+            echo "$FOUND"
+            echo "github_token_detected=true" >> $GITHUB_OUTPUT
+          else
+            echo "✅ No GitHub PAT tokens found."
+            echo "github_token_detected=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 🔍 Scan — Azure Storage Connection Strings
+        id: scan_azure
+        continue-on-error: true
+        run: |
+          echo "Scanning for Azure Storage Connection Strings..."
+
+          FOUND=$(grep -r \
+            --include="*.js" --include="*.ts" --include="*.json" \
+            --include="*.txt" --include="*.md" --include="*.env*" \
+            --include="*.yml" --include="*.yaml" --include="*.conf" \
+            --exclude-dir=".git" \
+            --exclude-dir=".github" \
+            --exclude-dir="node_modules" \
+            --exclude-dir="dist" \
+            --exclude-dir="build" \
+            -l "DefaultEndpointsProtocol=https;AccountName=" \
+            . 2>/dev/null || true)
+
+          if [ -n "$FOUND" ]; then
+            echo "❌ DETECTED Azure connection string in:"
+            echo "$FOUND"
+            echo "azure_detected=true" >> $GITHUB_OUTPUT
+          else
+            echo "✅ No Azure connection strings found."
+            echo "azure_detected=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 🔍 Scan — OpenAI API Keys
+        id: scan_openai
+        continue-on-error: true
+        run: |
+          echo "Scanning for OpenAI API keys..."
+
+          FOUND=$(grep -r \
+            --include="*.js" --include="*.ts" --include="*.json" \
+            --include="*.txt" --include="*.md" --include="*.env*" \
+            --include="*.yml" --include="*.yaml" --include="*.conf" \
+            --exclude-dir=".git" \
+            --exclude-dir=".github" \
+            --exclude-dir="node_modules" \
+            --exclude-dir="dist" \
+            --exclude-dir="build" \
+            -lE "sk-[a-zA-Z0-9]{20,}" \
+            . 2>/dev/null || true)
+
+          if [ -n "$FOUND" ]; then
+            echo "❌ DETECTED OpenAI API key in:"
+            echo "$FOUND"
+            echo "openai_detected=true" >> $GITHUB_OUTPUT
+          else
+            echo "✅ No OpenAI API keys found."
+            echo "openai_detected=false" >> $GITHUB_OUTPUT
+          fi
+
+      # -------------------------------------------------------------------------
+      # Step 3: Final verdict — fail the job if ANY scan detected a secret
+      # -------------------------------------------------------------------------
+      - name: 🚨 Final Security Verdict
+        run: |
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  Security Scan — Final Report"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          FAILURES=0
+
+          [[ "${{ steps.scan_env.outputs.env_detected }}"            == "true" ]] && echo "  ❌ .env file committed"             && FAILURES=$((FAILURES+1))
+          [[ "${{ steps.scan_pem.outputs.pem_detected }}"            == "true" ]] && echo "  ❌ PEM certificate committed"        && FAILURES=$((FAILURES+1))
+          [[ "${{ steps.scan_privkey.outputs.privkey_detected }}"    == "true" ]] && echo "  ❌ Private key block found"         && FAILURES=$((FAILURES+1))
+          [[ "${{ steps.scan_github_token.outputs.github_token_detected }}" == "true" ]] && echo "  ❌ GitHub PAT token found"   && FAILURES=$((FAILURES+1))
+          [[ "${{ steps.scan_azure.outputs.azure_detected }}"        == "true" ]] && echo "  ❌ Azure connection string found"   && FAILURES=$((FAILURES+1))
+          [[ "${{ steps.scan_openai.outputs.openai_detected }}"      == "true" ]] && echo "  ❌ OpenAI API key found"            && FAILURES=$((FAILURES+1))
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          if [ "$FAILURES" -gt 0 ]; then
+            echo ""
+            echo "  🚨 $FAILURES secret(s) detected. This push/PR is BLOCKED."
+            echo ""
+            echo "  Remediation steps:"
+            echo "    1. Remove the secret from the committed file(s)"
+            echo "    2. Rotate the exposed credential IMMEDIATELY"
+            echo "    3. Use GitHub Secrets or environment variables instead"
+            echo "    4. See .env.example for the correct pattern"
+            echo ""
+            exit 1
+          else
+            echo ""
+            echo "  ✅ All scans passed. No secrets detected."
+            echo ""
+          fi
