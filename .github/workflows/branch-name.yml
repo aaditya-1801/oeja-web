@@ -1,0 +1,123 @@
+# =============================================================================
+# branch-name.yml — Branch Name Convention Validator
+# =============================================================================
+#
+# PURPOSE:
+#   Ensures all branch names follow the SwasthSetu naming convention.
+#   Rejects branches that don't start with an approved prefix.
+#
+# ALLOWED PREFIXES:
+#   feature/   → New features
+#   bugfix/    → Bug fixes
+#   hotfix/    → Critical production fixes
+#   docs/      → Documentation-only changes
+#   refactor/  → Code restructuring without behavior change
+#
+# WHITELISTED (permanent branches, always pass):
+#   main
+#   rel
+#   dev
+#
+# REJECTED EXAMPLES:
+#   wip/something      ❌
+#   my-branch          ❌
+#   fix-stuff          ❌
+#   FEATURE-login      ❌  (wrong case)
+#   test123            ❌
+#
+# TRIGGER: Every pull_request event
+# =============================================================================
+
+name: Validate Branch Name
+
+on:
+  pull_request:
+    branches:
+      - main
+      - rel
+      - dev
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+
+jobs:
+  validate-branch-name:
+    name: 🏷️ Validate Branch Naming Convention
+    runs-on: ubuntu-latest
+
+    steps:
+      # -------------------------------------------------------------------------
+      # Step 1: Extract the source branch name from the PR event
+      # -------------------------------------------------------------------------
+      - name: 📥 Read Branch Name
+        id: branch
+        run: |
+          BRANCH="${{ github.event.pull_request.head.ref }}"
+          echo "branch_name=$BRANCH" >> $GITHUB_OUTPUT
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  Branch Name Validator"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  Branch: $BRANCH"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+      # -------------------------------------------------------------------------
+      # Step 2: Validate the branch name against allowed patterns
+      # -------------------------------------------------------------------------
+      - name: 🔐 Enforce Branch Naming Convention
+        run: |
+          BRANCH="${{ steps.branch.outputs.branch_name }}"
+
+          # ── Whitelist permanent branches (always pass) ───────────────────────
+          if [[ "$BRANCH" == "main" || "$BRANCH" == "rel" || "$BRANCH" == "dev" ]]; then
+            echo "✅ PASS: '$BRANCH' is a permanent branch — whitelisted."
+            exit 0
+          fi
+
+          # ── Check against allowed prefixes ───────────────────────────────────
+          VALID=false
+          ALLOWED_PREFIXES=("feature/" "bugfix/" "hotfix/" "docs/" "refactor/")
+
+          for PREFIX in "${ALLOWED_PREFIXES[@]}"; do
+            if [[ "$BRANCH" == ${PREFIX}* ]]; then
+              # Ensure something follows the prefix (not just "feature/" alone)
+              SUFFIX="${BRANCH#$PREFIX}"
+              if [[ -n "$SUFFIX" ]]; then
+                VALID=true
+                echo "✅ PASS: Branch '$BRANCH' matches allowed prefix '$PREFIX'"
+                echo "   Suffix: '$SUFFIX'"
+                break
+              else
+                echo "⚠️  WARNING: Branch '$BRANCH' has an empty suffix after '$PREFIX'"
+              fi
+            fi
+          done
+
+          # ── Reject if no valid prefix found ──────────────────────────────────
+          if [[ "$VALID" == "false" ]]; then
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "  ❌ REJECTED: Branch '$BRANCH'"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo ""
+            echo "  Branch name does not follow the naming convention."
+            echo ""
+            echo "  Allowed prefixes:"
+            echo "    feature/   → Example: feature/patient-otp-login"
+            echo "    bugfix/    → Example: bugfix/payment-timeout-fix"
+            echo "    hotfix/    → Example: hotfix/critical-auth-bypass"
+            echo "    docs/      → Example: docs/api-documentation"
+            echo "    refactor/  → Example: refactor/emergency-controller"
+            echo ""
+            echo "  Your branch: '$BRANCH'"
+            echo ""
+            echo "  Action required:"
+            echo "    1. Close this PR"
+            echo "    2. Create a new branch with a valid prefix"
+            echo "       git checkout -b feature/your-feature-name"
+            echo "    3. See docs/BRANCHING_STRATEGY.md for full naming rules"
+            echo ""
+            exit 1
+          fi
