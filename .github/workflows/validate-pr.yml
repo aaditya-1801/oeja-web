@@ -46,16 +46,15 @@ jobs:
 
     steps:
       # -------------------------------------------------------------------------
-      # Step 1: Read source and target branch from the PR event context
+      # Single step: read context AND enforce rules in one bash script.
+      # Reading directly from GitHub event context avoids GITHUB_OUTPUT issues.
       # -------------------------------------------------------------------------
-      - name: 📥 Read PR Branch Context
-        id: context
+      - name: 🔀 Check PR Branch Flow
         run: |
+          set -euo pipefail
+
           SOURCE="${{ github.event.pull_request.head.ref }}"
           TARGET="${{ github.event.pull_request.base.ref }}"
-
-          echo "source_branch=$SOURCE" >> $GITHUB_OUTPUT
-          echo "target_branch=$TARGET" >> $GITHUB_OUTPUT
 
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           echo "  PR Branch Validator"
@@ -64,18 +63,9 @@ jobs:
           echo "  Target : $TARGET"
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-      # -------------------------------------------------------------------------
-      # Step 2: Enforce the allowed merge flow rules
-      # -------------------------------------------------------------------------
-      - name: 🔐 Enforce Branching Strategy
-        run: |
-          SOURCE="${{ steps.context.outputs.source_branch }}"
-          TARGET="${{ steps.context.outputs.target_branch }}"
-
           VALID=false
 
-          # ── Rule 1: Temporary branches → dev ────────────────────────────────
-          # feature/*, bugfix/*, hotfix/*, docs/*, refactor/* must target dev
+          # ── Rule 1: Temporary branches → dev ──────────────────────────────
           if [[ "$TARGET" == "dev" ]]; then
             if [[ "$SOURCE" == feature/* ]] || \
                [[ "$SOURCE" == bugfix/* ]]  || \
@@ -88,21 +78,21 @@ jobs:
             fi
           fi
 
-          # ── Rule 2: dev → rel ────────────────────────────────────────────────
+          # ── Rule 2: dev → rel ─────────────────────────────────────────────
           if [[ "$SOURCE" == "dev" && "$TARGET" == "rel" ]]; then
             VALID=true
             echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
             echo "   Reason: dev to rel is the QA promotion path."
           fi
 
-          # ── Rule 3: rel → main ───────────────────────────────────────────────
+          # ── Rule 3: rel → main ────────────────────────────────────────────
           if [[ "$SOURCE" == "rel" && "$TARGET" == "main" ]]; then
             VALID=true
             echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
             echo "   Reason: rel to main is the production release path."
           fi
 
-          # ── Reject everything else ───────────────────────────────────────────
+          # ── Reject everything else ────────────────────────────────────────
           if [[ "$VALID" == "false" ]]; then
             echo ""
             echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
