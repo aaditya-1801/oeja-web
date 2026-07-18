@@ -97,7 +97,11 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
     resetLiveStatus();
 
     if (isAuthenticated && user?._id) {
-      const socket = io(buildSocketBaseUrl(), { transports: ['websocket', 'polling'] });
+      const token = localStorage.getItem('token');
+      const socket = io(buildSocketBaseUrl(), {
+        transports: ['websocket', 'polling'],
+        auth: { token },
+      });
       socket.on('connect', () => {
         socket.emit('join', user._id);
       });

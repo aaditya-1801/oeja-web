@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import jwt from 'jsonwebtoken';
 import logger from '../utils/logger.js';
 
 let io;
@@ -6,8 +7,49 @@ let io;
 export const initSocket = (server) => {
   io = new Server(server, {
     cors: {
-      origin: "*", // In production, replace with your frontend URL
+      origin: (origin, callback) => {
+        // Allow requests with no origin (server-to-server, mobile apps)
+        if (!origin) return callback(null, true);
+
+        if (process.env.NODE_ENV !== 'production') {
+          const isLocalhost = origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1');
+          const isTunnel = origin.endsWith('.trycloudflare.com');
+          if (isLocalhost || isTunnel) return callback(null, true);
+        } else {
+          const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+            .split(',')
+            .map(o => o.trim())
+            .filter(Boolean);
+          if (allowedOrigins.includes(origin)) return callback(null, true);
+        }
+
+        callback(new Error('Socket.io CORS not allowed for this origin'));
+      },
       methods: ["GET", "POST"]
+    }
+  });
+
+  // ── Socket authentication middleware ──────────────────────────────────────
+  // Verify JWT during the handshake so only authenticated users can connect.
+  // The token is expected as a query parameter: io({ query: { token } })
+  // or in the auth object: io({ auth: { token } }).
+  io.use((socket, next) => {
+    const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+    if (!token) {
+      // Allow unauthenticated connections but mark them — they won't be able to join rooms
+      socket.authenticatedUserId = null;
+      return next();
+    }
+
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      socket.authenticatedUserId = decoded.id;
+      next();
+    } catch (err) {
+      logger.warn('Socket authentication failed', { socketId: socket.id, errorName: err.name });
+      // Allow connection but mark as unauthenticated
+      socket.authenticatedUserId = null;
+      next();
     }
   });
 
@@ -20,11 +62,10 @@ export const initSocket = (server) => {
   });
 
   io.on('connection', (socket) => {
-    logger.info('Socket connected', { socketId: socket.id });
+    logger.info('Socket connected', { socketId: socket.id, authenticated: !!socket.authenticatedUserId });
 
     // Join a private room based on User ID for targeted notifications.
-    // We validate the userId to prevent joining rooms with null/undefined/empty
-    // values which could cause incorrect message routing.
+    // Only allow authenticated users to join their OWN room.
     socket.on('join', (userId) => {
       if (!userId || typeof userId !== 'string' || !userId.trim()) {
         logger.warn('Socket join attempt with invalid userId — ignoring', {
@@ -33,6 +74,17 @@ export const initSocket = (server) => {
         });
         return;
       }
+
+      // Security: only allow the user to join their own room
+      if (!socket.authenticatedUserId || socket.authenticatedUserId !== userId) {
+        logger.warn('Socket join denied — userId mismatch', {
+          socketId: socket.id,
+          requestedRoom: userId,
+          authenticatedAs: socket.authenticatedUserId || 'unauthenticated',
+        });
+        return;
+      }
+
       socket.join(userId);
       logger.debug('User joined private socket room', { socketId: socket.id, userId });
     });

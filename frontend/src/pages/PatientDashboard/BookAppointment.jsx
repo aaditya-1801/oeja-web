@@ -41,6 +41,22 @@ const BookAppointment = () => {
 
   const canBook = !booking && !!selectedDoctorId && !!selectedDate && !!selectedTime;
 
+  const formatTimeTo24h = (time) => {
+    if (!time) return '';
+    const parts = time.trim().split(' ');
+    if (parts.length === 1) return parts[0];
+
+    const [timePart, modifier] = parts;
+    const [hoursString, minutesString] = timePart.split(':');
+    let hours = Number(hoursString);
+    const minutes = minutesString;
+
+    if (modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
+    if (modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
+
+    return `${String(hours).padStart(2, '0')}:${minutes}`;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedDoctorId || !selectedDate || !selectedTime) {
@@ -55,7 +71,7 @@ const BookAppointment = () => {
       await api.post('/appointments', {
         doctor: selectedDoctorId,
         date: selectedDate,
-        timeSlot: selectedTime,
+        timeSlot: formatTimeTo24h(selectedTime),
         status: 'Scheduled'
       });
       

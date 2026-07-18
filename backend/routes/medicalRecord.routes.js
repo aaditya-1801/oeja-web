@@ -22,7 +22,7 @@ router.post('/', protect, authorizeRoles('Doctor'), createMedicalRecord);
 router.get('/patient/:patientId', protect, authorizeRoles('Doctor', 'Patient', 'Admin'), getPatientRecords);
 
 // Patient uploads a record
-router.post('/upload', protect, (req, res, next) => {
+router.post('/upload', protect, authorizeRoles('Patient'), (req, res, next) => {
   upload.single("file")(req, res, (err) => {
     if (err) {
       logger.error('Upload error', { error: err });

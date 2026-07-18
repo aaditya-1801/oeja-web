@@ -8,9 +8,14 @@ Write-Log "Starting Backend..." "INFO"
 
 $BackendPath = Join-Path $PSScriptRoot $config.backend.path
 
-# Pre-flight check: fail fast if port is already occupied by another process.
+# Pre-flight check: reuse an already-running app if it is healthy.
 # This prevents the toolkit from creating a tunnel that points to the wrong app.
-Assert-PortFree -Port $config.backend.port -ServiceName "Backend"
+$ShouldStartBackend = Assert-PortFree -Port $config.backend.port -ServiceName "Backend"
+
+if (-not $ShouldStartBackend) {
+    Write-Log "Skipping backend start because it is already available on port $($config.backend.port)." "INFO"
+    return
+}
 
 $Runtime.BackendProcess = Start-Process powershell `
     -WorkingDirectory $BackendPath `

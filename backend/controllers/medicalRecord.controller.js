@@ -222,6 +222,12 @@ export const respondToAccessRequest = async (req, res) => {
       return res.status(404).json({ message: 'Access request not found' });
     }
 
+    // Ownership check: ensure the logged-in patient owns this access request
+    const patient = await Patient.findOne({ user: req.user._id });
+    if (!patient || accessRequest.patient.toString() !== patient._id.toString()) {
+      return res.status(403).json({ message: 'Forbidden: You can only respond to your own access requests.' });
+    }
+
     // Update status
     accessRequest.status      = status;
     accessRequest.respondedAt = new Date();

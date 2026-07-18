@@ -34,8 +34,14 @@ if (!fs.existsSync(LOG_DIR)) {
 /**
  * Returns the absolute path of today's log file, e.g. logs/2026-07-10.log
  */
+function getISTDateString() {
+  // Use India Standard Time for log file names.
+  // This ensures midnight in IST remains in the current IST date file.
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
 function getDailyLogPath() {
-  const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const date = getISTDateString();
   return path.join(LOG_DIR, `${date}.log`);
 }
 

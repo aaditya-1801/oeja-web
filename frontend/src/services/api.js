@@ -9,9 +9,6 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
-    
-    // Debugging line: Look for this in your browser console!
-    console.log("API Interceptor running. Token found:", token ? "Yes" : "No");
 
     // If a token exists and isn't the string "undefined", attach it!
     if (token && token !== 'undefined') {

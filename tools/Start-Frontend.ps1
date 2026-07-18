@@ -8,8 +8,13 @@ Write-Log "Starting Frontend (Vite)..." "INFO"
 
 $FrontendPath = Join-Path $PSScriptRoot $config.frontend.path
 
-# Pre-flight check: fail fast if port is already occupied by another process.
-Assert-PortFree -Port $config.frontend.port -ServiceName "Frontend"
+# Pre-flight check: reuse an already-running app if it is healthy.
+$ShouldStartFrontend = Assert-PortFree -Port $config.frontend.port -ServiceName "Frontend"
+
+if (-not $ShouldStartFrontend) {
+    Write-Log "Skipping frontend start because it is already available on port $($config.frontend.port)." "INFO"
+    return
+}
 
 $Runtime.FrontendProcess = Start-Process powershell `
     -WorkingDirectory $FrontendPath `

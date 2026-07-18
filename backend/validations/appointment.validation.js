@@ -21,10 +21,31 @@ export const bookAppointmentSchema = Joi.object({
     }),
 
   timeSlot: Joi.string()
-    .regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+    .custom((value, helpers) => {
+      const input = String(value).trim();
+      const format24 = /^([01]\d|2[0-3]):[0-5]\d$/;
+      const format12 = /^([1-9]|1[0-2]):([0-5]\d)\s?(AM|PM)$/i;
+
+      if (format24.test(input)) {
+        return input;
+      }
+
+      const match = input.match(format12);
+      if (match) {
+        let hour = Number(match[1]);
+        const minute = match[2];
+        const meridiem = match[3].toUpperCase();
+
+        if (meridiem === 'PM' && hour < 12) hour += 12;
+        if (meridiem === 'AM' && hour === 12) hour = 0;
+
+        return `${String(hour).padStart(2, '0')}:${minute}`;
+      }
+
+      return helpers.message('Time slot must be in HH:MM format');
+    }, 'Time slot normalization')
     .required()
     .messages({
-      'string.pattern.base': 'Time slot must be in HH:MM format',
       'any.required': 'Time slot is required',
     }),
 

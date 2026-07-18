@@ -48,6 +48,17 @@ function Assert-PortFree {
 
     if ($null -ne $Connection) {
 
+        try {
+            $HealthUrl = "http://localhost:$Port/"
+            $Response = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+            if ($Response.StatusCode -lt 500) {
+                Write-Log "$ServiceName is already running on port $Port." "SUCCESS"
+                return $false
+            }
+        } catch {
+            # fall through to the conflict error below
+        }
+
         $OwnerPID  = $Connection.OwningProcess | Select-Object -First 1
         $OwnerProc = Get-Process -Id $OwnerPID -ErrorAction SilentlyContinue
         $OwnerName = if ($OwnerProc) { $OwnerProc.Name } else { "unknown" }
@@ -56,4 +67,6 @@ function Assert-PortFree {
         Write-Log "Stop that process before starting $ServiceName, or change the port in config.json." "ERROR"
         throw "Port conflict detected. Aborting startup."
     }
+
+    return $true
 }

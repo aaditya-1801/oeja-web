@@ -67,7 +67,11 @@ const PatientHome = () => {
   useEffect(() => {
     if (!user?._id) return undefined;
 
-    const socket = io(buildSocketBaseUrl(), { transports: ['websocket', 'polling'] });
+    const token = localStorage.getItem('token');
+    const socket = io(buildSocketBaseUrl(), {
+      transports: ['websocket', 'polling'],
+      auth: { token },
+    });
     socket.on('connect', () => {
       socket.emit('join', user._id);
     });

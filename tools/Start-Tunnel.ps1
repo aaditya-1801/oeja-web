@@ -11,6 +11,18 @@ if (!(Test-Path $LogsFolder)) {
     New-Item -ItemType Directory -Path $LogsFolder | Out-Null
 }
 
+$CloudflaredCommand = Get-Command cloudflared -ErrorAction SilentlyContinue
+if (-not $CloudflaredCommand) {
+    Write-Log "cloudflared is not installed or not available on PATH. Tunnel startup cannot continue." "ERROR"
+    exit 1
+}
+
+$VersionCheck = & cloudflared --version 2>&1
+if ($LASTEXITCODE -ne 0 -or ($VersionCheck -match 'Application Control policy|blocked this file')) {
+    Write-Log "cloudflared is blocked by Windows Application Control policy. Tunnel startup cannot continue." "ERROR"
+    exit 1
+}
+
 # ── Helper: wait for trycloudflare URL in a log file ───────────────────────
 function Wait-TunnelUrl {
 

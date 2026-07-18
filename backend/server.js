@@ -48,6 +48,11 @@ connectDB();
 
 const app = express();
 
+// ── Security Headers ─────────────────────────────────────────────────────────
+// Helmet sets a collection of HTTP response headers to help protect against
+// common web vulnerabilities (clickjacking, MIME-sniffing, XSS, etc.).
+app.use(helmet());
+
 // ── Development Security & CORS ─────────────────────────────────────────────
 if (process.env.NODE_ENV !== 'production') {
   // 1. Prevent indexing by search engines (tunnels are public)
@@ -107,9 +112,28 @@ if (process.env.NODE_ENV !== 'production') {
 // ────────────────────────────────────────────────────────────────────────────
 
 // --- MIDDLEWARE ---
-// Log every API request to console AND to the daily log file.
-// 'combined' format: IP METHOD URL STATUS size - response-time
-app.use(morgan('combined', { stream: logger.stream }));
+// Use IST timestamps for request logging so daily files match India Standard Time.
+const istMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const getISTDateString = () => {
+  const now = new Date();
+  const istOffsetMinutes = 5 * 60 + 30;
+  const utcTimestamp = now.getTime() + now.getTimezoneOffset() * 60000;
+  const istTimestamp = utcTimestamp + istOffsetMinutes * 60000;
+  const istDate = new Date(istTimestamp);
+
+  const day = String(istDate.getUTCDate()).padStart(2, '0');
+  const month = istMonths[istDate.getUTCMonth()];
+  const year = istDate.getUTCFullYear();
+  const hours = String(istDate.getUTCHours()).padStart(2, '0');
+  const minutes = String(istDate.getUTCMinutes()).padStart(2, '0');
+  const seconds = String(istDate.getUTCSeconds()).padStart(2, '0');
+
+  return `${day}/${month}/${year}:${hours}:${minutes}:${seconds} +0530`;
+};
+
+morgan.token('ist-date', getISTDateString);
+const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
+app.use(morgan(istCombinedFormat, { stream: logger.stream }));
 if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev')); // also keep the coloured dev output in the terminal
 }
