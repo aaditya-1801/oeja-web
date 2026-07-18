@@ -1,9 +1,17 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { 
-  HeartPulse, Phone, Mail, MapPin, 
-  Facebook, Twitter, Instagram, Linkedin 
-} from 'lucide-react';
+
+const OejaLogo = () => (
+  <img
+    src="/footerlogo.png"
+    alt="Logo"
+    width="48"
+    height="48"
+    style={{
+  objectFit: "contain"
+}}
+  />
+);
 
 const Footer = () => {
   const { isAuthenticated, role } = useSelector((state) => state.auth);
@@ -11,114 +19,251 @@ const Footer = () => {
   const location = useLocation();
   const isHomePage = location.pathname === '/';
 
-  // Smart routing: Scrolls if on homepage, navigates if on another page
   const handleNavClick = (sectionId) => {
     if (!isHomePage) {
-      navigate(`/${sectionId ? `#${sectionId}` : ''}`);
-      // Slight delay to allow page transition before scrolling
+      navigate('/');
       setTimeout(() => {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        else window.scrollTo({ top: 0, behavior: 'smooth' });
       }, 100);
     } else {
-      if (sectionId) {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+      if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
-  const getDashboardLink = () => {
-    switch (role) {
-      case 'Patient': return '/patient/dashboard';
-      case 'Doctor': return '/doctor/dashboard';
-      case 'Admin': return '/admin/dashboard';
-      case 'Partner': return '/partner/dashboard';
-      default: return '/login';
-    }
+  // Shared link style matching draft exactly
+  const linkStyle = {
+    fontFamily: "'DM Sans', sans-serif",
+    fontSize: '0.88rem',
+    fontWeight: 300,
+    color: 'rgba(200,222,244,0.6)',
+    textDecoration: 'none',
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    padding: 0,
+    textAlign: 'left',
+    transition: 'color 0.2s',
+    display: 'block',
+  };
+
+  const colLabelStyle = {
+    fontFamily: "'DM Sans', sans-serif",
+    fontSize: '0.65rem',
+    fontWeight: 700,
+    letterSpacing: '0.15em',
+    textTransform: 'uppercase',
+    color: 'rgba(200,222,244,0.3)',
+    marginBottom: 20,
+    display: 'block',
+    paddingBottom: 12,
+    borderBottom: '1px solid rgba(255,255,255,0.06)',
+  };
+
+  const subLabelStyle = {
+    fontFamily: "'DM Sans', sans-serif",
+    fontSize: '0.62rem',
+    fontWeight: 700,
+    letterSpacing: '0.12em',
+    textTransform: 'uppercase',
+    color: 'rgba(200,222,244,0.28)',
+    marginBottom: 4,
+    display: 'block',
   };
 
   return (
-    <footer className="bg-slate-900 pt-20 pb-10 border-t border-slate-800">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 pb-16 border-b border-white/10">
-          
-          {/* Brand & Socials */}
-          <div className="lg:col-span-1">
-            <div className="flex items-center gap-2 mb-6 cursor-pointer" onClick={() => handleNavClick('')}>
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center text-white">
-                <HeartPulse className="w-5 h-5" />
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap');
+        .ft-link:hover { color: rgba(200,222,244,0.95) !important; }
+        .ft-social:hover { background: rgba(255,255,255,0.1) !important; border-color: rgba(255,255,255,0.2) !important; }
+        .ft-partner:hover { background: #1a5cb8 !important; }
+        @media(max-width:860px) {
+          .ft-grid { grid-template-columns: 1fr 1fr !important; }
+          .ft-brand { grid-column: 1/-1 !important; }
+        }
+        @media(max-width:540px) {
+          .ft-grid { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
+
+      <footer style={{
+        background:'#041026',
+        borderTop: '1px solid rgba(255,255,255,0.05)',
+        fontFamily: "'DM Sans', sans-serif",
+      }}>
+        <div style={{ width: '100%', padding: '64px 5vw 0' }}>
+
+          {/* Main grid*/}
+          <div className="ft-grid" style={{
+            display: 'grid',
+            gridTemplateColumns: '2.6fr 1.2fr 1.2fr 1.2fr 1.5fr',
+            gap: '40px 50px',
+            width: '100%',
+            alignItems: 'start',
+            paddingBottom: 56,
+            borderBottom: '1px solid rgba(255,255,255,0.06)',
+          }}>
+
+            {/* ── Brand column ── */}
+            <div className="ft-brand">
+              {/* Logo */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, cursor: 'pointer' }} onClick={() => handleNavClick('')}>
+                <OejaLogo />
+                <span style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '1.4rem', fontWeight: 400, color: '#fff', letterSpacing: '0.01em' }}>
+                  Oeja&nbsp;&nbsp;Swasthsetu
+                </span>
               </div>
-              <span className="text-xl font-bold text-white font-serif">Oeja Swasthsetu</span>
+
+              {/* Company info */}
+              <div style={{ fontSize: '0.82rem', fontWeight: 300, color: 'rgba(200,222,244,0.45)', lineHeight: 1.7, marginBottom: 14 }}>
+                Oeja Swasthsetu Pvt. Ltd.<br />
+                Registered · Uttarakhand, India
+              </div>
+
+              {/* Italic mission */}
+              <p style={{ fontFamily: "'Cormorant Garamond', serif", fontStyle: 'italic', fontSize: '0.92rem', fontWeight: 400, color: 'rgba(200,222,244,0.45)', lineHeight: 1.75, maxWidth: 280, marginBottom: 22 }}>
+                Rebuilding India's healthcare infrastructure, one verified layer at a time.
+              </p>
+
+              {/* R&D badge */}
+              <div style={{
+                display: 'inline-flex', alignItems: 'center', gap: 7,
+                border: '1px solid rgba(13,148,136,0.35)',
+                background: 'rgba(13,148,136,0.08)',
+                padding: '5px 13px', borderRadius: 20,
+                fontSize: '0.62rem', fontWeight: 700,
+                letterSpacing: '0.14em', textTransform: 'uppercase',
+                color: '#2dd4bf',
+              }}>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#2dd4bf' }} />
+                R&D First · Healthtech
+              </div>
             </div>
-            <p className="text-slate-400 text-sm leading-relaxed mb-6">
-              Providing compassionate, world-class healthcare to the people of India. Your health is our highest calling.
-            </p>
-            <div className="flex gap-4">
-              <a href="#" className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-slate-400 hover:bg-indigo-600 hover:text-white transition-all"><Facebook className="w-4 h-4" /></a>
-              <a href="#" className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-slate-400 hover:bg-cyan-500 hover:text-white transition-all"><Twitter className="w-4 h-4" /></a>
-              <a href="#" className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-slate-400 hover:bg-pink-600 hover:text-white transition-all"><Instagram className="w-4 h-4" /></a>
-              <a href="#" className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-slate-400 hover:bg-indigo-500 hover:text-white transition-all"><Linkedin className="w-4 h-4" /></a>
+
+            {/* ── Products column ── */}
+            <div>
+              <span style={colLabelStyle}>Products</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {['OejaSymp', 'OejaScan', 'OejaRekha', 'Platform'].map(item => (
+                  <button key={item} className="ft-link" style={linkStyle}
+                    onClick={() => handleNavClick('products')}>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* ── Company column ── */}
+            <div>
+              <span style={colLabelStyle}>Company</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <Link to="/team" className="ft-link" style={linkStyle}>Our Team</Link>
+                <button className="ft-link" style={linkStyle} onClick={() => handleNavClick('about')}>Mission</button>
+                <Link to="/team" className="ft-link" style={linkStyle}>Founder</Link>
+                <Link to="/careers" className="ft-link" style={linkStyle}>Careers</Link>
+                <Link to="/research" className="ft-link" style={linkStyle}>R&D</Link>
+              </div>
+            </div>
+
+            {/* ── Services ── */}
+            <div>
+              <span style={colLabelStyle}>Services</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <Link to="/consultation" className="ft-link" style={linkStyle}>General Consultation</Link>
+                <Link to="/diagnostics" className="ft-link" style={linkStyle}>Lab Diagnostics</Link>
+                <Link to="/emergency" className="ft-link" style={linkStyle}>Emergency Care</Link>
+                <Link to="/cardiology" className="ft-link" style={linkStyle}>Cardiology</Link>
+              </div>
+            </div>
+
+            {/* ── Connect column ── */}
+            <div>
+              <span style={colLabelStyle}>Connect</span>
+
+              {/* Email contacts */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
+                {[
+                  { label: 'General', email: 'admin@oejaswasthsetu.com' },
+                  { label: 'Investor', email: 'admin@oejaswasthsetu.com' },
+                  { label: 'Admin', email: 'admin@oejaswasthsetu.com' },
+                ].map(c => (
+                  <div key={c.label}>
+                    <span style={subLabelStyle}>{c.label}</span>
+                    <a href={`mailto:${c.email}`} className="ft-link"
+                      style={{ ...linkStyle, fontSize: '0.82rem' }}>
+                      {c.email}
+                    </a>
+                  </div>
+                ))}
+              </div>
+
+              {/* Follow us */}
+              <div style={{ marginBottom: 20 }}>
+                <span style={subLabelStyle}>Follow Us</span>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <a href="https://www.instagram.com/oeja_swasthsetu" target="_blank" rel="noopener noreferrer"
+                    className="ft-social"
+                    style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(200,222,244,0.5)', textDecoration: 'none', transition: 'all 0.2s' }}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="2" width="20" height="20" rx="5"/>
+                      <circle cx="12" cy="12" r="4.5"/>
+                      <circle cx="17.5" cy="6.5" r="0.9" fill="currentColor" stroke="none"/>
+                    </svg>
+                  </a>
+                  <a href="https://www.linkedin.com/company/oeja-swasthsetu/" target="_blank" rel="noopener noreferrer"
+                    className="ft-social"
+                    style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(200,222,244,0.5)', textDecoration: 'none', transition: 'all 0.2s' }}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="2" width="20" height="20" rx="3"/>
+                      <line x1="7" y1="10" x2="7" y2="17"/>
+                      <line x1="7" y1="7" x2="7.01" y2="7"/>
+                      <path d="M11 17v-3.5a2.5 2.5 0 015 0V17"/>
+                      <line x1="11" y1="10" x2="11" y2="17"/>
+                    </svg>
+                  </a>
+                </div>
+              </div>
+
+              {/* Partner button */}
+              <a href="https://docs.google.com/forms/d/1Gxcsm7VMdZ355W0LNOrhOsjNFHSWAJIkkO2PA9FSOGQ/viewform"
+                target="_blank" rel="noopener noreferrer"
+                className="ft-partner"
+                style={{
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  width: '100%', padding: '10px 16px',
+                  background: '#0d438ead', color: '#ffffffdc',
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: '0.78rem', fontWeight: 600,
+                  letterSpacing: '0.04em',
+                  textDecoration: 'none', borderRadius: 6,
+                  transition: 'background 0.2s',
+                }}>
+                Partner With Us →
+              </a>
             </div>
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h4 className="text-white font-bold tracking-widest uppercase text-sm mb-6">Quick Links</h4>
-            <ul className="space-y-4">
-              <li><button onClick={() => handleNavClick('')} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">Home</button></li>
-              <li><button onClick={() => handleNavClick('services')} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">Services</button></li>
-              <li><button onClick={() => handleNavClick('about')} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">About Us</button></li>
-              <li>
-                <Link to={isAuthenticated ? getDashboardLink() : "/login"} className="text-slate-400 hover:text-cyan-400 text-sm transition-colors">
-                  {isAuthenticated ? 'My Dashboard' : 'Patient Portal'}
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Services */}
-          <div>
-            <h4 className="text-white font-bold tracking-widest uppercase text-sm mb-6">Services</h4>
-            <ul className="space-y-4">
-              <li><button onClick={() => handleNavClick('services')} className="text-slate-400 text-sm hover:text-cyan-400 transition-colors">General Consultation</button></li>
-              <li><button onClick={() => handleNavClick('services')} className="text-slate-400 text-sm hover:text-cyan-400 transition-colors">Lab Diagnostics</button></li>
-              <li><button onClick={() => handleNavClick('services')} className="text-slate-400 text-sm hover:text-cyan-400 transition-colors">Emergency Care</button></li>
-              <li><button onClick={() => handleNavClick('services')} className="text-slate-400 text-sm hover:text-cyan-400 transition-colors">Cardiology</button></li>
-            </ul>
-          </div>
-
-          {/* Contact Info */}
-          <div>
-            <h4 className="text-white font-bold tracking-widest uppercase text-sm mb-6">Contact</h4>
-            <ul className="space-y-4">
-              <li className="flex gap-3 text-slate-400 text-sm items-start">
-                <MapPin className="w-5 h-5 text-cyan-500 shrink-0" />
-                <span>Near DTU,<br/>Delhi — 211001</span>
-              </li>
-              <li className="flex gap-3 text-slate-400 text-sm items-start">
-                <Phone className="w-5 h-5 text-cyan-500 shrink-0" />
-                <span>+91 98765 43210<br/>+91 0532-2601100</span>
-              </li>
-              <li className="flex gap-3 text-slate-400 text-sm items-start">
-                <Mail className="w-5 h-5 text-cyan-500 shrink-0" />
-                <span>care@oejaswasthsetu.in</span>
-              </li>
-            </ul>
-          </div>
-
-        </div>
-
-        {/* Bottom Bar */}
-        <div className="flex flex-col md:flex-row justify-between items-center pt-8 text-sm text-slate-500">
-          <p>&copy; 2026 Oeja Swasthsetu. All rights reserved.</p>
-          <div className="flex gap-6 mt-4 md:mt-0">
-            <span className="hover:text-cyan-400 cursor-pointer transition-colors">Privacy Policy</span>
-            <span className="hover:text-cyan-400 cursor-pointer transition-colors">Terms of Service</span>
+          {/* Bottom bar */}
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '18px 0', flexWrap: 'wrap', gap: 10,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.2)' }}>
+                © 2025 Oeja Swasthsetu Pvt. Ltd. All rights reserved.
+              </span>
+              <a href="#" style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.2)', textDecoration: 'none' }}>Privacy Policy</a>
+              <a href="#" style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.2)', textDecoration: 'none' }}>Terms of Use</a>
+            </div>
+            <span style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.15)', fontStyle: 'italic' }}>
+              Built with purpose · Uttarakhand, India
+            </span>
           </div>
         </div>
-      </div>
-    </footer>
+      </footer>
+    </>
   );
 };
 

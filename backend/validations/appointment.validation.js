@@ -1,0 +1,71 @@
+import Joi from 'joi';
+
+// MongoDB ObjectId is a 24-character hex string.
+const objectId = Joi.string()
+  .regex(/^[0-9a-fA-F]{24}$/)
+  .messages({ 'string.pattern.base': '{{#label}} must be a valid ID' });
+
+// ── Book Appointment ─────────────────────────────────────────────────────────
+
+export const bookAppointmentSchema = Joi.object({
+  // Accept both 'doctorId' and 'doctor' to match frontend flexibility
+  doctorId: objectId.optional(),
+  doctor: objectId.optional(),
+
+  date: Joi.date()
+    .iso()
+    .required()
+    .messages({
+      'date.format': 'Date must be a valid ISO date',
+      'any.required': 'Appointment date is required',
+    }),
+
+  timeSlot: Joi.string()
+    .custom((value, helpers) => {
+      const input = String(value).trim();
+      const format24 = /^([01]\d|2[0-3]):[0-5]\d$/;
+      const format12 = /^([1-9]|1[0-2]):([0-5]\d)\s?(AM|PM)$/i;
+
+      if (format24.test(input)) {
+        return input;
+      }
+
+      const match = input.match(format12);
+      if (match) {
+        let hour = Number(match[1]);
+        const minute = match[2];
+        const meridiem = match[3].toUpperCase();
+
+        if (meridiem === 'PM' && hour < 12) hour += 12;
+        if (meridiem === 'AM' && hour === 12) hour = 0;
+
+        return `${String(hour).padStart(2, '0')}:${minute}`;
+      }
+
+      return helpers.message('Time slot must be in HH:MM format');
+    }, 'Time slot normalization')
+    .required()
+    .messages({
+      'any.required': 'Time slot is required',
+    }),
+
+  testName: Joi.string().trim().max(200).optional(),
+  symptoms: Joi.string().trim().max(1000).optional(),
+})
+  // At least one of doctorId or doctor must be present
+  .or('doctorId', 'doctor')
+  .messages({
+    'object.missing': 'doctorId is required',
+  });
+
+// ── Update Appointment Status ────────────────────────────────────────────────
+
+export const updateStatusSchema = Joi.object({
+  status: Joi.string()
+    .valid('Accepted', 'Completed', 'Cancelled', 'Rejected')
+    .required()
+    .messages({
+      'any.only': 'Status must be one of: Accepted, Completed, Cancelled, Rejected',
+      'any.required': 'Status is required',
+    }),
+});

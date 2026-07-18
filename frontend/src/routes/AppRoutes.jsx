@@ -7,6 +7,7 @@ import Login from '../pages/Auth/Login';
 import Register from '../pages/Auth/Register';
 import DoctorRegister from '../pages/Auth/DoctorRegister'; 
 import PartnerRegister from '../pages/Auth/PartnerRegister'; 
+import AskDocPage from '../pages/AskDoc/AskDocPage';
 
 // Patient Pages
 import PatientHome from '../pages/PatientDashboard/PatientHome';
@@ -14,6 +15,8 @@ import BookAppointment from '../pages/PatientDashboard/BookAppointment';
 import MyAppointments from '../pages/PatientDashboard/MyAppointments'; 
 import PatientProfile from '../pages/PatientDashboard/PatientProfile'; 
 import PatientRecords from '../pages/PatientDashboard/PatientRecords'; 
+import ChatWithBot from '../pages/PatientDashboard/ChatWithBot';
+import AiAnalysis from '../pages/PatientDashboard/AiAnalysis';
 
 // Doctor Pages
 import DoctorHome from '../pages/DoctorDashboard/DoctorHome';
@@ -22,7 +25,9 @@ import MyPatients from '../pages/DoctorDashboard/MyPatients';
 import DoctorProfile from '../pages/DoctorDashboard/DoctorProfile'; 
 
 // Partner Pages
-import PartnerHome from '../pages/PartnerDashboard/PartnerHome'; 
+import PartnerHome from '../pages/PartnerDashboard/PartnerHome';
+import ManageServices from '../pages/PartnerDashboard/ManageServices';
+import VolunteerHome from '../pages/VolunteerDashboard/VolunteerHome';
 
 // Admin Pages
 import AdminHome from '../pages/AdminDashboard/AdminHome';
@@ -30,18 +35,27 @@ import AdminDoctorVerification from '../pages/AdminDashboard/AdminDoctorVerifica
 
 // Home Page
 import LandingPage from '../pages/Home/LandingPage';
+import TeamPage from '../pages/Team/TeamPage';          
+import CareersPage from '../pages/Careers/CareersPage'; 
+import ResearchPage from '../pages/Research/ResearchPage';
 
 const AppRoutes = () => {
   return (
     <Routes>
       {/* 1. Public Routes */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/team" element={<TeamPage />} />
+      <Route path="/careers" element={<CareersPage />} />   
+      <Route path="/research" element={<ResearchPage />} /> 
       <Route path="/login" element={<Login />} /> 
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
       <Route path="/register-partner" element={<PartnerRegister />} />
+      <Route path="/askdoc" element={<AskDocPage />} />
+      
 
       {/* 2. Protected Routes */}
+      
       <Route element={<PrivateRoute />}>
       
         {/* Patient Only */}
@@ -51,6 +65,9 @@ const AppRoutes = () => {
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
           <Route path="/patient/records" element={<PatientRecords />} />
+          <Route path="/patient/chat" element={<ChatWithBot />} />
+          <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
+          
         </Route>
 
         {/* Doctor Only */}
@@ -70,6 +87,12 @@ const AppRoutes = () => {
         {/* Partner Only */}
         <Route element={<RoleRoute allowedRoles={['Partner']} />}>
           <Route path="/partner/dashboard" element={<PartnerHome />} />
+          <Route path="/partner/dashboard/manage" element={<ManageServices />} />
+        </Route>
+
+        {/* Volunteer Only */}
+        <Route element={<RoleRoute allowedRoles={['Volunteer']} />}>
+          <Route path="/volunteer/dashboard" element={<VolunteerHome />} />
         </Route>
 
       </Route>

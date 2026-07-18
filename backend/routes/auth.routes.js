@@ -6,15 +6,20 @@ import {
   registerPartner 
 } from '../controllers/auth.controller.js';
 import upload from '../middleware/upload.middleware.js';
+import { validateRequest } from '../middleware/validate.middleware.js';
+import { registerSchema, loginSchema } from '../validations/auth.validation.js';
+
+import { authRateLimit } from '../middleware/rateLimit.middleware.js';
 
 const router = express.Router();
 
-router.post('/register', registerUser);
-router.post('/login', loginUser);
+router.post('/register', authRateLimit, validateRequest(registerSchema), registerUser);
+router.post('/login', authRateLimit, validateRequest(loginSchema), loginUser);
 
 // Doctor registration with document uploads
 router.post(
   '/register-doctor',
+  authRateLimit,
   upload.fields([
     { name: 'medicalLicense', maxCount: 1 },
     { name: 'degreeCertificate', maxCount: 1 },
@@ -26,6 +31,7 @@ router.post(
 // Partner registration with document uploads
 router.post(
   '/register-partner',
+  authRateLimit,
   upload.fields([
     { name: 'governmentIdProof', maxCount: 1 },
     { name: 'medicalRegistrationCert', maxCount: 1 }

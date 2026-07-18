@@ -1,6 +1,10 @@
 import Prescription from '../models/Prescription.js';
 import Appointment from '../models/Appointment.js';
 import Doctor from '../models/Doctor.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Create a new prescription for an appointment
 // @route   POST /api/prescriptions
@@ -16,7 +20,14 @@ export const createPrescription = async (req, res) => {
     }
 
     // 2. Security Check: Is the logged-in doctor the one assigned to this appointment?
+    // NOTE: doctor lookup CAN return null if the logged-in user has no Doctor profile.
+    // Without this explicit null check, accessing doctor._id below would throw an
+    // unhandled "Cannot read properties of null" TypeError.
     const doctor = await Doctor.findOne({ user: req.user._id });
+    if (!doctor) {
+      return res.status(404).json({ message: 'Doctor profile not found' });
+    }
+
     if (appointment.doctor.toString() !== doctor._id.toString()) {
       return res.status(403).json({ message: 'Unauthorized: You are not the assigned doctor for this visit' });
     }
@@ -29,8 +40,8 @@ export const createPrescription = async (req, res) => {
     // 4. Create the Prescription
     const prescription = await Prescription.create({
       appointment: appointmentId,
-      patient: appointment.patient,
-      doctor: doctor._id,
+      patient:     appointment.patient,
+      doctor:      doctor._id,
       medicines,
       diagnosis,
       advice,
@@ -43,7 +54,8 @@ export const createPrescription = async (req, res) => {
 
     res.status(201).json(prescription);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('createPrescription failed', { userId: req.user?._id, appointmentId: req.body?.appointmentId, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -61,6 +73,7 @@ export const getPatientPrescriptions = async (req, res) => {
 
     res.json(prescriptions);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPatientPrescriptions failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };

@@ -1,5 +1,9 @@
 import Patient from '../models/Patient.js';
 import User from '../models/User.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Get logged-in patient profile
 // @route   GET /api/patients/profile
@@ -17,7 +21,8 @@ export const getPatientProfile = async (req, res) => {
 
     res.json(patient);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPatientProfile failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -35,20 +40,21 @@ export const updatePatientProfile = async (req, res) => {
     }
 
     patient.medicalHistory = medicalHistory || patient.medicalHistory;
-    patient.bloodGroup = bloodGroup || patient.bloodGroup;
+    patient.bloodGroup     = bloodGroup     || patient.bloodGroup;
     await patient.save();
 
     // 2. Update the User-level fields (phone, gender)
     const user = await User.findById(req.user._id);
     if (user) {
-      user.phone = phone || user.phone;
+      user.phone  = phone  || user.phone;
       user.gender = gender || user.gender;
       await user.save();
     }
 
     res.json({ message: 'Profile updated successfully', patient });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('updatePatientProfile failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -73,7 +79,8 @@ export const getPatientById = async (req, res) => {
     if (error.kind === 'ObjectId') {
       return res.status(404).json({ message: 'Invalid Patient ID format' });
     }
-    res.status(500).json({ message: error.message });
+    logger.error('getPatientById failed', { patientId: req.params.id, userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -88,6 +95,7 @@ export const getAllPatients = async (req, res) => {
     );
     res.json(patients);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getAllPatients failed', { adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };

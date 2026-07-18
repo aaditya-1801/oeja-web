@@ -1,6 +1,7 @@
 import express from 'express';
 import { 
-  getPartnerProfile, 
+  getPartnerProfile,
+  getPartnerStats,
   addDoctorToPartner, 
   updatePartnerProfile 
 } from '../controllers/partner.controller.js';
@@ -14,6 +15,7 @@ router.use(protect);
 router.use(authorizeRoles('Partner'));
 
 router.get('/profile', getPartnerProfile);
+router.get('/stats', getPartnerStats);
 router.post('/doctors', addDoctorToPartner);
 router.put('/profile', updatePartnerProfile); // Renamed to handle full profile/facility updates
 

@@ -6,6 +6,7 @@ jspm_packages/
 .env
 .env.*
 !.env.example
+backend-.env
 
 # Logs
 logs
@@ -48,3 +49,6 @@ out
 # Misc
 *.tgz
 *.tsbuildinfo
+
+# Oeja Toolkit
+.oeja-pids.json
