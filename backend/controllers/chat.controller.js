@@ -2,8 +2,12 @@ import Patient from '../models/Patient.js';
 import ChatSession from '../models/ChatSession.js';
 import ChatMessage from '../models/ChatMessage.js';
 import { generateAssistantReply } from '../services/chat-llm.service.js';
+import logger from '../utils/logger.js';
 
-const maxMessagesPerSession = Number(process.env.CHAT_MAX_MESSAGES_PER_SESSION || 200);
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
+
+const maxMessagesPerSession   = Number(process.env.CHAT_MAX_MESSAGES_PER_SESSION || 200);
 const closedSessionKeepMessages = Number(process.env.CHAT_CLOSED_KEEP_MESSAGES || 20);
 
 const getPatientProfile = async (userId) => {
@@ -11,10 +15,10 @@ const getPatientProfile = async (userId) => {
 };
 
 const buildSessionSummary = (messages) => {
-  const patientMessages = messages.filter((m) => m.sender === 'patient');
+  const patientMessages   = messages.filter((m) => m.sender === 'patient');
   const assistantMessages = messages.filter((m) => m.sender === 'assistant');
 
-  const firstPatient = patientMessages[0]?.content || 'No patient question captured.';
+  const firstPatient  = patientMessages[0]?.content || 'No patient question captured.';
   const lastAssistant = assistantMessages[assistantMessages.length - 1]?.content || 'No assistant response captured.';
 
   const compact = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -28,7 +32,7 @@ const enforceSessionMessageLimit = async (sessionId, keepCount) => {
   if (total <= keepCount) return 0;
 
   const overflow = total - keepCount;
-  const oldest = await ChatMessage.find({ session: sessionId })
+  const oldest   = await ChatMessage.find({ session: sessionId })
     .sort({ createdAt: 1 })
     .limit(overflow)
     .select('_id')
@@ -49,19 +53,19 @@ export const startChatSession = async (req, res) => {
 
     const existingActiveSession = await ChatSession.findOne({
       patient: patient._id,
-      status: 'active',
+      status:  'active',
     }).sort({ updatedAt: -1 });
 
     if (existingActiveSession) {
       return res.status(200).json({ session: existingActiveSession });
     }
 
-    const session = await ChatSession.create({ patient: patient._id });
+    const session     = await ChatSession.create({ patient: patient._id });
 
     const welcomeText = 'Hi, I am your SwasthSetu assistant. You can ask me general health questions. For emergencies, please call local emergency services immediately.';
     await ChatMessage.create({
       session: session._id,
-      sender: 'assistant',
+      sender:  'assistant',
       content: welcomeText,
     });
 
@@ -70,14 +74,15 @@ export const startChatSession = async (req, res) => {
 
     return res.status(201).json({ session });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('startChatSession failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
 export const sendChatMessage = async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const { message } = req.body;
+    const { message }   = req.body;
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ message: 'Message is required' });
@@ -89,9 +94,9 @@ export const sendChatMessage = async (req, res) => {
     }
 
     const session = await ChatSession.findOne({
-      _id: sessionId,
+      _id:     sessionId,
       patient: patient._id,
-      status: 'active',
+      status:  'active',
     });
 
     if (!session) {
@@ -100,7 +105,7 @@ export const sendChatMessage = async (req, res) => {
 
     const patientMessage = await ChatMessage.create({
       session: session._id,
-      sender: 'patient',
+      sender:  'patient',
       content: message.trim(),
     });
 
@@ -113,18 +118,21 @@ export const sendChatMessage = async (req, res) => {
       .reverse()
       .filter((m) => ['patient', 'assistant'].includes(m.sender))
       .map((m) => ({
-        role: m.sender === 'patient' ? 'user' : 'assistant',
+        role:    m.sender === 'patient' ? 'user' : 'assistant',
         content: m.content,
       }));
 
+    // generateAssistantReply handles its own errors internally and always returns
+    // a safe fallback string — it does not throw. The outer try-catch here still
+    // handles unexpected DB or network errors.
     const assistantReply = await generateAssistantReply({
-      messages: formattedHistory,
+      messages:    formattedHistory,
       userMessage: message.trim(),
     });
 
     const assistantMessage = await ChatMessage.create({
       session: session._id,
-      sender: 'assistant',
+      sender:  'assistant',
       content: assistantReply,
     });
 
@@ -132,8 +140,8 @@ export const sendChatMessage = async (req, res) => {
 
     const currentTotal = await ChatMessage.countDocuments({ session: session._id });
 
-    session.lastMessageAt = new Date();
-    session.totalMessages = currentTotal;
+    session.lastMessageAt  = new Date();
+    session.totalMessages  = currentTotal;
     await session.save();
 
     return res.status(201).json({
@@ -141,7 +149,8 @@ export const sendChatMessage = async (req, res) => {
       assistantMessage,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('sendChatMessage failed', { userId: req.user?._id, sessionId: req.params.sessionId, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -163,7 +172,8 @@ export const getChatHistory = async (req, res) => {
 
     return res.status(200).json({ session, messages });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('getChatHistory failed', { userId: req.user?._id, sessionId: req.params.sessionId, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -177,9 +187,9 @@ export const closeChatSession = async (req, res) => {
     }
 
     const session = await ChatSession.findOne({
-      _id: sessionId,
+      _id:     sessionId,
       patient: patient._id,
-      status: 'active',
+      status:  'active',
     });
 
     if (!session) {
@@ -193,8 +203,8 @@ export const closeChatSession = async (req, res) => {
 
     const orderedRecentMessages = recentMessages.reverse();
 
-    session.status = 'closed';
-    session.summary = buildSessionSummary(orderedRecentMessages);
+    session.status        = 'closed';
+    session.summary       = buildSessionSummary(orderedRecentMessages);
     session.totalMessages = await ChatMessage.countDocuments({ session: session._id });
     await session.save();
 
@@ -202,6 +212,7 @@ export const closeChatSession = async (req, res) => {
 
     return res.status(200).json({ message: 'Chat session closed', session });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('closeChatSession failed', { userId: req.user?._id, sessionId: req.params.sessionId, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };

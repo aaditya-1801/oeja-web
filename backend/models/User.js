@@ -23,7 +23,7 @@ const userSchema = new mongoose.Schema(
     password: { 
       type: String, 
       required: [true, 'Password is required'], 
-      minlength: 6 
+      minlength: 8 
     },
     role: { 
       type: String, 
@@ -62,7 +62,7 @@ userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
   
   try {
-    const salt = await bcrypt.genSalt(10);
+    const salt = await bcrypt.genSalt(12);
     this.password = await bcrypt.hash(this.password, salt);
     next();
   } catch (error) {

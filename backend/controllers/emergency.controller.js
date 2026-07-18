@@ -9,6 +9,10 @@ import {
   markVolunteerAction,
   notifyRequesterAccepted,
 } from '../services/emergency.service.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 const canAccessEmergencyStatus = (req, emergency, trackingKey) => {
   if (req.user?.role === 'Admin') return true;
@@ -51,17 +55,17 @@ const canStopEmergency = (req, emergency, trackingKey) => {
 };
 
 const statusResponse = (emergency) => ({
-  emergencyId: emergency._id,
-  status: emergency.status,
+  emergencyId:    emergency._id,
+  status:         emergency.status,
   resolvedAddress: emergency.resolvedAddress,
-  currentTier: emergency.currentTier,
-  notifiedCount: emergency.dispatchLogs.length,
+  currentTier:    emergency.currentTier,
+  notifiedCount:  emergency.dispatchLogs.length,
   acceptedVolunteer: emergency.acceptedVolunteer?.user
     ? {
-        id: emergency.acceptedVolunteer._id,
+        id:        emergency.acceptedVolunteer._id,
         firstName: emergency.acceptedVolunteer.user.firstName,
-        lastName: emergency.acceptedVolunteer.user.lastName,
-        phone: emergency.acceptedVolunteer.user.phone,
+        lastName:  emergency.acceptedVolunteer.user.lastName,
+        phone:     emergency.acceptedVolunteer.user.phone,
       }
     : null,
   timeline: emergency.timeline,
@@ -69,7 +73,7 @@ const statusResponse = (emergency) => ({
 
 export const createEmergencyRequest = async (req, res) => {
   try {
-    const requesterUserId = req.user?._id || null;
+    const requesterUserId  = req.user?._id || null;
     const requesterGuestId = req.guest?._id || null;
 
     if (!requesterUserId && !requesterGuestId && (!req.body.guestName || !req.body.guestPhone)) {
@@ -80,7 +84,7 @@ export const createEmergencyRequest = async (req, res) => {
 
     const existingByKey = await EmergencyRequest.findOne({
       idempotencyKey: req.body.idempotencyKey,
-      ...(requesterUserId ? { requesterUser: requesterUserId } : {}),
+      ...(requesterUserId  ? { requesterUser:  requesterUserId  } : {}),
       ...(requesterGuestId ? { requesterGuest: requesterGuestId } : {}),
       ...(!requesterUserId && !requesterGuestId ? { requesterPhone: req.body.guestPhone } : {}),
     }).populate({ path: 'acceptedVolunteer', populate: { path: 'user', select: 'firstName lastName phone' } });
@@ -106,24 +110,24 @@ export const createEmergencyRequest = async (req, res) => {
     }
 
     const emergency = await EmergencyRequest.create({
-      requesterType: requesterUserId ? 'User' : 'Guest',
-      requesterUser: requesterUserId,
-      requesterGuest: requesterGuestId,
-      requesterName: req.user
+      requesterType:   requesterUserId ? 'User' : 'Guest',
+      requesterUser:   requesterUserId,
+      requesterGuest:  requesterGuestId,
+      requesterName:   req.user
         ? `${req.user.firstName} ${req.user.lastName}`.trim()
         : req.guest?.name || req.body.guestName,
-      requesterPhone: req.user?.phone || req.guest?.phone || req.body.guestPhone,
+      requesterPhone:  req.user?.phone || req.guest?.phone || req.body.guestPhone,
       location: {
-        type: 'Point',
+        type:        'Point',
         coordinates: [req.body.location.longitude, req.body.location.latitude],
       },
       resolvedAddress: req.body.resolvedAddress,
-      manualAddress: req.body.manualAddress || '',
-      medicalSummary: req.body.medicalSummary || '',
-      idempotencyKey: req.body.idempotencyKey,
-      trackingKey: req.user || req.guest ? '' : createTrackingKey(),
-      timeline: [{ event: 'emergency.created', metadata: {}, occurredAt: new Date() }],
-      auditTrail: [],
+      manualAddress:   req.body.manualAddress || '',
+      medicalSummary:  req.body.medicalSummary || '',
+      idempotencyKey:  req.body.idempotencyKey,
+      trackingKey:     req.user || req.guest ? '' : createTrackingKey(),
+      timeline:        [{ event: 'emergency.created', metadata: {}, occurredAt: new Date() }],
+      auditTrail:      [],
     });
 
     appendAuditForActor(emergency, 'emergency.created', req, 'Emergency request created');
@@ -132,15 +136,20 @@ export const createEmergencyRequest = async (req, res) => {
     const dispatched = await dispatchEmergency(emergency);
 
     return res.status(201).json({
-      emergencyId: dispatched._id,
-      status: dispatched.status,
-      resolvedAddress: dispatched.resolvedAddress,
-      currentTier: dispatched.currentTier,
+      emergencyId:            dispatched._id,
+      status:                 dispatched.status,
+      resolvedAddress:        dispatched.resolvedAddress,
+      currentTier:            dispatched.currentTier,
       estimatedNotifiedCount: dispatched.estimatedNotifiedCount,
-      trackingKey: dispatched.trackingKey || undefined,
+      trackingKey:            dispatched.trackingKey || undefined,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('createEmergencyRequest failed', {
+      userId:  req.user?._id,
+      guestId: req.guest?._id,
+      error,
+    });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -164,7 +173,8 @@ export const getEmergencyStatus = async (req, res) => {
 
     return res.json(statusResponse(emergency));
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('getEmergencyStatus failed', { emergencyId: req.params.id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -196,7 +206,7 @@ export const respondToEmergency = async (req, res) => {
       await emergency.save();
 
       return res.json({
-        status: emergency.status,
+        status:     emergency.status,
         assignment: 'acknowledged',
       });
     }
@@ -207,7 +217,7 @@ export const respondToEmergency = async (req, res) => {
       await emergency.save();
 
       return res.json({
-        status: emergency.status,
+        status:     emergency.status,
         assignment: 'declined',
       });
     }
@@ -218,15 +228,15 @@ export const respondToEmergency = async (req, res) => {
       }
 
       emergency.acceptedVolunteer = volunteer._id;
-      emergency.acceptedAt = new Date();
-      emergency.status = 'Accepted';
+      emergency.acceptedAt        = new Date();
+      emergency.status            = 'Accepted';
       markVolunteerAction(emergency, volunteer._id, 'accept');
       emergency.timeline.push({ event: 'emergency.accepted', metadata: { volunteerId: volunteer._id }, occurredAt: new Date() });
       appendAuditForActor(emergency, 'emergency.accepted', req, 'Volunteer accepted emergency');
 
-      volunteer.isOnAssignment = true;
+      volunteer.isOnAssignment  = true;
       volunteer.activeEmergency = emergency._id;
-      volunteer.isAvailable = false;
+      volunteer.isAvailable     = false;
       await volunteer.save();
       await emergency.save();
 
@@ -236,13 +246,13 @@ export const respondToEmergency = async (req, res) => {
       sendRealTimeNotification(volunteer.user._id.toString(), `Emergency accepted. Full details: ${emergency.resolvedAddress}. ${emergency.medicalSummary || ''}`.trim());
 
       return res.json({
-        status: emergency.status,
+        status:     emergency.status,
         emergencyId: emergency._id,
         assignment: 'accepted',
         details: {
           resolvedAddress: emergency.resolvedAddress,
-          location: emergency.location,
-          medicalSummary: emergency.medicalSummary,
+          location:        emergency.location,
+          medicalSummary:  emergency.medicalSummary,
         },
       });
     }
@@ -252,13 +262,13 @@ export const respondToEmergency = async (req, res) => {
         return res.status(403).json({ message: 'Only the accepted volunteer can close this emergency' });
       }
 
-      emergency.status = 'Closed';
+      emergency.status   = 'Closed';
       emergency.closedAt = new Date();
       emergency.timeline.push({ event: 'emergency.closed', metadata: { volunteerId: volunteer._id }, occurredAt: new Date() });
       appendAuditForActor(emergency, 'emergency.closed', req, 'Emergency closed by volunteer');
       await emergency.save();
 
-      volunteer.isOnAssignment = false;
+      volunteer.isOnAssignment  = false;
       volunteer.activeEmergency = null;
       await volunteer.save();
 
@@ -267,14 +277,20 @@ export const respondToEmergency = async (req, res) => {
       }
 
       return res.json({
-        status: emergency.status,
+        status:      emergency.status,
         emergencyId: emergency._id,
       });
     }
 
     return res.status(400).json({ message: 'Unsupported action' });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('respondToEmergency failed', {
+      emergencyId: req.params.id,
+      userId:      req.user?._id,
+      action:      req.body?.action,
+      error,
+    });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -295,16 +311,16 @@ export const stopEmergencyRequest = async (req, res) => {
 
     if (emergency.status === 'Closed') {
       return res.status(200).json({
-        message: 'Emergency is already closed',
+        message:     'Emergency is already closed',
         emergencyId: emergency._id,
-        status: emergency.status,
+        status:      emergency.status,
       });
     }
 
     if (emergency.acceptedVolunteer?._id) {
       const volunteer = await Volunteer.findById(emergency.acceptedVolunteer._id);
       if (volunteer) {
-        volunteer.isOnAssignment = false;
+        volunteer.isOnAssignment  = false;
         volunteer.activeEmergency = null;
         await volunteer.save();
 
@@ -317,10 +333,10 @@ export const stopEmergencyRequest = async (req, res) => {
       }
     }
 
-    emergency.status = 'Closed';
+    emergency.status   = 'Closed';
     emergency.closedAt = new Date();
     emergency.timeline.push({
-      event: 'emergency.closed',
+      event:    'emergency.closed',
       metadata: { closedBy: req.user ? 'Patient' : 'Requester', reason: 'Stopped by requester' },
       occurredAt: new Date(),
     });
@@ -328,11 +344,16 @@ export const stopEmergencyRequest = async (req, res) => {
     await emergency.save();
 
     return res.json({
-      message: 'Emergency stopped successfully',
+      message:     'Emergency stopped successfully',
       emergencyId: emergency._id,
-      status: emergency.status,
+      status:      emergency.status,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    logger.error('stopEmergencyRequest failed', {
+      emergencyId: req.params.id,
+      userId:      req.user?._id,
+      error,
+    });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };

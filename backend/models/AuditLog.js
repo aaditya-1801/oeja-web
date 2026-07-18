@@ -8,7 +8,12 @@ const auditLogSchema = new mongoose.Schema({
   performedBy: { 
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'User', 
-    required: true 
+    required: false 
+  },
+  performedByGuest: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'GuestUser',
+    required: false
   },
   targetPatient: { 
     type: mongoose.Schema.Types.ObjectId, 

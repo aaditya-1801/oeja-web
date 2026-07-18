@@ -1,0 +1,26 @@
+. "$PSScriptRoot\Config.ps1"
+. "$PSScriptRoot\Logger.ps1"
+. "$PSScriptRoot\Helpers.ps1"
+
+$config = Get-ToolkitConfig
+
+Write-Log "Starting Backend..." "INFO"
+
+$BackendPath = Join-Path $PSScriptRoot $config.backend.path
+
+# Pre-flight check: reuse an already-running app if it is healthy.
+# This prevents the toolkit from creating a tunnel that points to the wrong app.
+$ShouldStartBackend = Assert-PortFree -Port $config.backend.port -ServiceName "Backend"
+
+if (-not $ShouldStartBackend) {
+    Write-Log "Skipping backend start because it is already available on port $($config.backend.port)." "INFO"
+    return
+}
+
+$Runtime.BackendProcess = Start-Process powershell `
+    -WorkingDirectory $BackendPath `
+    -ArgumentList "-Command", "npm run dev" `
+    -WindowStyle Hidden `
+    -PassThru
+
+Write-Log "Backend process started (PID: $($Runtime.BackendProcess.Id))." "SUCCESS"

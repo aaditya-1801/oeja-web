@@ -16,7 +16,7 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
           const response = await api.get(`/patients/${patientId}`);
           setPatientData(response.data);
         } catch (err) {
-          console.error("Error fetching patient details:", err);
+          console.error('Error fetching patient details:', err);
         } finally {
           setLoading(false);
         }
@@ -28,60 +28,66 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden">
-        <div className="flex justify-between items-center p-6 border-b bg-slate-50">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-2xl overflow-hidden bg-white shadow-2xl" style={{ borderRadius: 8 }}>
+        <div className="flex items-center justify-between border-b border-[#dce8f5] bg-[#f8fbff] p-6">
           <div className="flex items-center space-x-3">
-            <div className="p-2 bg-blue-600 rounded-lg text-white">
-              <Activity className="w-5 h-5" />
+            <div className="bg-[#0047ab] p-2 text-white" style={{ borderRadius: 8 }}>
+              <Activity className="h-5 w-5" />
             </div>
-            <h2 className="text-xl font-bold text-slate-900">Medical History</h2>
+            <h2 className="text-xl font-bold text-[#07112e]">Medical History</h2>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full transition-colors">
-            <X className="w-5 h-5 text-slate-500" />
+          <button onClick={onClose} className="p-2 hover:bg-[#e8f2ff]" style={{ borderRadius: 6 }}>
+            <X className="h-5 w-5 text-[#49617f]" />
           </button>
         </div>
+
         <div className="p-8">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-4" />
-              <p className="text-slate-500 text-sm">Fetching clinical records...</p>
+              <Loader2 className="mb-4 h-8 w-8 animate-spin text-[#0047ab]" />
+              <p className="text-sm text-[#49617f]">Fetching clinical records...</p>
             </div>
           ) : patientData ? (
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-6">
-                <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                  <p className="text-xs font-semibold text-slate-400 uppercase mb-1 tracking-wider">Blood Group</p>
-                  <div className="flex items-center text-red-600 font-bold text-lg">
-                    <Droplets className="w-5 h-5 mr-2" />
+                <div className="border border-[#dce8f5] bg-[#f4f8fd] p-4" style={{ borderRadius: 8 }}>
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#60748f]">Blood Group</p>
+                  <div className="flex items-center text-lg font-bold text-red-600">
+                    <Droplets className="mr-2 h-5 w-5" />
                     {patientData.bloodGroup || 'Not Specified'}
                   </div>
                 </div>
-                <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                  <p className="text-xs font-semibold text-slate-400 uppercase mb-1 tracking-wider">Gender</p>
-                  <p className="text-slate-900 font-medium capitalize">{patientData.user?.gender || 'Not Specified'}</p>
+                <div className="border border-[#dce8f5] bg-[#f4f8fd] p-4" style={{ borderRadius: 8 }}>
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#60748f]">Gender</p>
+                  <p className="font-medium capitalize text-[#07112e]">{patientData.user?.gender || 'Not Specified'}</p>
                 </div>
               </div>
+
               <div>
-                <h4 className="flex items-center text-sm font-bold text-slate-900 mb-3 uppercase tracking-tight">
-                  <AlertCircle className="w-4 h-4 mr-2 text-amber-500" />
+                <h4 className="mb-3 flex items-center text-sm font-bold uppercase tracking-tight text-[#07112e]">
+                  <AlertCircle className="mr-2 h-4 w-4 text-amber-500" />
                   Detailed History & Allergies
                 </h4>
-                <div className="p-5 bg-amber-50/40 border border-amber-100 rounded-xl text-slate-700 text-sm leading-relaxed italic">
+                <div className="border border-amber-100 bg-amber-50/40 p-5 text-sm italic leading-relaxed text-[#49617f]" style={{ borderRadius: 8 }}>
                   {patientData.medicalHistory || 'No previous medical history recorded.'}
                 </div>
               </div>
-              <div className="pt-4 border-t border-slate-100">
-                <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Primary Contact</p>
-                <p className="text-sm text-slate-600">{patientData.user?.email} • {patientData.user?.phone || 'No Phone'}</p>
+
+              <div className="border-t border-[#eef3f8] pt-4">
+                <p className="mb-2 text-[10px] font-bold uppercase text-[#60748f]">Primary Contact</p>
+                <p className="text-sm text-[#49617f]">
+                  {patientData.user?.email} &bull; {patientData.user?.phone || 'No Phone'}
+                </p>
               </div>
             </div>
           ) : (
             <p className="text-center text-red-500">Failed to load patient data.</p>
           )}
         </div>
-        <div className="p-6 border-t bg-slate-50 flex justify-end">
-          <button onClick={onClose} className="px-6 py-2.5 bg-slate-900 text-white rounded-lg font-medium hover:bg-slate-800 transition-colors">
+
+        <div className="flex justify-end border-t border-[#dce8f5] bg-[#f8fbff] p-6">
+          <button onClick={onClose} className="bg-[#10265f] px-6 py-2.5 font-medium text-white hover:bg-[#0047ab]" style={{ borderRadius: 4 }}>
             Close Records
           </button>
         </div>
@@ -106,7 +112,7 @@ const MyPatients = () => {
         const response = await api.get('/doctors/my-patients');
         setPatients(response.data || []);
       } catch (err) {
-        console.error("Failed to fetch patients:", err);
+        console.error('Failed to fetch patients:', err);
       } finally {
         setLoading(false);
       }
@@ -144,21 +150,29 @@ const MyPatients = () => {
   );
 
   return (
-    <div className="flex bg-slate-50 pt-20" style={{ minHeight: '100vh' }}>
+    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
       <Sidebar />
-      <div className="flex-1 p-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+      <div className="relative flex-1 overflow-hidden">
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
+
+        <div className="relative mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-10">
+          <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-center">
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">My Patients</h1>
-              <p className="text-slate-600 text-sm">Manage and view clinical records of your patient panel.</p>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0047ab]">Care Directory</p>
+              <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="mt-2 text-4xl font-bold leading-tight text-[#07112e]">
+                My Patients
+              </h1>
+              <p className="mt-1 text-sm text-[#49617f]">Manage and view clinical records of your patient panel.</p>
             </div>
+
             <div className="relative w-full md:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#60748f]" />
               <input
                 type="text"
                 placeholder="Search patients..."
-                className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all shadow-sm"
+                className="w-full border border-[#cfe0f3] bg-white/88 py-2.5 pl-10 pr-4 text-sm text-[#07112e] shadow-[0_12px_32px_rgba(0,71,171,0.07)] outline-none placeholder:text-[#91a1b5] focus:ring-2 focus:ring-[#9bdad2]"
+                style={{ borderRadius: 8 }}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
@@ -166,71 +180,75 @@ const MyPatients = () => {
 
           {loading ? (
             <div className="flex justify-center py-20">
-              <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+              <Loader2 className="h-8 w-8 animate-spin text-[#0047ab]" />
             </div>
           ) : filteredPatients.length === 0 ? (
-            <div className="bg-white border-2 border-dashed border-slate-200 rounded-2xl py-20 text-center">
-              <User className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-slate-900">No patients found</h3>
-              <p className="text-slate-500 max-w-xs mx-auto">Your patient directory is empty or no one matches your search.</p>
+            <div className="border-2 border-dashed border-[#cfe0f3] bg-white/82 py-20 text-center shadow-[0_18px_48px_rgba(0,71,171,0.08)] backdrop-blur" style={{ borderRadius: 8 }}>
+              <User className="mx-auto mb-4 h-12 w-12 text-[#91a1b5]" />
+              <h3 className="text-lg font-bold text-[#07112e]">No patients found</h3>
+              <p className="mx-auto mt-1 max-w-xs text-sm text-[#49617f]">Your patient directory is empty or no one matches your search.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {filteredPatients.map((patient) => (
-                <div key={patient._id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all group flex flex-col justify-between">
+                <div key={patient._id} className="group flex flex-col justify-between border border-[#cfe0f3] bg-white/86 p-6 shadow-[0_18px_48px_rgba(0,71,171,0.08)] backdrop-blur transition hover:-translate-y-1 hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)]" style={{ borderRadius: 8 }}>
                   <div>
-                    <div className="flex items-center space-x-4 mb-6">
-                      <div className="h-12 w-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                        <User className="w-6 h-6" />
+                    <div className="mb-6 flex items-center space-x-4">
+                      <div className="flex h-12 w-12 items-center justify-center bg-[#e8f2ff] text-[#0047ab] transition-colors group-hover:bg-[#0047ab] group-hover:text-white" style={{ borderRadius: 8 }}>
+                        <User className="h-6 w-6" />
                       </div>
                       <div>
-                        <h3 className="font-bold text-slate-900">
+                        <h3 className="font-bold text-[#07112e]">
                           {patient.user?.firstName} {patient.user?.lastName}
                         </h3>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
                           PID-{patient._id.slice(-6).toUpperCase()}
                         </p>
                       </div>
                     </div>
-                    <div className="space-y-3 mb-6">
-                      <div className="flex items-center text-xs text-slate-500">
-                        <Mail className="w-3.5 h-3.5 mr-3 text-slate-400" />
+
+                    <div className="mb-6 space-y-3">
+                      <div className="flex items-center text-xs text-[#49617f]">
+                        <Mail className="mr-3 h-3.5 w-3.5 text-[#0047ab]" />
                         {patient.user?.email}
                       </div>
-                      <div className="flex items-center text-xs text-slate-500">
-                        <Phone className="w-3.5 h-3.5 mr-3 text-slate-400" />
+                      <div className="flex items-center text-xs text-[#49617f]">
+                        <Phone className="mr-3 h-3.5 w-3.5 text-[#0047ab]" />
                         {patient.user?.phone || 'Not available'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-2 mt-auto pt-4 border-t border-slate-100">
+                  <div className="mt-auto flex flex-col gap-2 border-t border-[#eef3f8] pt-4">
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         onClick={() => openMedicalRecords(patient._id)}
-                        className="w-full flex flex-col items-center justify-center py-2.5 bg-slate-50 text-slate-600 rounded-xl hover:bg-blue-50 hover:text-blue-600 transition-all text-[10px] font-bold uppercase tracking-wider border border-slate-200"
+                        className="flex w-full flex-col items-center justify-center border border-[#dce8f5] bg-[#f4f8fd] py-2.5 text-[10px] font-bold uppercase tracking-wider text-[#49617f] hover:bg-[#e8f2ff] hover:text-[#0047ab]"
+                        style={{ borderRadius: 6 }}
                       >
-                        <Activity className="w-4 h-4 mb-1" />
+                        <Activity className="mb-1 h-4 w-4" />
                         <span>History</span>
                       </button>
                       <button
                         onClick={() => openPrescription(patient._id, patient.user?.firstName, patient.user?.lastName)}
-                        className="w-full flex flex-col items-center justify-center py-2.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider border border-indigo-100"
+                        className="flex w-full flex-col items-center justify-center border border-[#cfe0f3] bg-[#e9eefb] py-2.5 text-[10px] font-bold uppercase tracking-wider text-[#10265f] hover:bg-[#10265f] hover:text-white"
+                        style={{ borderRadius: 6 }}
                       >
-                        <FileText className="w-4 h-4 mb-1" />
+                        <FileText className="mb-1 h-4 w-4" />
                         <span>Prescribe</span>
                       </button>
                     </div>
-                    {/* Request Access Button */}
+
                     <button
                       onClick={() => handleRequestAccess(patient._id)}
                       disabled={requestingId === patient._id}
-                      className="w-full flex items-center justify-center py-2.5 bg-green-50 text-green-700 rounded-xl hover:bg-green-600 hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider border border-green-100 disabled:opacity-50"
+                      className="flex w-full items-center justify-center border border-[#9bdad2] bg-[#ddf7f4] py-2.5 text-[10px] font-bold uppercase tracking-wider text-[#0f8f84] hover:bg-[#14a397] hover:text-white disabled:opacity-50"
+                      style={{ borderRadius: 6 }}
                     >
                       {requestingId === patient._id ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       ) : (
-                        <ShieldCheck className="w-4 h-4 mr-2" />
+                        <ShieldCheck className="mr-2 h-4 w-4" />
                       )}
                       {requestingId === patient._id ? 'Requesting...' : 'Request Record Access'}
                     </button>

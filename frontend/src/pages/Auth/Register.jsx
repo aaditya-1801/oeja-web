@@ -185,22 +185,22 @@ const Register = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>First Name</label>
-                    <input name="firstName" required placeholder="John" className="reg-input" onChange={handleChange} />
+                    <input name="firstName" required placeholder="First Name" className="reg-input" onChange={handleChange} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Last Name</label>
-                    <input name="lastName" required placeholder="Doe" className="reg-input" onChange={handleChange} />
+                    <input name="lastName" required placeholder="Last Name" className="reg-input" onChange={handleChange} />
                   </div>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
-                    <input name="email" type="email" required placeholder="john@example.com" className="reg-input" onChange={handleChange} />
+                    <input name="email" type="email" required placeholder="Email Address" className="reg-input" onChange={handleChange} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Phone Number</label>
-                    <input name="phone" required placeholder="+91 98765 43210" className="reg-input" onChange={handleChange} />
+                    <input name="phone" required placeholder="Phone Number" className="reg-input" onChange={handleChange} />
                   </div>
                 </div>
 

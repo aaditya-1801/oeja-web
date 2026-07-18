@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SwasthSetu Request Flow</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f8fafc; --box-bg: #ffffff; --text: #1e293b; --muted: #64748b;
+      --border: #cbd5e1; --primary: #0284c7; --secondary: #0ea5e9;
+      --font-main: 'Nunito', sans-serif; --font-hand: 'Comic Neue', cursive;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); font-family: var(--font-main); color: var(--text); padding: 40px 20px; }
+    
+    .container { max-width: 1250px; margin: 0 auto; background: white; padding: 40px; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,0.08); border: 2px solid #e2e8f0; position: relative; }
+    
+    .header { text-align: center; margin-bottom: 50px; position: relative; }
+    .header h1 { font-size: 32px; font-weight: 800; text-transform: uppercase; color: #0f172a; border-bottom: 3px solid var(--primary); display: inline-block; padding-bottom: 10px; }
+    .header h1 span { color: var(--primary); }
+    
+    .flow-row { display: flex; align-items: flex-start; justify-content: space-between; position: relative; margin-bottom: 70px; }
+    
+    .node { width: 170px; display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; z-index: 2; }
+    
+    .step-num { width: 32px; height: 32px; background: white; border: 2px solid var(--primary); color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; margin-bottom: 12px; z-index: 3; }
+    
+    .box { width: 100%; background: white; border: 2px solid var(--border); border-radius: 12px; padding: 20px 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.02); margin-bottom: 12px; display: flex; flex-direction: column; align-items: center; transition: transform 0.2s; }
+    .box:hover { transform: translateY(-5px); box-shadow: 0 10px 15px rgba(0,0,0,0.05); }
+    
+    .box-title { font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 12px; color: #0f172a; line-height: 1.2; }
+    .box-icon { font-size: 36px; margin-bottom: 10px; }
+    .desc { font-family: var(--font-hand); font-size: 14px; color: #475569; line-height: 1.4; font-weight: 700; }
+    
+    .n1 .step-num { border-color: #22c55e; color: #22c55e; } .n1 .box { border-color: #22c55e; } .n1 .box-icon { color: #22c55e; }
+    .n2 .step-num { border-color: #0ea5e9; color: #0ea5e9; } .n2 .box { border-color: #0ea5e9; } .n2 .box-icon { color: #0ea5e9; }
+    .n3 .step-num { border-color: #f59e0b; color: #f59e0b; } .n3 .box { border-color: #f59e0b; } .n3 .box-icon { color: #f59e0b; }
+    .n4 .step-num { border-color: #ef4444; color: #ef4444; } .n4 .box { border-color: #ef4444; } .n4 .box-icon { color: #ef4444; }
+    .n5 .step-num { border-color: #8b5cf6; color: #8b5cf6; } .n5 .box { border-color: #8b5cf6; } .n5 .box-icon { color: #8b5cf6; }
+    
+    .arrow-right { position: absolute; top: 100px; width: calc(100% - 170px); left: 85px; display: flex; justify-content: space-between; z-index: 1; padding: 0 35px; pointer-events: none; }
+    .arr-line { flex: 1; height: 2px; background: #94a3b8; position: relative; margin: 0 10px; }
+    .arr-line::after { content: ''; position: absolute; right: 0; top: -4px; border-left: 8px solid #94a3b8; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+    
+    .bottom-row { display: flex; justify-content: space-between; align-items: flex-start; position: relative; padding-bottom: 50px; }
+    
+    .why-box { flex: 0 0 420px; border: 2px solid #cbd5e1; border-radius: 12px; padding: 20px; background: #f8fafc; position: relative; z-index: 2; }
+    .why-title { font-size: 16px; font-weight: 800; color: var(--primary); margin-bottom: 15px; text-align: center; }
+    .why-list { list-style: none; }
+    .why-list li { font-size: 13px; margin-bottom: 12px; display: flex; align-items: flex-start; gap: 10px; font-weight: 600; }
+    .why-list li .n { width: 18px; height: 18px; background: white; border: 1px solid var(--primary); color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; flex-shrink: 0; margin-top: 1px; }
+    
+    .services-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 25px; flex: 1; margin-left: 60px; position: relative; z-index: 2; }
+    
+    .srv-node { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .srv-node .step-num { margin-bottom: 8px; width: 26px; height: 26px; font-size: 13px; }
+    .srv-node .box { padding: 15px 10px; margin-bottom: 8px; border-radius: 10px; }
+    .srv-node .box-title { font-size: 12px; margin-bottom: 6px; }
+    .srv-node .box-icon { font-size: 26px; margin-bottom: 6px; }
+    .srv-node .desc { font-size: 13px; }
+    
+    .s6 .step-num { border-color: #3b82f6; color: #3b82f6; } .s6 .box { border-color: #3b82f6; } .s6 .box-icon { color: #3b82f6; }
+    .s7 .step-num { border-color: #14b8a6; color: #14b8a6; } .s7 .box { border-color: #14b8a6; } .s7 .box-icon { color: #14b8a6; }
+    .s8 .step-num { border-color: #d946ef; color: #d946ef; } .s8 .box { border-color: #d946ef; } .s8 .box-icon { color: #d946ef; }
+    .s9 .step-num { border-color: #f97316; color: #f97316; } .s9 .box { border-color: #f97316; } .s9 .box-icon { color: #f97316; }
+    .s10 .step-num { border-color: #64748b; color: #64748b; } .s10 .box { border-color: #64748b; } .s10 .box-icon { color: #64748b; }
+    
+    .resp-line { position: absolute; border: 2px dashed #8b5cf6; z-index: 1; display: flex; align-items: center; justify-content: center; }
+    .resp-line-1 { top: 290px; left: 85px; width: calc(100% - 170px); height: 2px; }
+    .resp-line-1::before { content: ''; position: absolute; left: -5px; top: -6px; border-right: 10px solid #8b5cf6; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+    .resp-label { background: white; padding: 2px 15px; font-weight: 800; color: #8b5cf6; font-size: 13px; border: 1px solid #8b5cf6; border-radius: 20px; z-index: 2; }
+    
+    .down-arrow { position: absolute; top: 260px; right: 125px; width: 2px; height: 90px; background: #94a3b8; z-index: 1; }
+    .down-arrow::after { content: ''; position: absolute; bottom: -5px; left: -4px; border-top: 8px solid #94a3b8; border-left: 5px solid transparent; border-right: 5px solid transparent; }
+    .down-label { position: absolute; top: 30px; left: -110px; font-weight: 800; font-size: 12px; color: #64748b; }
+    
+    .takeaway { position: absolute; bottom: 30px; right: 40px; background: #fef3c7; border: 2px solid #f59e0b; padding: 15px 20px; border-radius: 10px; width: 350px; z-index: 3; box-shadow: 2px 4px 10px rgba(0,0,0,0.05); }
+    .takeaway h4 { color: #b45309; font-weight: 800; margin-bottom: 5px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .takeaway p { font-family: var(--font-hand); font-size: 14px; color: #78350f; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  
+  <div class="header">
+    <h1>COMPLETE <span>REQUEST FLOW</span> - SWASTHSETU</h1>
+  </div>
+
+  <!-- Connecting arrows for top row -->
+  <div class="arrow-right">
+    <div class="arr-line"></div><div class="arr-line"></div><div class="arr-line"></div><div class="arr-line"></div>
+  </div>
+
+  <!-- Dashed response line returning to client -->
+  <div class="resp-line resp-line-1">
+    <div class="resp-label">11. HTTP RESPONSE / WS PUSH</div>
+  </div>
+
+  <div class="flow-row">
+    <div class="node n1">
+      <div class="step-num">1</div>
+      <div class="box">
+        <div class="box-title">BROWSER<br>(User)</div>
+        <div class="box-icon"><i class="fa-solid fa-laptop-medical"></i></div>
+      </div>
+      <div class="desc">Patient, Doctor, or Volunteer makes a request via Web/App</div>
+    </div>
+    
+    <div class="node n2">
+      <div class="step-num">2</div>
+      <div class="box">
+        <div class="box-title">NETWORK<br>(Cloudflare)</div>
+        <div class="box-icon"><i class="fa-solid fa-network-wired"></i></div>
+      </div>
+      <div class="desc">DNS Resolution, Dev Tunneling, & Edge Security (HTTPS)</div>
+    </div>
+    
+    <div class="node n3">
+      <div class="step-num">3</div>
+      <div class="box">
+        <div class="box-title">FRONTEND<br>(React/Vite)</div>
+        <div class="box-icon"><i class="fa-brands fa-react"></i></div>
+      </div>
+      <div class="desc">Serves UI, manages state, sends API req with JWT Token</div>
+    </div>
+    
+    <div class="node n4">
+      <div class="step-num">4</div>
+      <div class="box">
+        <div class="box-title">API GATEWAY<br>(Express Auth)</div>
+        <div class="box-icon"><i class="fa-solid fa-shield-halved"></i></div>
+      </div>
+      <div class="desc">Validates Token, Checks Role Status, Enforces CORS limit</div>
+    </div>
+    
+    <div class="node n5">
+      <div class="step-num">5</div>
+      <div class="box">
+        <div class="box-title">APP SERVER<br>(Node.js)</div>
+        <div class="box-icon"><i class="fa-solid fa-server"></i></div>
+      </div>
+      <div class="desc">Executes Core Business Logic & Routes Requests below</div>
+    </div>
+  </div>
+
+  <!-- Arrow from App Server to DBs/Services -->
+  <div class="down-arrow">
+    <div class="down-label">Read/Write/Trigger</div>
+  </div>
+
+  <div class="bottom-row">
+    
+    <div class="why-box">
+      <div class="why-title">WHY EACH COMPONENT EXISTS?</div>
+      <ul class="why-list">
+        <li><div class="n" style="border-color:#22c55e;color:#22c55e">1</div> BROWSER - Client interface initiating actions</li>
+        <li><div class="n" style="border-color:#0ea5e9;color:#0ea5e9">2</div> CLOUDFLARE - Exposes local env to public securely</li>
+        <li><div class="n" style="border-color:#f59e0b;color:#f59e0b">3</div> FRONTEND - Fast, dynamic UI using Virtual DOM (React)</li>
+        <li><div class="n" style="border-color:#ef4444;color:#ef4444">4</div> EXPRESS AUTH - Central security, blocks unauthorized users</li>
+        <li><div class="n" style="border-color:#8b5cf6;color:#8b5cf6">5</div> APP SERVER - Heart of the app; handles appointments/SOS</li>
+        <li><div class="n" style="border-color:#3b82f6;color:#3b82f6">6</div> DATABASE - Permanent storage for models (Mongoose)</li>
+        <li><div class="n" style="border-color:#14b8a6;color:#14b8a6">7</div> CLOUDINARY - Dedicated storage for medical docs/images</li>
+        <li><div class="n" style="border-color:#d946ef;color:#d946ef">8</div> FASTAPI AI - Isolated Python service for ML processing</li>
+        <li><div class="n" style="border-color:#f97316;color:#f97316">9</div> SOCKET.IO - Instant alerts for emergency dispatch (WS)</li>
+        <li><div class="n" style="border-color:#64748b;color:#64748b">10</div> EXTERNAL - Razorpay (Pay), Zoom (Video), Mail (OTP)</li>
+      </ul>
+    </div>
+
+    <div class="services-grid">
+      <div class="srv-node s6">
+        <div class="step-num">6</div>
+        <div class="box"><div class="box-title">DATABASE<br>(MongoDB)</div><div class="box-icon"><i class="fa-solid fa-database"></i></div></div>
+        <div class="desc">Stores Users, Appointments, Records</div>
+      </div>
+
+      <div class="srv-node s7">
+        <div class="step-num">7</div>
+        <div class="box"><div class="box-title">STORAGE<br>(Cloudinary)</div><div class="box-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div></div>
+        <div class="desc">Medical Docs & Profile Images</div>
+      </div>
+
+      <div class="srv-node s8">
+        <div class="step-num">8</div>
+        <div class="box"><div class="box-title">AI SERVICE<br>(FastAPI)</div><div class="box-icon"><i class="fa-solid fa-robot"></i></div></div>
+        <div class="desc">Skin Disease Detection & Analysis</div>
+      </div>
+
+      <div class="srv-node s9">
+        <div class="step-num">9</div>
+        <div class="box"><div class="box-title">REAL-TIME<br>(Socket.io)</div><div class="box-icon"><i class="fa-solid fa-bolt"></i></div></div>
+        <div class="desc">Live Emergency Alerts to Volunteers</div>
+      </div>
+
+      <div class="srv-node s10">
+        <div class="step-num">10</div>
+        <div class="box"><div class="box-title">EXTERNAL APIs<br>(Integrations)</div><div class="box-icon"><i class="fa-solid fa-plug"></i></div></div>
+        <div class="desc">Razorpay, Zoom Meetings, Nodemailer</div>
+      </div>
+    </div>
+
+    <div class="takeaway">
+      <h4><i class="fa-solid fa-lightbulb"></i> KEY TAKEAWAY</h4>
+      <p>Every request flows through security checks before business logic, securely isolating database and third-party services.</p>
+    </div>
+
+  </div>
+
+</div>
+
+</body>
+</html>

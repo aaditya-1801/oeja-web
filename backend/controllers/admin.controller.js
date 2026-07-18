@@ -1,6 +1,10 @@
 import User from '../models/User.js';
 import Partner from '../models/Partner.js';
 import Doctor from '../models/Doctor.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Get all users with 'Pending' status (primarily Partners)
 // @route   GET /api/admin/pending-approvals
@@ -8,14 +12,15 @@ export const getPendingApprovals = async (req, res) => {
   try {
     // 1. Find all Base Users who are Partners and Pending
     const pendingUsers = await User.find({ role: 'Partner', status: 'Pending' });
-    const userIds = pendingUsers.map(user => user._id);
+    const userIds      = pendingUsers.map(user => user._id);
 
     // 2. Fetch the rich Partner profiles connected to those pending users
     const pendingPartners = await Partner.find({ user: { $in: userIds } }).populate('user', '-password');
-    
+
     res.json(pendingPartners);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPendingApprovals failed', { adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -40,9 +45,11 @@ export const approvePartner = async (req, res) => {
       { new: true }
     );
 
+    logger.info('Partner approved by admin', { partnerId: req.params.id, adminId: req.user?._id });
     res.json({ message: `Partner ${updatedUser.firstName} approved successfully`, user: updatedUser });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('approvePartner failed', { partnerId: req.params.id, adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -62,9 +69,11 @@ export const rejectPartner = async (req, res) => {
       { new: true }
     );
 
+    logger.info('Partner rejected by admin', { partnerId: req.params.id, adminId: req.user?._id });
     res.json({ message: `Partner application rejected`, user: updatedUser });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('rejectPartner failed', { partnerId: req.params.id, adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -83,7 +92,8 @@ export const getPendingDoctors = async (req, res) => {
 
     res.json(pendingDoctors);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPendingDoctors failed', { adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -100,7 +110,8 @@ export const getPendingDoctorDetails = async (req, res) => {
 
     res.json(doctor);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPendingDoctorDetails failed', { doctorId: req.params.doctorId, adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -118,8 +129,8 @@ export const approveDoctor = async (req, res) => {
     }
 
     doctor.verificationStatus = 'Approved';
-    doctor.isVerified = true;
-    doctor.verificationNotes = verificationNotes || 'Approved by admin';
+    doctor.isVerified         = true;
+    doctor.verificationNotes  = verificationNotes || 'Approved by admin';
     await doctor.save();
 
     await User.findByIdAndUpdate(
@@ -128,12 +139,14 @@ export const approveDoctor = async (req, res) => {
       { new: true }
     );
 
+    logger.info('Doctor approved by admin', { doctorId: req.params.doctorId, adminId: req.user?._id });
     res.json({
       message: `Doctor registered successfully and can now access the dashboard`,
       doctor
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('approveDoctor failed', { doctorId: req.params.doctorId, adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -154,8 +167,8 @@ export const rejectDoctor = async (req, res) => {
       return res.status(404).json({ message: 'Doctor not found' });
     }
 
-    doctor.verificationStatus = 'Rejected';
-    doctor.verificationRejectionReason = rejectionReason;
+    doctor.verificationStatus           = 'Rejected';
+    doctor.verificationRejectionReason  = rejectionReason;
     await doctor.save();
 
     await User.findByIdAndUpdate(
@@ -164,12 +177,14 @@ export const rejectDoctor = async (req, res) => {
       { new: true }
     );
 
+    logger.info('Doctor rejected by admin', { doctorId: req.params.doctorId, adminId: req.user?._id });
     res.json({
       message: `Doctor registration has been rejected`,
       doctor
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('rejectDoctor failed', { doctorId: req.params.doctorId, adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -184,6 +199,7 @@ export const getApprovedDoctors = async (req, res) => {
 
     res.json(approvedDoctors);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getApprovedDoctors failed', { adminId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };

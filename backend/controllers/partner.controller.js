@@ -1,6 +1,10 @@
 import User from '../models/User.js';
 import Doctor from '../models/Doctor.js';
 import Partner from '../models/Partner.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Get Partner profile and associated data
 // @route   GET /api/partner/profile
@@ -14,10 +18,11 @@ export const getPartnerProfile = async (req, res) => {
     if (!partner) {
       return res.status(404).json({ message: 'Partner profile not found' });
     }
-    
+
     res.json(partner);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPartnerProfile failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -31,14 +36,15 @@ export const getPartnerStats = async (req, res) => {
       return res.status(404).json({ message: 'Partner not found' });
     }
 
-    const activeStaff = partner.hospitalDetails?.associatedDoctors?.length || 0;
+    const activeStaff       = partner.hospitalDetails?.associatedDoctors?.length || 0;
     // TODO: Replace with actual service requests model when available
-    const serviceRequests = 0;
+    const serviceRequests   = 0;
     const verificationStatus = partner.verificationStatus || 'Pending';
 
     res.json({ activeStaff, serviceRequests, verificationStatus });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPartnerStats failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -48,7 +54,7 @@ export const getPartnerStats = async (req, res) => {
 export const addDoctorToPartner = async (req, res) => {
   try {
     const { doctorId } = req.body;
-    const partner = await Partner.findOne({ user: req.user._id });
+    const partner      = await Partner.findOne({ user: req.user._id });
 
     if (!partner) {
       return res.status(404).json({ message: 'Partner not found' });
@@ -76,7 +82,8 @@ export const addDoctorToPartner = async (req, res) => {
 
     res.status(200).json({ message: 'Doctor added to facility successfully', partner });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('addDoctorToPartner failed', { userId: req.user?._id, doctorId: req.body?.doctorId, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -91,22 +98,22 @@ export const updatePartnerProfile = async (req, res) => {
       return res.status(404).json({ message: 'Partner not found' });
     }
 
-    const { 
-      clinicName, 
+    const {
+      clinicName,
       officialPhone,
-      address, 
-      facilities, 
-      operatingHours, 
-      hospitalDetails, 
-      ambulanceDetails, 
-      chemistDetails 
+      address,
+      facilities,
+      operatingHours,
+      hospitalDetails,
+      ambulanceDetails,
+      chemistDetails
     } = req.body;
-    
+
     // 1. Update general shared details
-    if (clinicName) partner.clinicName = clinicName;
-    if (officialPhone) partner.officialPhone = officialPhone;
-    if (facilities) partner.facilities = facilities;
-    
+    if (clinicName)     partner.clinicName     = clinicName;
+    if (officialPhone)  partner.officialPhone  = officialPhone;
+    if (facilities)     partner.facilities     = facilities;
+
     // Safely merge nested objects like address and operatingHours
     if (address) {
       partner.address = { ...partner.address, ...address };
@@ -118,23 +125,22 @@ export const updatePartnerProfile = async (req, res) => {
     // 2. Update Role-Specific details dynamically based on partner type
     if (partner.partnerType === 'Hospital' && hospitalDetails) {
       partner.hospitalDetails.beds = {
-        totalICUBeds: hospitalDetails.totalICUBeds ?? partner.hospitalDetails.beds.totalICUBeds,
-        availableICUBeds: hospitalDetails.availableICUBeds ?? partner.hospitalDetails.beds.availableICUBeds,
-        totalGeneralBeds: hospitalDetails.totalGeneralBeds ?? partner.hospitalDetails.beds.totalGeneralBeds,
+        totalICUBeds:         hospitalDetails.totalICUBeds        ?? partner.hospitalDetails.beds.totalICUBeds,
+        availableICUBeds:     hospitalDetails.availableICUBeds    ?? partner.hospitalDetails.beds.availableICUBeds,
+        totalGeneralBeds:     hospitalDetails.totalGeneralBeds    ?? partner.hospitalDetails.beds.totalGeneralBeds,
         availableGeneralBeds: hospitalDetails.availableGeneralBeds ?? partner.hospitalDetails.beds.availableGeneralBeds
       };
-    } 
-    else if (partner.partnerType === 'Ambulance' && ambulanceDetails) {
+    } else if (partner.partnerType === 'Ambulance' && ambulanceDetails) {
       partner.ambulanceDetails.vehicleNumber = ambulanceDetails.vehicleNumber ?? partner.ambulanceDetails.vehicleNumber;
-      partner.ambulanceDetails.isAvailable = ambulanceDetails.isAvailable ?? partner.ambulanceDetails.isAvailable;
-    } 
-    else if (partner.partnerType === 'Chemist' && chemistDetails) {
+      partner.ambulanceDetails.isAvailable   = ambulanceDetails.isAvailable   ?? partner.ambulanceDetails.isAvailable;
+    } else if (partner.partnerType === 'Chemist' && chemistDetails) {
       partner.chemistDetails.homeDeliveryAvailable = chemistDetails.homeDeliveryAvailable ?? partner.chemistDetails.homeDeliveryAvailable;
     }
 
     const updatedPartner = await partner.save();
     res.json({ message: 'Profile updated successfully', partner: updatedPartner });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('updatePartnerProfile failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };

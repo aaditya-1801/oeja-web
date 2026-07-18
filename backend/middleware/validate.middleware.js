@@ -1,3 +1,5 @@
+import logger from '../utils/logger.js';
+
 export const validateRequest = (schema) => {
 	return (req, res, next) => {
 		const { error, value } = schema.validate(req.body, {
@@ -6,6 +8,15 @@ export const validateRequest = (schema) => {
 		});
 
 		if (error) {
+			// Log validation failures at debug level — useful during development
+			// and API integration testing, but suppressed in production to avoid
+			// filling logs with expected user-input errors.
+			logger.debug('Request validation failed', {
+				path:   req.originalUrl,
+				method: req.method,
+				errors: error.details.map((d) => ({ field: d.path.join('.'), message: d.message })),
+			});
+
 			return res.status(400).json({
 				message: 'Validation failed',
 				errors: error.details.map((detail) => ({

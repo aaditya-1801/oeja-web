@@ -1,5 +1,9 @@
 import Doctor from '../models/Doctor.js';
 import Appointment from '../models/Appointment.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Get logged-in doctor's profile
 // @route   GET /api/doctors/profile
@@ -17,7 +21,8 @@ export const getDoctorProfile = async (req, res) => {
 
     res.json(doctor);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getDoctorProfile failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -35,16 +40,17 @@ export const updateDoctorProfile = async (req, res) => {
     }
 
     // Update fields if they are provided in the request body
-    doctor.specialization = specialization || doctor.specialization;
+    doctor.specialization  = specialization  || doctor.specialization;
     doctor.consultationFee = consultationFee || doctor.consultationFee;
-    doctor.hospital = hospital || doctor.hospital;
-    doctor.designation = designation || doctor.designation;
-    doctor.bio = bio || doctor.bio;
+    doctor.hospital        = hospital        || doctor.hospital;
+    doctor.designation     = designation     || doctor.designation;
+    doctor.bio             = bio             || doctor.bio;
 
     const updatedDoctor = await doctor.save();
     res.json(updatedDoctor);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('updateDoctorProfile failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -53,14 +59,20 @@ export const updateDoctorProfile = async (req, res) => {
 // @access  Private (Patients, Admins, Partners)
 export const getAllDoctors = async (req, res) => {
   try {
-    const doctors = await Doctor.find().populate(
+    // Only return doctors that have been approved and verified by Admin.
+    // This prevents patients from seeing or booking with pending/rejected doctors.
+    const doctors = await Doctor.find({
+      verificationStatus: 'Approved',
+      isVerified: true,
+    }).populate(
       'user',
       'firstName lastName email phone'
     );
-    
+
     res.json(doctors);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getAllDoctors failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -70,17 +82,17 @@ export const getAllDoctors = async (req, res) => {
 export const getMyPatients = async (req, res) => {
   try {
     const doctor = await Doctor.findOne({ user: req.user._id });
-    
+
     if (!doctor) {
       return res.status(404).json({ message: 'Doctor profile not found' });
     }
 
     const appointments = await Appointment.find({ doctor: doctor._id })
       .populate({
-        path: 'patient',
-        populate: { 
-          path: 'user', 
-          select: 'firstName lastName email phone' 
+        path:    'patient',
+        populate: {
+          path:   'user',
+          select: 'firstName lastName email phone'
         }
       });
 
@@ -99,7 +111,8 @@ export const getMyPatients = async (req, res) => {
 
     res.json(patientList);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getMyPatients failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -112,13 +125,14 @@ export const getDoctorSchedule = async (req, res) => {
     if (!doctor) {
       return res.status(404).json({ message: 'Doctor profile not found' });
     }
-    
+
     res.json({
       slotDuration: doctor.slotDuration,
       availability: doctor.availability || []
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getDoctorSchedule failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -134,14 +148,15 @@ export const updateDoctorSchedule = async (req, res) => {
       return res.status(404).json({ message: 'Doctor profile not found' });
     }
 
-    if (availability) doctor.availability = availability;
-    if (slotDuration) doctor.slotDuration = slotDuration;
+    if (availability)  doctor.availability  = availability;
+    if (slotDuration)  doctor.slotDuration   = slotDuration;
 
     await doctor.save();
 
     res.json({ message: 'Schedule updated successfully', doctor });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('updateDoctorSchedule failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -151,33 +166,34 @@ export const updateDoctorSchedule = async (req, res) => {
 export const getAvailableDoctors = async (req, res) => {
   try {
     const doctors = await Doctor.find({
-      isOnline: true,
-      isVerified: true,
+      isOnline:           true,
+      isVerified:         true,
       verificationStatus: 'Approved',
     }).populate('user', 'firstName lastName phone');
 
     if (!doctors.length) {
-      return res.status(200).json({ 
+      return res.status(200).json({
         message: 'No doctors are available at the moment. Please try again shortly.',
-        doctors: [] 
+        doctors: []
       });
     }
 
     // Return only what the frontend needs for the selection screen
     const result = doctors.map(doc => ({
-      _id: doc._id,
-      name: `${doc.user.firstName} ${doc.user.lastName}`,
+      _id:            doc._id,
+      name:           `${doc.user.firstName} ${doc.user.lastName}`,
       specialization: doc.specialization,
       experienceYears: doc.experienceYears,
       consultationFee: doc.consultationFee,
-      averageRating: doc.averageRating,
-      totalReviews: doc.totalReviews,
-      bio: doc.bio,
+      averageRating:  doc.averageRating,
+      totalReviews:   doc.totalReviews,
+      bio:            doc.bio,
     }));
 
     res.status(200).json({ doctors: result });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getAvailableDoctors failed', { error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -200,11 +216,12 @@ export const toggleOnlineStatus = async (req, res) => {
     doctor.isOnline = isOnline;
     await doctor.save();
 
-    res.status(200).json({ 
-      message: `You are now ${isOnline ? 'online' : 'offline'}`,
-      isOnline: doctor.isOnline 
+    res.status(200).json({
+      message:  `You are now ${isOnline ? 'online' : 'offline'}`,
+      isOnline: doctor.isOnline
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('toggleOnlineStatus failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
