@@ -77,6 +77,56 @@ test123
 
 ---
 
+## 💻 Developer Git Cheatsheet
+
+Here are the exact terminal commands developers should use to follow the SwasthSetu governance rules:
+
+### 1. Cut a new feature branch from `dev`
+Always ensure your local `dev` branch is completely up to date before branching.
+```bash
+git checkout dev
+git pull origin dev
+git checkout -b feature/your-feature-name
+```
+
+### 2. Push and Merge into `dev`
+Once your code is ready, push it up and open a Pull Request targeting `dev`.
+```bash
+git add .
+git commit -m "feat: added new awesome feature"
+git push origin feature/your-feature-name
+```
+*(After pushing, go to GitHub and open a Pull Request targeting the `dev` branch. Wait for CI checks and approvals.)*
+
+### 3. Promote `dev` to `rel` (Full Release)
+When all features in `dev` are stable and ready for QA, merge `dev` directly into `rel`.
+```bash
+git checkout rel
+git pull origin rel
+git merge origin/dev
+git push origin rel
+```
+*(Alternatively, you can open a PR on GitHub from `dev` → `rel`)*
+
+### 4. Cherry-Pick a specific feature to `rel` (Partial Release)
+If `dev` contains several unfinished features, but you **only** want to push your specific feature to `rel`, you must use `cherry-pick`.
+```bash
+# 1. Find the commit hash of your feature in dev
+git log dev --oneline
+
+# 2. Checkout rel and make sure it's updated
+git checkout rel
+git pull origin rel
+
+# 3. Cherry-pick only your specific commit(s)
+git cherry-pick <your-commit-hash>
+
+# 4. Push the cherry-picked feature to rel
+git push origin rel
+```
+
+---
+
 ## ⚙️ GitHub Actions Workflows
 
 All workflows live in [`.github/workflows/`](./workflows/).
