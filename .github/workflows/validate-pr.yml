@@ -12,6 +12,8 @@
 #   hotfix/*    → dev    ✅
 #   docs/*      → dev    ✅
 #   refactor/*  → dev    ✅
+#   revert/*    → dev    ✅
+#   revert-*    → ANY    ✅ (GitHub UI Revert Exception)
 #   dev         → rel    ✅
 #   rel         → main   ✅
 #
@@ -71,11 +73,19 @@ jobs:
                [[ "$SOURCE" == bugfix/* ]]  || \
                [[ "$SOURCE" == hotfix/* ]]  || \
                [[ "$SOURCE" == docs/* ]]    || \
-               [[ "$SOURCE" == refactor/* ]]; then
+               [[ "$SOURCE" == refactor/* ]]|| \
+               [[ "$SOURCE" == revert/* ]]; then
               VALID=true
               echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
               echo "   Reason: Temporary branch merging into dev is permitted."
             fi
+          fi
+
+          # ── Rule: Emergency Reverts (GitHub UI) ───────────────────────────
+          if [[ "$SOURCE" == revert-* ]]; then
+            VALID=true
+            echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
+            echo "   Reason: GitHub UI Revert branches are allowed to target any branch directly to quickly undo damage."
           fi
 
           # ── Rule 2: dev → rel ─────────────────────────────────────────────
@@ -107,6 +117,8 @@ jobs:
             echo "    hotfix/*   → dev"
             echo "    docs/*     → dev"
             echo "    refactor/* → dev"
+            echo "    revert/*   → dev"
+            echo "    revert-*   → any (main/rel/dev)"
             echo "    dev        → rel"
             echo "    rel        → main"
             echo ""
