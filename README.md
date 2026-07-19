@@ -117,4 +117,4 @@ cd ../frontend && npm install
 
 ---
 
-*SwasthSetu — Oeja Health Technologies | Repository maintained by the SwasthSetu DevOps Team*
+*OejaSwasthSetu — Oeja Health Technologies | Repository maintained by the SwasthSetu DevOps Team*
