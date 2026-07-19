@@ -154,6 +154,12 @@ app.get('/', (req, res) => {
   res.send('SwasthSetu API & Real-time Server is running...');
 });
 
+// Browsers automatically request /favicon.ico on every page load.
+// Without this handler it falls through to notFound and creates a
+// misleading [ERROR] log entry on every request. Returning 204 (No Content)
+// silently satisfies the browser without logging noise.
+app.get('/favicon.ico', (req, res) => res.sendStatus(204));
+
 // --- ERROR HANDLING ---
 app.use(notFound);
 app.use(errorHandler);
