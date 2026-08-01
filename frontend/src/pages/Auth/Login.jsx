@@ -134,13 +134,13 @@ const Login = () => {
 
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 36 }}>
                 <div style={{ marginBottom: 20 }}>
-                  <img src="/logo.png" alt="Swasthsetu Logo" style={{ width: 64, height: 64, objectFit: 'contain' }} />
+                  <img src="/logo.png" alt="OejaSwasthsetu Logo" style={{ width: 64, height: 64, objectFit: 'contain' }} />
                 </div>
                 <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2.2rem', fontWeight: 600, color: '#07112e', letterSpacing: '-.02em', margin: '0 0 6px', lineHeight: 1 }}>
                   Welcome Back
                 </h1>
                 <p style={{ fontSize: '.85rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
-                  Sign in to your Swasthsetu account
+                  Sign in to your OejaSwasthsetu account
                 </p>
               </div>
 
@@ -175,7 +175,7 @@ const Login = () => {
 
               <div style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid #edf2f7', textAlign: 'center' }}>
                 <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
-                  New to Swasthsetu?{' '}
+                  New to OejaSwasthsetu?{' '}
                   <Link to="/register" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>Create account</Link>
                 </p>
               </div>

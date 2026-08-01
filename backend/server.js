@@ -151,7 +151,7 @@ app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 app.use('/api', appRoutes);
 
 app.get('/', (req, res) => {
-  res.send('SwasthSetu API & Real-time Server is running...');
+  res.send('OejaSwasthSetu API & Real-time Server is running...');
 });
 
 // Browsers automatically request /favicon.ico on every page load.

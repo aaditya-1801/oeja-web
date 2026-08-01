@@ -1,5 +1,5 @@
 <!--
-  SwasthSetu — Pull Request Template
+  OejaSwasthSetu — Pull Request Template
   ===================================
   Fill in ALL sections before requesting a review.
   Incomplete PRs will be sent back for revision.

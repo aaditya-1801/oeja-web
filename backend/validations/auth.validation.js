@@ -20,6 +20,7 @@ export const registerSchema = Joi.object({
     }),
 
   email: Joi.string()
+    .trim()
     .email()
     .required()
     .lowercase()
@@ -67,6 +68,7 @@ export const registerSchema = Joi.object({
 
 export const loginSchema = Joi.object({
   email: Joi.string()
+    .trim()
     .email()
     .required()
     .lowercase()

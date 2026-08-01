@@ -1,6 +1,6 @@
 # Frontend Architecture
 
-This document explains the structure of the frontend application for SwasthSetu.
+This document explains the structure of the frontend application for OejaSwasthSetu.
 
 ## 1. Main entry points
 

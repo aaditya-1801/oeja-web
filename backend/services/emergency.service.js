@@ -187,7 +187,7 @@ const notifyVolunteer = async ({ emergency, volunteer, distanceKm, tierKm }) => 
       await sendEmailNotification(
         volunteer.contact.email,
         'Emergency Volunteer Alert',
-        `${limitedMessage} Please open SwasthSetu and respond if you can assist.`
+        `${limitedMessage} Please open OejaSwasthSetu and respond if you can assist.`
       );
       dispatch.channels.email.delivered = true;
     } catch (error) {

@@ -7,9 +7,10 @@ function Backup-Env {
 
     $EnvFile = Join-Path $PSScriptRoot $config.frontend.env
 
-    Copy-Item $EnvFile "$EnvFile.bak" -Force
-
-    Write-Log "Environment backup created." "INFO"
+    if (Test-Path $EnvFile) {
+        Copy-Item $EnvFile "$EnvFile.bak" -Force
+        Write-Log "Environment backup created." "INFO"
+    }
 }
 
 function Restore-Env {

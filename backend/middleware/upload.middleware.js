@@ -5,7 +5,7 @@ import cloudinary from '../config/cloudinary.js';
 const storage = new CloudinaryStorage({
   cloudinary: cloudinary,
   params: {
-    folder: 'SwasthSetu_Reports',
+    folder: 'OejaSwasthSetu_Reports',
     allowed_formats: ['jpg', 'png', 'pdf'],
   },
 });
