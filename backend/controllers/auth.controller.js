@@ -18,14 +18,15 @@ const clientMessage = (err) =>
 export const registerUser = async (req, res) => {
   try {
     const { firstName, lastName, email, password, role, phone, ...roleData } = req.body;
+    const normalizedEmail = email ? email.toLowerCase().trim() : '';
 
-    const userExists = await User.findOne({ email });
+    const userExists = await User.findOne({ email: normalizedEmail });
     if (userExists) {
       return res.status(400).json({ message: 'User already exists' });
     }
 
     const user = await User.create({
-      firstName, lastName, email, password, role, phone,
+      firstName, lastName, email: normalizedEmail, password, role, phone,
     });
 
     if (!user) {
@@ -73,7 +74,8 @@ export const registerUser = async (req, res) => {
 export const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email });
+    const normalizedEmail = email ? email.toLowerCase().trim() : '';
+    const user = await User.findOne({ email: normalizedEmail });
 
     if (user && (await user.matchPassword(password))) {
       if (user.status === 'Rejected') {
@@ -94,7 +96,7 @@ export const loginUser = async (req, res) => {
       });
     } else {
       // Log failed login attempts at warn level for security monitoring.
-      logger.warn('Failed login attempt', { email });
+      logger.warn('Failed login attempt', { email: normalizedEmail });
       res.status(401).json({ message: 'Invalid email or password' });
     }
   } catch (error) {
