@@ -1,9 +1,9 @@
-# SwasthSetu: Full File Architecture Design
+# OejaSwasthSetu: Full File Architecture Design
 
-This document outlines the high-level architecture, module responsibilities, and directory structure for the **SwasthSetu** application.
+This document outlines the high-level architecture, module responsibilities, and directory structure for the **OejaSwasthSetu** application.
 
 ## 1. High-Level System Overview
-SwasthSetu is a comprehensive healthcare management application built on a modern MERN stack with real-time capabilities. 
+OejaSwasthSetu is a comprehensive healthcare management application built on a modern MERN stack with real-time capabilities. 
 
 **Key Entities:**
 - **Users**: Authentication & basic info.
@@ -99,7 +99,7 @@ The app employs heavily role-based dashboards:
 ## 4. Root & Deployment configurations
 
 ```text
-SwasthSetu/
+OejaSwasthSetu/
 ├── backend/
 ├── frontend/
 ├── .env                  # Global environment orchestrations

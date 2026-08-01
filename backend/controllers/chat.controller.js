@@ -62,7 +62,7 @@ export const startChatSession = async (req, res) => {
 
     const session     = await ChatSession.create({ patient: patient._id });
 
-    const welcomeText = 'Hi, I am your SwasthSetu assistant. You can ask me general health questions. For emergencies, please call local emergency services immediately.';
+    const welcomeText = 'Hi, I am your OejaSwasthSetu assistant. You can ask me general health questions. For emergencies, please call local emergency services immediately.';
     await ChatMessage.create({
       session: session._id,
       sender:  'assistant',

@@ -112,7 +112,7 @@ const ChatWithBot = () => {
               <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: '#e9eefb' }}>
                 <div className="flex items-center gap-2 font-semibold text-[#07112e]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
                   <MessageCircle className="w-5 h-5" style={{ color: '#0047ab' }} />
-                  SwasthSetu Assistant
+                  OejaSwasthSetu Assistant
                 </div>
                 {session && (
                   <button

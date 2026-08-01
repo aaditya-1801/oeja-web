@@ -1,4 +1,4 @@
-# 🚀 SwasthSetu — Release Process
+# 🚀 OejaSwasthSetu — Release Process
 
 > This document defines the official process for promoting code from development  
 > through QA to production, including rollback procedures.
@@ -7,7 +7,7 @@
 
 ## 1. Release Pipeline Overview
 
-SwasthSetu uses a **3-stage release pipeline**:
+OejaSwasthSetu uses a **3-stage release pipeline**:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -211,7 +211,7 @@ git pull origin main
 
 ## 5. Release Versioning
 
-SwasthSetu uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`):
+OejaSwasthSetu uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`):
 
 | Version Bump | When to Use | Example |
 |---|---|---|
@@ -323,4 +323,4 @@ Use this checklist before every `rel → main` promotion:
 
 ---
 
-*Document Owner: SwasthSetu DevOps Team | Last Updated: July 2026*
+*Document Owner: OejaSwasthSetu DevOps Team | Last Updated: July 2026*

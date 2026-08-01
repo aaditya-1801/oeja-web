@@ -1,4 +1,4 @@
-# 🛠️ SwasthSetu — Development Workflow
+# 🛠️ OejaSwasthSetu — Development Workflow
 
 > This document describes the complete end-to-end workflow every developer must follow —  
 > from setting up the repository to getting code merged into the `dev` branch.
@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-SwasthSetu follows a **PR-only development model**. No code reaches `dev`, `rel`, or `main` without:
+OejaSwasthSetu follows a **PR-only development model**. No code reaches `dev`, `rel`, or `main` without:
 
 1. A properly named branch
 2. A complete Pull Request (using the template)
@@ -296,4 +296,4 @@ git push origin --delete feature/your-task-name
 
 ---
 
-*Document Owner: SwasthSetu DevOps Team | Last Updated: July 2026*
+*Document Owner: OejaSwasthSetu DevOps Team | Last Updated: July 2026*

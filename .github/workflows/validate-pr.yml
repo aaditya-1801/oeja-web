@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # PURPOSE:
-#   Enforces the SwasthSetu branching strategy at the CI level.
+#   Enforces the OejaSwasthSetu branching strategy at the CI level.
 #   Fails the check if a PR targets an illegal branch.
 #
 # ALLOWED FLOWS:
@@ -109,7 +109,7 @@ jobs:
             echo "  ❌ BLOCKED: '$SOURCE' → '$TARGET'"
             echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
             echo ""
-            echo "  This PR violates the SwasthSetu branching strategy."
+            echo "  This PR violates the OejaSwasthSetu branching strategy."
             echo ""
             echo "  Allowed PR flows:"
             echo "    feature/*  → dev"

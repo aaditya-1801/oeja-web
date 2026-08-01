@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # PURPOSE:
-#   Ensures all branch names follow the SwasthSetu naming convention.
+#   Ensures all branch names follow the OejaSwasthSetu naming convention.
 #   Rejects branches that don't start with an approved prefix.
 #
 # ALLOWED PREFIXES:

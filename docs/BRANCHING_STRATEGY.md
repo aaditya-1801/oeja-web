@@ -1,14 +1,14 @@
-# 🌿 SwasthSetu — Branching Strategy
+# 🌿 OejaSwasthSetu — Branching Strategy
 
 > This document defines the official branch hierarchy, naming conventions, merge rules,  
-> and governance policies for the **SwasthSetu** repository.  
+> and governance policies for the **OejaSwasthSetu** repository.  
 > All contributors must follow these rules without exception.
 
 ---
 
 ## 1. Branch Hierarchy
 
-SwasthSetu uses a **3-tier permanent branch model** inspired by GitFlow, adapted for a healthcare platform with strict QA and production controls.
+OejaSwasthSetu uses a **3-tier permanent branch model** inspired by GitFlow, adapted for a healthcare platform with strict QA and production controls.
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -238,4 +238,4 @@ If a bad PR has been merged into `main` (or `rel`/`dev`) and is causing immediat
 
 ---
 
-*Document Owner: SwasthSetu DevOps Team | Last Updated: July 2026*
+*Document Owner: OejaSwasthSetu DevOps Team | Last Updated: July 2026*

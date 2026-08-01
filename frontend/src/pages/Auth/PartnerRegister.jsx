@@ -91,7 +91,7 @@ const PartnerRegister = () => {
               </div>
               <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: '2.2rem', fontWeight: 600, color: '#07112e', margin: '0 0 12px' }}>Application Submitted!</h2>
               <p style={{ fontSize: '.9rem', fontWeight: 300, color: '#536274', lineHeight: 1.8, marginBottom: 28 }}>
-                Thank you for applying to partner with SwasthSetu. Your organization's details are under review by our admin team.
+                Thank you for applying to partner with OejaSwasthSetu. Your organization's details are under review by our admin team.
               </p>
               <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0047ab', fontWeight: 700, fontSize: '.82rem', textDecoration: 'none' }}>
                 Return to Home <ArrowRight size={14} />

@@ -74,7 +74,7 @@ export const createZoomMeeting = async ({
     const timezone    = process.env.ZOOM_TIMEZONE || 'Asia/Kolkata';
 
     const payload = {
-      topic:      `SwasthSetu Consult: ${doctorName} & ${patientName}`,
+      topic:      `OejaSwasthSetu Consult: ${doctorName} & ${patientName}`,
       type:       2,
       start_time: buildStartTimeIso(startTime),
       duration:   Number(durationMinutes) || 30,

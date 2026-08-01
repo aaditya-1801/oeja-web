@@ -218,7 +218,7 @@ export const updateAppointmentStatus = async (req, res) => {
       if (appointment.patient.user.email) {
         await sendEmailNotification(
           appointment.patient.user.email,
-          'Appointment Status Update - SwasthSetu',
+          'Appointment Status Update - OejaSwasthSetu',
           message
         );
       }

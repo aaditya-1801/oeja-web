@@ -1,4 +1,4 @@
-# SwasthSetu — DevOps & CI/CD Workflow Guide
+# OejaSwasthSetu — DevOps & CI/CD Workflow Guide
 
 This guide documents the automated CI/CD pipelines, branching strategy, security enforcement, and Git workflow for the **OejaSwasthSetu** web application repository (`OejaSwasthSetu/Oeja-Web-Application`).
 

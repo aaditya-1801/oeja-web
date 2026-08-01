@@ -75,7 +75,7 @@ const PatientRecords = () => {
       const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
       pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
       const cleanDiagnosis = diagnosis.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 20);
-      pdf.save(`SwasthSetu_Rx_${cleanDiagnosis}.pdf`);
+      pdf.save(`OejaSwasthSetu_Rx_${cleanDiagnosis}.pdf`);
     } catch (error) {
       console.error('Error generating PDF:', error);
     } finally {

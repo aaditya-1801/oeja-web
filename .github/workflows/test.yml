@@ -50,7 +50,7 @@ jobs:
       - name: 🟢 Runner Online
         run: |
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-          echo "  SwasthSetu — Project Health Check"
+          echo "  OejaSwasthSetu — Project Health Check"
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           echo "  Runner OS   : ${{ runner.os }}"
           echo "  Repository  : ${{ github.repository }}"
