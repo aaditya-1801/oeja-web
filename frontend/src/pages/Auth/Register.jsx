@@ -146,7 +146,7 @@ const Register = () => {
                   Create Account
                 </h1>
                 <p style={{ fontSize: '.85rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
-                  Join Swasthsetu to manage your healthcare journey
+                  Join OejaSwasthsetu to manage your healthcare journey
                 </p>
               </div>
 

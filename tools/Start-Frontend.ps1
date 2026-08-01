@@ -16,6 +16,12 @@ if (-not $ShouldStartFrontend) {
     return
 }
 
+# ── Auto-install dependencies if node_modules is missing ────────────────────
+if (-not (Test-Path (Join-Path $FrontendPath "node_modules"))) {
+    Write-Log "First run detected: Installing Frontend dependencies (this may take a minute)..." "WARN"
+    Start-Process -FilePath "npm.cmd" -ArgumentList "install" -WorkingDirectory $FrontendPath -Wait -NoNewWindow
+}
+
 $Runtime.FrontendProcess = Start-Process powershell `
     -WorkingDirectory $FrontendPath `
     -ArgumentList "-Command", "npm run dev" `

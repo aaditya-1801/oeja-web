@@ -35,7 +35,23 @@ To restart the servers, you just need to stop them and then start them again:
 
 ---
 
-## 2. Git Workflow
+## 2. Demo & Test Accounts (Auto-Seeded)
+
+When starting the backend via `.\tools\Start-Oeja.ps1`, the development toolkit automatically seeds MongoDB with verified, ready-to-use accounts for all roles (or you can manually run `npm run seed` inside the `backend` directory):
+
+| Role | Email Address | Password | Name | Profile Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Doctor** | `alex.johnson@example.com` | `password123` | Dr. Alex Johnson | Verified Doctor (Cardiology, Oeja Heart Care Clinic) |
+| **Admin** | `admin@example.com` | `password123` | System Admin | Approved |
+| **Patient** | `patient@example.com` | `password123` | John Doe | Approved Patient Profile |
+| **Partner** | `partner@example.com` | `password123` | CarePlus Hospital | Approved Partner Profile |
+| **Volunteer** | `volunteer@example.com` | `password123` | Sara Sharma | Approved Volunteer Profile |
+
+*Note: Login is case-insensitive and ignores leading/trailing whitespace.*
+
+---
+
+## 3. Git Workflow
 
 When you have made changes to the codebase and want to save and share them, follow these steps in your terminal.
 

@@ -1,210 +1,223 @@
-# 🏥 SwasthSetu — Repository Governance
+# OejaSwasthSetu — DevOps & CI/CD Workflow Guide
 
-> This folder contains all GitHub governance configuration for the **SwasthSetu** platform.  
-> It defines branch rules, automated workflows, code ownership, and contribution standards.
-
----
-
-## 📁 What's in This Folder
-
-| File / Folder | Purpose |
-|---|---|
-| [`CODEOWNERS`](./CODEOWNERS) | Auto-assigns reviewers to PRs based on changed file paths |
-| [`PULL_REQUEST_TEMPLATE.md`](./PULL_REQUEST_TEMPLATE.md) | Template auto-loaded when a developer opens a Pull Request |
-| [`workflows/`](./workflows/) | GitHub Actions CI/CD pipelines |
+This guide documents the automated CI/CD pipelines, branching strategy, security enforcement, and Git workflow for the **OejaSwasthSetu** web application repository (`OejaSwasthSetu/Oeja-Web-Application`).
 
 ---
 
-## 🌿 Branch Strategy
+## 1. Branching Strategy & Promotion Flow
 
-SwasthSetu follows a **3-tier permanent branch model**:
+Our repository enforces a **strict promotional branching model** to ensure code quality, security, and stability from development to production release.
 
-```
-main  ──────────────────────────────────────  Production
-  ↑
-rel   ──────────────────────────────────────  QA / Staging
-  ↑
-dev   ──────────────────────────────────────  Active Development
-  ↑
-feature/* │ bugfix/* │ hotfix/* │ docs/* │ refactor/*   (Temporary)
-```
+```mermaid
+graph LR
+    subgraph Topic Branches
+        F[feature/*]
+        B[bugfix/*]
+        H[hotfix/*]
+        D[docs/*]
+        R[refactor/*]
+        RV[revert/*]
+    end
 
-### Allowed Merge Flow
+    DEV[dev<br/>Development]
+    REL[rel<br/>Staging / RC]
+    MAIN[main<br/>Production]
 
-| From | To | Allowed |
-|---|---|---|
-| `feature/*` | `dev` | ✅ Yes |
-| `bugfix/*` | `dev` | ✅ Yes |
-| `hotfix/*` | `dev` | ✅ Yes |
-| `docs/*` | `dev` | ✅ Yes |
-| `refactor/*` | `dev` | ✅ Yes |
-| `dev` | `rel` | ✅ Yes |
-| `rel` | `main` | ✅ Yes |
-| `feature/*` | `rel` | ❌ Blocked |
-| `feature/*` | `main` | ❌ Blocked |
-| `dev` | `main` | ❌ Blocked |
-| Any other | Anywhere | ❌ Blocked |
+    F -->|PR Only| DEV
+    B -->|PR Only| DEV
+    H -->|PR Only| DEV
+    D -->|PR Only| DEV
+    R -->|PR Only| DEV
+    RV -->|PR Only| DEV
 
-### Branch Naming Rules
-
-Temporary branches **must** follow one of these prefixes:
-
-```
-feature/   →  New features
-bugfix/    →  Bug fixes
-hotfix/    →  Critical production fixes
-docs/      →  Documentation changes only
-refactor/  →  Code restructuring (no behavior change)
+    DEV -->|Release PR| REL
+    REL -->|Production PR| MAIN
 ```
 
-**Examples of valid names:**
-```
-feature/patient-otp-login
-bugfix/payment-timeout-fix
-hotfix/critical-auth-bypass
-docs/api-documentation
-refactor/emergency-controller
-```
+### Core Branches
+| Branch | Role | Allowed Source Branches | Description |
+| :--- | :--- | :--- | :--- |
+| **`main`** | Production | `rel` only | Stable production release branch. Direct pushes and non-`rel` PRs are blocked. |
+| **`rel`** | Staging / Release Candidate | `dev` only | Pre-production testing and QA. Only accepts release PRs from `dev`. |
+| **`dev`** | Integration / Development | `feature/*`, `bugfix/*`, `hotfix/*`, `docs/*`, `refactor/*`, `revert/*` | Main active development branch where feature work is integrated. |
 
-**Examples of invalid names that will be rejected:**
-```
-wip/something
-my-branch
-fix-stuff
-FEATURE-login
-test123
-```
+### Supporting Branch Prefixes
+Every branch created in this repository **must** start with one of the following prefixes (enforced by automated CI):
+- `feature/*` — New functionality or user stories
+- `bugfix/*` — Bug fixes during active development
+- `hotfix/*` — Urgent fixes
+- `refactor/*` — Architectural or code cleanup without feature changes
+- `docs/*` — Documentation changes
+- `chore/*` — Tooling, dependency updates, or configuration
+- `release/*` — Release preparation branches
+- `revert/*` & `revert-*` — Reverting previous commits or PRs (`revert-*` is allowed for GitHub UI auto-reverts)
 
 ---
 
-## 💻 Developer Git Cheatsheet
+## 2. CI/CD Automated Pipelines (`.github/workflows`)
 
-Here are the exact terminal commands developers should use to follow the SwasthSetu governance rules:
+Our CI/CD pipelines automatically validate branch names, enforce PR promotion paths, and scan for security vulnerabilities on every push and pull request.
 
-### 1. Cut a new feature branch from `dev`
-Always ensure your local `dev` branch is completely up to date before branching.
+```mermaid
+flowchart TD
+    A[Git Push / Create Branch] --> B[Validate Branch Name CI]
+    A --> C[PR Created / Updated]
+    C --> D[Validate Pull Request CI]
+    C --> E[Repository Security Scan CI]
+
+    B -->|Valid Prefix| OK1[✅ Pass]
+    B -->|Invalid Name| ERR1[❌ Fail Build]
+
+    D -->|Valid Promotion Path| OK2[✅ Pass]
+    D -->|Invalid PR Target| ERR2[❌ Reject PR]
+
+    E -->|No Secrets / Keys| OK3[✅ Pass]
+    E -->|Secret or .env Detected| ERR3[❌ Block PR]
+```
+
+### 1. Branch Name Validator ([`branch-name.yml`](./workflows/branch-name.yml))
+- **Trigger**: Every pull request event (`on: pull_request`).
+- **Validation**: Checks that the branch name matches allowed regex prefixes (`feature/`, `bugfix/`, `hotfix/`, `refactor/`, `docs/`, `revert/`, `revert-*`, or core branches `dev`, `rel`, `main`).
+- **Result**: Fails CI immediately if a branch is created with an arbitrary or unstructured name.
+
+### 2. Pull Request Flow Validator ([`validate-pr.yml`](./workflows/validate-pr.yml))
+- **Trigger**: `pull_request` (`opened`, `edited`, `synchronize`, `reopened`).
+- **Validation**: Enforces strict promotional paths:
+  - `feature/*`, `bugfix/*`, `hotfix/*`, `docs/*`, `refactor/*`, `revert/*` → **must target `dev`**
+  - `dev` → **must target `rel`**
+  - `rel` → **must target `main`**
+- **Result**: Any cross-environment PR (e.g., `feature/login` directly to `main` or `rel`) is rejected by GitHub Actions.
+
+### 3. Repository Security Scanner ([`security.yml`](./workflows/security.yml))
+- **Trigger**: `push` and `pull_request` targeting `dev`, `rel`, `main`.
+- **Validation**: Scans all repository files (excluding `.git`, `.github`, `node_modules`, `dist`, `build`) for leaked secrets and sensitive files:
+  - Accidentally committed `.env` files
+  - Private SSH / RSA / EC Keys (`BEGIN RSA PRIVATE KEY`, etc.)
+  - GitHub Personal Access Tokens (`ghp_`, `gho_`, etc.)
+  - Azure Storage Connection Strings
+  - OpenAI API Keys (`sk-...`)
+  - AWS Access Keys & Service Account Credentials
+- **Result**: Fails the security check and flags the PR if any credential or `.env` file is detected.
+
+### 4. Project Health Check ([`test.yml`](./workflows/test.yml))
+- **Trigger**: `push` and `pull_request` targeting `dev`, `rel`, `main`.
+- **Validation**: Confirms GitHub Actions runner operational status, Node.js 20 setup, presence of required project paths (`backend/`, `frontend/`, `package.json`, `.gitignore`, `.env.example`, `CODEOWNERS`, `PULL_REQUEST_TEMPLATE.md`), root `package.json` JSON validity, and critical `.gitignore` exclusions.
+- **Result**: Fails and blocks pipeline if repository structure is incomplete or `package.json` is corrupted.
+
+---
+
+## 3. Standard CI/CD Developer Workflow
+
+### Step 1: Start from the latest `dev` branch
+Always branch off the latest `dev` branch before starting work:
 ```bash
 git checkout dev
 git pull origin dev
-git checkout -b feature/your-feature-name
 ```
 
-### 2. Push and Merge into `dev`
-Once your code is ready, push it up and open a Pull Request targeting `dev`.
+### Step 2: Create a compliant topic branch
+Use an allowed prefix (`feature/`, `bugfix/`, `hotfix/`, `refactor/`, `docs/`, `chore/`):
 ```bash
-git add .
-git commit -m "feat: added new awesome feature"
-git push origin feature/your-feature-name
+git checkout -b feature/doctor-onboarding-ui dev
 ```
-*(After pushing, go to GitHub and open a Pull Request targeting the `dev` branch. Wait for CI checks and approvals.)*
 
-### 3. Promote `dev` to `rel` (Full Release)
-When all features in `dev` are stable and ready for QA, merge `dev` directly into `rel`.
+### Step 3: Write code & test locally
+Make sure your changes build and run cleanly locally before committing:
 ```bash
-git checkout rel
-git pull origin rel
-git merge origin/dev
-git push origin rel
-```
-*(Alternatively, you can open a PR on GitHub from `dev` → `rel`)*
+# Check status and staged files
+git status
 
-### 4. Cherry-Pick a specific feature to `rel` (Partial Release)
-If `dev` contains several unfinished features, but you **only** want to push your specific feature to `rel`, you must use `cherry-pick`.
+# Add files (avoid `git add .` to prevent staging .env or secrets)
+git add frontend/src/components/ backend/src/controllers/
+
+# Commit with a clear descriptive message
+git commit -m "feat: implement doctor basic info and document upload steps"
+```
+
+### Step 4: Keep your branch up to date with `dev`
+If other developers merged changes into `dev`, update your branch before pushing:
 ```bash
-# 1. Find the commit hash of your feature in dev
-git log dev --oneline
-
-# 2. Checkout rel and make sure it's updated
-git checkout rel
-git pull origin rel
-
-# 3. Cherry-pick only your specific commit(s)
-git cherry-pick <your-commit-hash>
-
-# 4. Push the cherry-picked feature to rel
-git push origin rel
+git fetch origin
+git rebase origin/dev
+# Or if you prefer merging:
+# git merge origin/dev
 ```
 
----
+### Step 5: Push your branch to remote
+```bash
+git push -u origin feature/doctor-onboarding-ui
+```
 
-## ⚙️ GitHub Actions Workflows
-
-All workflows live in [`.github/workflows/`](./workflows/).
-
-### `validate-pr.yml` — PR Target Branch Validator
-- **Trigger**: Every Pull Request opened or updated
-- **Purpose**: Enforces the allowed merge flow above
-- **Result**: Fails if a PR targets the wrong branch (e.g., `feature/* → main`)
-
-### `branch-name.yml` — Branch Name Validator
-- **Trigger**: Every Pull Request opened or updated
-- **Purpose**: Rejects branches that don't follow the naming convention
-- **Result**: Fails if the source branch doesn't start with an allowed prefix
-
-### `security.yml` — Secret & Credential Scanner
-- **Trigger**: Every push and every Pull Request
-- **Purpose**: Scans committed files for accidentally exposed secrets
-- **Detects**: `.env` files, private keys, GitHub tokens, Azure connection strings, OpenAI keys
-- **Result**: Fails and blocks the PR/push if any secret pattern is found
-
-### `test.yml` — Proof-of-Life Test
-- **Trigger**: Every push and every Pull Request
-- **Purpose**: Confirms GitHub Actions is operational and the project structure is valid
-- **Result**: Passes when environment is healthy
-
-### `node.js.yml` — Node.js CI (Legacy)
-- **Trigger**: Push/PR to `main`
-- **Purpose**: Runs `npm ci` and `npm test` across multiple Node.js versions
-- **Note**: Retained from original repo setup
+### Step 6: Open a Pull Request to `dev`
+1. On GitHub, open a Pull Request from `feature/doctor-onboarding-ui` → `dev`.
+2. Fill out all sections in the **Pull Request Template** ([`PULL_REQUEST_TEMPLATE.md`](./PULL_REQUEST_TEMPLATE.md)).
+3. **Code Owners** ([`CODEOWNERS`](./CODEOWNERS)) are automatically requested for review.
+4. Confirm that all automated GitHub Actions checks pass:
+   - ✅ **Validate Branch Name**
+   - ✅ **Validate Pull Request**
+   - ✅ **Repository Security Scan**
+   - ✅ **Project Health Check**
 
 ---
 
-## 📖 Full Documentation
+## 4. Release Promotion Flow (`dev` → `rel` → `main`)
 
-For detailed guides, see the [`docs/`](../docs/) folder:
+### Promoting to Staging (`rel`)
+When a milestone or sprint is ready for QA/testing:
+```bash
+# 1. Ensure dev is up to date
+git checkout dev
+git pull origin dev
 
-| Document | Description |
-|---|---|
-| [`BRANCHING_STRATEGY.md`](../docs/BRANCHING_STRATEGY.md) | Full branch hierarchy, naming rules, and merge policies |
-| [`DEVELOPMENT_WORKFLOW.md`](../docs/DEVELOPMENT_WORKFLOW.md) | End-to-end developer workflow from setup to PR merge |
-| [`RELEASE_PROCESS.md`](../docs/RELEASE_PROCESS.md) | QA, production release process, and rollback strategy |
+# 2. Push or create a Pull Request from `dev` -> `rel` on GitHub
+```
+*The `Validate Pull Request` check will verify `dev -> rel` and allow the PR.*
 
----
-
-## 🛡️ Code Ownership
-
-The [`CODEOWNERS`](./CODEOWNERS) file maps repository paths to responsible reviewers.
-
-| Path | Owner |
-|---|---|
-| `frontend/` | Frontend Lead |
-| `backend/` | Backend Lead |
-| `.github/` | DevOps Lead |
-| `docs/` | Project Lead |
-| `*` (everything else) | Repository Owner |
-
-> To update owners, edit [`CODEOWNERS`](./CODEOWNERS) and replace `@OejaSwasthSetu` with specific GitHub usernames.
+### Promoting to Production (`main`)
+Once QA is signed off on `rel`:
+```bash
+# 1. Open a Pull Request from `rel` -> `main` on GitHub
+```
+*The `Validate Pull Request` check will verify `rel -> main` and allow the production release.*
 
 ---
 
-## 🔐 Security Policy
+## 5. Essential Git Commands Cheat Sheet
 
-- **No secrets in code** — The `security.yml` workflow scans every push
-- **No direct pushes to `main` or `rel`** — All changes must go through PRs
-- **All PRs require a code owner review** — Enforced via `CODEOWNERS` + branch protection
-- **Report vulnerabilities** privately to the repository administrators — do NOT open a public issue
-
----
-
-## 🤝 Contributing
-
-1. Create a branch following the naming convention above
-2. Make your changes (never touch application code without a linked issue)
-3. Open a Pull Request — fill in **all sections** of the PR template
-4. Wait for CI workflows to pass (all green)
-5. Request a review from the appropriate code owner
-6. Address all review comments before merging
+| Task | Command |
+| :--- | :--- |
+| **Switch to `dev` & update** | `git checkout dev && git pull origin dev` |
+| **Create a valid feature branch** | `git checkout -b feature/<name> dev` |
+| **Create a bugfix branch** | `git checkout -b bugfix/<name> dev` |
+| **Check repository status** | `git status` |
+| **Stage specific files** | `git add <filepath>` |
+| **Commit changes** | `git commit -m "type: description"` |
+| **Push new branch & set upstream** | `git push -u origin feature/<name>` |
+| **Rebase feature branch on `dev`** | `git fetch origin && git rebase origin/dev` |
+| **View branch history** | `git log --oneline -n 10` |
+| **Check remote branches** | `git branch -a` |
+| **Delete local merged branch** | `git branch -d feature/<name>` |
 
 ---
 
-*Last updated: July 2026 | Maintained by the SwasthSetu DevOps Team*
+## 6. What to Do If a CI/CD Check Fails
+
+1. **`❌ Invalid branch name`**
+   - **Reason**: Your branch does not start with an allowed prefix.
+   - **Fix**: Rename your local branch and push again:
+     ```bash
+     git branch -m feature/my-correct-branch-name
+     git push origin -u feature/my-correct-branch-name
+     ```
+2. **`❌ Invalid Pull Request!`**
+   - **Reason**: You opened a PR targeting the wrong base branch (e.g., `feature/...` → `main`).
+   - **Fix**: Edit the Pull Request on GitHub and change the target base branch to **`dev`**.
+3. **`::error::.env file detected` / Security Scan Failure**
+   - **Reason**: A `.env` file, private key, or secret token was committed.
+   - **Fix**:
+     ```bash
+     # Remove the .env file from git tracking without deleting it locally
+     git rm --cached .env
+     git commit -m "chore: remove untracked .env file"
+     git push origin <your-branch>
+     ```

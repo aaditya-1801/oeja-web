@@ -90,7 +90,7 @@ No manual work should be required.
 # Folder Structure
 
 ```
-SwasthSetu/
+OejaSwasthSetu/
 
 │
 ├── frontend/

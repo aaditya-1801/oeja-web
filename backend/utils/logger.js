@@ -1,5 +1,5 @@
 /**
- * Lightweight structured logger for SwasthSetu backend.
+ * Lightweight structured logger for OejaSwasthSetu backend.
  *
  * - In production (NODE_ENV=production): outputs a single JSON line per entry.
  * - In development: outputs a colour-coded, human-readable format.

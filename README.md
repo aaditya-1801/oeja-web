@@ -1,4 +1,4 @@
-# SwasthSetu
+# OejaSwasthSetu
 Healthcare platform
 
 > A digital health platform connecting patients, doctors, and healthcare partners.
@@ -117,4 +117,4 @@ cd ../frontend && npm install
 
 ---
 
-*OejaSwasthSetu — Oeja Health Technologies | Repository maintained by the SwasthSetu DevOps Team*
+*OejaSwasthSetu — Oeja Health Technologies | Repository maintained by the OejaSwasthSetu DevOps Team*
