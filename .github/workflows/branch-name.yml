@@ -12,6 +12,8 @@
 #   hotfix/    → Critical production fixes
 #   docs/      → Documentation-only changes
 #   refactor/  → Code restructuring without behavior change
+#   chore/     → Tooling, scripts, dependencies, or configuration
+#   release/   → Release preparation
 #   revert/    → Reverting previous commits/PRs
 #   revert-*   → GitHub UI auto-generated reverts
 #
@@ -80,7 +82,7 @@ jobs:
 
           # ── Check against allowed prefixes ───────────────────────────────────
           VALID=false
-          ALLOWED_PREFIXES=("feature/" "bugfix/" "hotfix/" "docs/" "refactor/" "revert/" "revert-")
+          ALLOWED_PREFIXES=("feature/" "bugfix/" "hotfix/" "docs/" "refactor/" "chore/" "release/" "revert/" "revert-")
 
           for PREFIX in "${ALLOWED_PREFIXES[@]}"; do
             if [[ "$BRANCH" == ${PREFIX}* ]]; then

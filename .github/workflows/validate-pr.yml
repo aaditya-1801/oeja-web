@@ -12,6 +12,8 @@
 #   hotfix/*    → dev    ✅
 #   docs/*      → dev    ✅
 #   refactor/*  → dev    ✅
+#   chore/*     → dev    ✅
+#   release/*   → dev    ✅
 #   revert/*    → dev    ✅
 #   revert-*    → ANY    ✅ (GitHub UI Revert Exception)
 #   dev         → rel    ✅
@@ -74,6 +76,8 @@ jobs:
                [[ "$SOURCE" == hotfix/* ]]  || \
                [[ "$SOURCE" == docs/* ]]    || \
                [[ "$SOURCE" == refactor/* ]]|| \
+               [[ "$SOURCE" == chore/* ]]   || \
+               [[ "$SOURCE" == release/* ]] || \
                [[ "$SOURCE" == revert/* ]]; then
               VALID=true
               echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
@@ -117,6 +121,8 @@ jobs:
             echo "    hotfix/*   → dev"
             echo "    docs/*     → dev"
             echo "    refactor/* → dev"
+            echo "    chore/*    → dev"
+            echo "    release/*  → dev"
             echo "    revert/*   → dev"
             echo "    revert-*   → any (main/rel/dev)"
             echo "    dev        → rel"
