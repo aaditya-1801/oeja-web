@@ -17,6 +17,20 @@ if (-not $ShouldStartBackend) {
     return
 }
 
+# ── Auto-initialize .env if missing ─────────────────────────────────────────
+$envPath = Join-Path $BackendPath ".env"
+$envExamplePath = Join-Path $BackendPath ".env.example"
+if (-not (Test-Path $envPath) -and (Test-Path $envExamplePath)) {
+    Write-Log "Missing backend .env detected: Creating from .env.example..." "WARN"
+    Copy-Item $envExamplePath $envPath
+}
+
+# ── Auto-install dependencies if node_modules is missing ────────────────────
+if (-not (Test-Path (Join-Path $BackendPath "node_modules"))) {
+    Write-Log "First run detected: Installing Backend dependencies (this may take a minute)..." "WARN"
+    Start-Process -FilePath "npm.cmd" -ArgumentList "install" -WorkingDirectory $BackendPath -Wait -NoNewWindow
+}
+
 $Runtime.BackendProcess = Start-Process powershell `
     -WorkingDirectory $BackendPath `
     -ArgumentList "-Command", "npm run dev" `
