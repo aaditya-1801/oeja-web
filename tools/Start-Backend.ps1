@@ -31,6 +31,12 @@ if (-not (Test-Path (Join-Path $BackendPath "node_modules"))) {
     Start-Process -FilePath "npm.cmd" -ArgumentList "install" -WorkingDirectory $BackendPath -Wait -NoNewWindow
 }
 
+# ── Auto-seed demo accounts (idempotent) ────────────────────────────────────
+if (Test-Path (Join-Path $BackendPath "scripts\seed-demo.mjs")) {
+    Write-Log "Ensuring demo accounts are seeded in MongoDB..." "INFO"
+    Start-Process -FilePath "npm.cmd" -ArgumentList "run seed" -WorkingDirectory $BackendPath -Wait -NoNewWindow
+}
+
 $Runtime.BackendProcess = Start-Process powershell `
     -WorkingDirectory $BackendPath `
     -ArgumentList "-Command", "npm run dev" `
