@@ -17,7 +17,7 @@ function Write-Log {
 
     $LogMessage = "$TimeStamp [$Level] $Message"
 
-    Add-Content -Path $LogFile -Value $LogMessage
+    Add-Content -Path $LogFile -Value $LogMessage -ErrorAction SilentlyContinue
 
     Write-Host $LogMessage
 }
