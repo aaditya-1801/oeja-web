@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SwasthSetu System Architecture Diagram</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --text: #0f172a;
+      --z-client-bg: #e0f2fe; --z-client-border: #38bdf8;
+      --z-gateway-bg: #f3e8ff; --z-gateway-border: #c084fc;
+      --z-core-bg: #dcfce7; --z-core-border: #4ade80;
+      --z-data-bg: #f1f5f9; --z-data-border: #94a3b8;
+      --z-ext-bg: #ffedd5; --z-ext-border: #fb923c;
+    }
+    body { background: var(--bg); font-family: 'Inter', sans-serif; padding: 40px; margin: 0; }
+    .wrapper { max-width: 1400px; margin: 0 auto; background: white; padding: 40px; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,0.05); }
+    
+    .header { text-align: center; margin-bottom: 50px; }
+    .header h1 { font-size: 32px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 1px; border-bottom: 3px solid #0ea5e9; display: inline-block; padding-bottom: 8px; }
+    .header p { color: #64748b; font-size: 15px; margin-top: 12px; }
+    
+    .zone { border: 2px dashed; border-radius: 12px; padding: 35px 25px 25px; position: relative; margin-bottom: 25px; }
+    .zone-title { position: absolute; top: -14px; left: 20px; background: white; padding: 4px 14px; font-size: 12px; font-weight: 800; text-transform: uppercase; border-radius: 20px; border: 2px solid; }
+    
+    .z-client { background: var(--z-client-bg); border-color: var(--z-client-border); }
+    .z-client .zone-title { color: #0284c7; border-color: var(--z-client-border); }
+    
+    .z-gateway { background: var(--z-gateway-bg); border-color: var(--z-gateway-border); }
+    .z-gateway .zone-title { color: #9333ea; border-color: var(--z-gateway-border); }
+    
+    .z-core { background: var(--z-core-bg); border-color: var(--z-core-border); }
+    .z-core .zone-title { color: #16a34a; border-color: var(--z-core-border); }
+    
+    .z-data { background: var(--z-data-bg); border-color: var(--z-data-border); }
+    .z-data .zone-title { color: #475569; border-color: var(--z-data-border); }
+    
+    .z-ext { background: var(--z-ext-bg); border-color: var(--z-ext-border); }
+    .z-ext .zone-title { color: #ea580c; border-color: var(--z-ext-border); }
+    
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .grid-1 { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    
+    .middle-section { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 30px; margin-bottom: 30px; }
+    
+    .comp { background: white; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; box-shadow: 0 4px 6px rgba(0,0,0,0.02); display: flex; align-items: flex-start; gap: 14px; z-index: 2; position: relative; transition: transform 0.2s, box-shadow 0.2s; }
+    .comp:hover { transform: translateY(-3px); box-shadow: 0 8px 15px rgba(0,0,0,0.06); }
+    .icon-box { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; color: white; flex-shrink: 0; }
+    .comp-text h4 { font-size: 14px; font-weight: 800; color: #0f172a; margin-bottom: 6px; line-height: 1.2; }
+    .comp-text p { font-size: 12px; color: #64748b; line-height: 1.4; }
+    
+    .ic-client { background: #0ea5e9; }
+    .ic-gate { background: #a855f7; }
+    .ic-core { background: #22c55e; }
+    .ic-data { background: #64748b; }
+    .ic-ext { background: #f59e0b; }
+    
+  </style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="header">
+    <h1><i class="fa-solid fa-sitemap" style="color:#0ea5e9; margin-right:12px;"></i>SwasthSetu System Topology</h1>
+    <p>Component-Level Microservices & Infrastructure Map</p>
+  </div>
+  
+  <div class="zone z-client" id="zone-client">
+    <div class="zone-title">1. Client Tier</div>
+    <div class="grid-3">
+      <div class="comp" id="c-patient">
+        <div class="icon-box ic-client"><i class="fa-solid fa-laptop-medical"></i></div>
+        <div class="comp-text"><h4>Patient & Volunteer Portal</h4><p>React Web App. Self-registration, Bookings, Emergency SOS trigger.</p></div>
+      </div>
+      <div class="comp" id="c-doctor">
+        <div class="icon-box ic-client"><i class="fa-solid fa-user-doctor"></i></div>
+        <div class="comp-text"><h4>Doctor & Partner Portal</h4><p>React Web App. Protected by Admin approval workflow. Schedule manager.</p></div>
+      </div>
+      <div class="comp" id="c-admin">
+        <div class="icon-box ic-client"><i class="fa-solid fa-mobile-screen-button"></i></div>
+        <div class="comp-text"><h4>Mobile Application</h4><p>React Native App (Upcoming). API consumption with full feature parity.</p></div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="middle-section">
+    <div class="zone z-gateway" id="zone-gateway">
+      <div class="zone-title">2. API Gateway</div>
+      <div class="grid-1">
+        <div class="comp" id="c-tunnel">
+          <div class="icon-box ic-gate"><i class="fa-solid fa-network-wired"></i></div>
+          <div class="comp-text"><h4>Cloudflare Tunnel</h4><p>DNS resolution, HTTPS wrapper, Local proxy.</p></div>
+        </div>
+        <div class="comp" id="c-auth">
+          <div class="icon-box ic-gate"><i class="fa-solid fa-shield-halved"></i></div>
+          <div class="comp-text"><h4>Express Auth Engine</h4><p>JWT Validation, RBAC checks, Approval Status Guards.</p></div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="zone z-core" id="zone-core">
+      <div class="zone-title">3. Core Backend Services (Node.js)</div>
+      <div class="grid-2">
+        <div class="comp" id="c-appt">
+          <div class="icon-box ic-core"><i class="fa-solid fa-calendar-check"></i></div>
+          <div class="comp-text"><h4>Appointments Service</h4><p>Booking logic, status management, Zoom link creation.</p></div>
+        </div>
+        <div class="comp" id="c-emerg">
+          <div class="icon-box ic-core"><i class="fa-solid fa-truck-medical"></i></div>
+          <div class="comp-text"><h4>Emergency SOS Engine</h4><p>GeoSpatial 2D routing, 5/10/20km escalation tiers.</p></div>
+        </div>
+        <div class="comp" id="c-med">
+          <div class="icon-box ic-core"><i class="fa-solid fa-file-medical"></i></div>
+          <div class="comp-text"><h4>Medical Records Logic</h4><p>Prescriptions, Lab Reports, Strict Access Control logic.</p></div>
+        </div>
+        <div class="comp" id="c-socket">
+          <div class="icon-box ic-core"><i class="fa-solid fa-bolt"></i></div>
+          <div class="comp-text"><h4>Real-Time Coordinator</h4><p>Socket.io live push notifications and AI Chat sessions.</p></div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="zone z-ext" id="zone-ext">
+      <div class="zone-title">5. External & AI</div>
+      <div class="grid-1">
+        <div class="comp" id="c-ai">
+          <div class="icon-box ic-ext"><i class="fa-solid fa-robot"></i></div>
+          <div class="comp-text"><h4>FastAPI AI Service</h4><p>Python Microservice for skin disease detection.</p></div>
+        </div>
+        <div class="comp" id="c-pay">
+          <div class="icon-box ic-ext"><i class="fa-solid fa-credit-card"></i></div>
+          <div class="comp-text"><h4>Razorpay API</h4><p>Order creation and HMAC-SHA256 signature verification.</p></div>
+        </div>
+        <div class="comp" id="c-zoom">
+          <div class="icon-box ic-ext"><i class="fa-solid fa-video"></i></div>
+          <div class="comp-text"><h4>Zoom API</h4><p>Telemedicine meetings.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="zone z-data" id="zone-data" style="max-width: 66%; margin: 0 auto;">
+    <div class="zone-title">4. Infrastructure & Storage</div>
+    <div class="grid-2">
+      <div class="comp" id="c-mongo">
+        <div class="icon-box ic-data"><i class="fa-solid fa-database"></i></div>
+        <div class="comp-text"><h4>MongoDB</h4><p>Primary Database (Mongoose ODM). Stores Users, Records.</p></div>
+      </div>
+      <div class="comp" id="c-cloud">
+        <div class="icon-box ic-data"><i class="fa-solid fa-cloud-arrow-up"></i></div>
+        <div class="comp-text"><h4>Cloudinary</h4><p>Cloud Document & Image Storage via Multer.</p></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leader-line/1.0.7/leader-line.min.js"></script>
+<script>
+  window.addEventListener('load', function() {
+    const lines = [];
+    
+    // Connect zones/components
+    lines.push(new LeaderLine(document.getElementById('zone-client'), document.getElementById('zone-gateway'), { color: '#94a3b8', size: 2, path: 'straight', endSocket: 'top' }));
+    
+    lines.push(new LeaderLine(document.getElementById('zone-gateway'), document.getElementById('zone-core'), { color: '#94a3b8', size: 2, path: 'straight' }));
+    
+    lines.push(new LeaderLine(document.getElementById('zone-core'), document.getElementById('zone-data'), { color: '#94a3b8', size: 2, path: 'straight', endSocket: 'top' }));
+    
+    lines.push(new LeaderLine(document.getElementById('zone-core'), document.getElementById('c-ai'), { color: '#fb923c', size: 2, path: 'straight', dash: true, endSocket: 'left' }));
+    
+    lines.push(new LeaderLine(document.getElementById('zone-core'), document.getElementById('c-pay'), { color: '#fb923c', size: 2, path: 'straight', dash: true, endSocket: 'left' }));
+    
+    lines.push(new LeaderLine(document.getElementById('zone-core'), document.getElementById('c-zoom'), { color: '#fb923c', size: 2, path: 'straight', dash: true, endSocket: 'left' }));
+    
+    window.addEventListener('resize', function() {
+      lines.forEach(line => line.position());
+    });
+  });
+</script>
+</body>
+</html>

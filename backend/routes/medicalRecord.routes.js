@@ -11,6 +11,7 @@ import {
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
 import upload from '../middleware/upload.js';
+import logger from '../utils/logger.js';
 
 const router = express.Router();
 
@@ -21,10 +22,10 @@ router.post('/', protect, authorizeRoles('Doctor'), createMedicalRecord);
 router.get('/patient/:patientId', protect, authorizeRoles('Doctor', 'Patient', 'Admin'), getPatientRecords);
 
 // Patient uploads a record
-router.post('/upload', protect, (req, res, next) => {
+router.post('/upload', protect, authorizeRoles('Patient'), (req, res, next) => {
   upload.single("file")(req, res, (err) => {
     if (err) {
-      console.error("MULTER/CLOUDINARY ERROR:", err); // This will show exact error
+      logger.error('Upload error', { error: err });
       return res.status(500).json({ message: err.message });
     }
     next();

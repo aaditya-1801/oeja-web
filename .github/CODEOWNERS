@@ -1,0 +1,78 @@
+# =============================================================================
+# CODEOWNERS — SwasthSetu (OejaSwasthSetu/Oeja-Web-Application)
+# =============================================================================
+#
+# This file defines who is automatically requested to review pull requests
+# when files in the corresponding paths are changed.
+#
+# GitHub enforces these reviews before a PR can be merged (when branch
+# protection rules require "Code owner review").
+#
+# Syntax:
+#   <path-pattern>   <github-username-or-team>
+#
+# Patterns are evaluated from top to bottom. The LAST matching rule wins.
+#
+# Ownership:
+#   @OejaSwasthSetu  — Organisation owner / admin (fallback approver for ALL paths)
+#   @Prabhat01-Y     — Repository maintainer (primary day-to-day reviewer)
+#
+# IMPORTANT — How multiple owners work:
+#   GitHub requires ANY ONE of the listed owners to approve.
+#   This means @OejaSwasthSetu can approve any PR when @Prabhat01-Y is unavailable.
+#   Both are listed on every path to ensure there is always a fallback.
+#
+# Reference: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# DEFAULT OWNER
+# Covers every file not matched by a more specific rule below.
+# Primary reviewer: @Prabhat01-Y
+# Fallback approver: @OejaSwasthSetu (either one can approve)
+# -----------------------------------------------------------------------------
+*                           @OejaSwasthSetu @Prabhat01-Y
+
+
+# -----------------------------------------------------------------------------
+# FRONTEND
+# All files inside the frontend/ directory.
+# -----------------------------------------------------------------------------
+frontend/                   @OejaSwasthSetu @Prabhat01-Y
+
+
+# -----------------------------------------------------------------------------
+# BACKEND
+# All files inside the backend/ directory.
+# -----------------------------------------------------------------------------
+backend/                    @OejaSwasthSetu @Prabhat01-Y
+
+
+# -----------------------------------------------------------------------------
+# GITHUB GOVERNANCE FILES
+# Workflow YAMLs, this file, and templates require both the org admin AND
+# the maintainer to approve — no governance rule changes without both sign-offs.
+# -----------------------------------------------------------------------------
+.github/                    @OejaSwasthSetu @Prabhat01-Y
+
+
+# -----------------------------------------------------------------------------
+# DOCUMENTATION
+# All markdown docs under docs/ reviewed by the maintainer.
+# Fallback: @OejaSwasthSetu can approve when maintainer is unavailable.
+# -----------------------------------------------------------------------------
+docs/                       @OejaSwasthSetu @Prabhat01-Y
+
+
+# -----------------------------------------------------------------------------
+# ROOT CONFIGURATION FILES
+# package.json, docker-compose.yml, .gitignore, etc.
+# These affect the entire project — maintainer review required.
+# Fallback: @OejaSwasthSetu can approve when maintainer is unavailable.
+# -----------------------------------------------------------------------------
+*.json                      @OejaSwasthSetu @Prabhat01-Y
+*.yml                       @OejaSwasthSetu @Prabhat01-Y
+*.yaml                      @OejaSwasthSetu @Prabhat01-Y
+.gitignore                  @OejaSwasthSetu @Prabhat01-Y
+docker-compose.yml          @OejaSwasthSetu @Prabhat01-Y

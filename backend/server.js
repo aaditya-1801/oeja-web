@@ -2,28 +2,149 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
+import helmet from 'helmet';
+import crypto from 'crypto';
 import http from 'http'; // Required for Socket.io
 import connectDB from './config/db.js';
 import appRoutes from './routes/index.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
+import logger from './utils/logger.js';
 
 // Load environment variables
-dotenv.config({ path: '../backend-.env' });
+dotenv.config();
+
+// ── Startup: validate critical environment variables ──────────────────────────
+// A missing JWT_SECRET produces confusing "invalid signature" errors at runtime.
+// Catching it here provides an immediately actionable error message.
+if (!process.env.JWT_SECRET) {
+  logger.error('FATAL: JWT_SECRET is not set. Set it in your .env file before starting the server.');
+  process.exit(1);
+}
+
+// ── Process-level error guards ────────────────────────────────────────────────
+// Without these, an unhandled promise rejection or uncaught exception would
+// either silently crash the process (older Node) or emit a deprecation warning
+// but keep running in a potentially corrupt state (newer Node).
+
+process.on('uncaughtException', (err) => {
+  // Log synchronously, then exit — the process is in an undefined state.
+  logger.error('FATAL: Uncaught Exception — shutting down', { error: err });
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  // Log the rejection. In production you may want to exit; here we log and
+  // allow the global errorHandler to respond to the in-flight request if any.
+  logger.error('Unhandled Promise Rejection — consider exiting', {
+    reason: reason instanceof Error ? reason : String(reason),
+  });
+  // Exit so the process manager (PM2, Docker) can restart cleanly.
+  process.exit(1);
+});
+
 // Connect to MongoDB
 connectDB();
 
 const app = express();
-app.use(cors()); // allow all origins
+
+// ── Security Headers ─────────────────────────────────────────────────────────
+// Helmet sets a collection of HTTP response headers to help protect against
+// common web vulnerabilities (clickjacking, MIME-sniffing, XSS, etc.).
+app.use(helmet());
+
+// ── Development Security & CORS ─────────────────────────────────────────────
+if (process.env.NODE_ENV !== 'production') {
+  // 1. Prevent indexing by search engines (tunnels are public)
+  app.use((req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('X-Dev-Environment', 'true');
+    next();
+  });
+
+  // 2. Restrict CORS: only allow localhost and Cloudflare tunnels
+  const devCorsOptions = {
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, or Postman)
+      if (!origin) return callback(null, true);
+
+      const isLocalhost = origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1');
+      const isTunnel = origin.endsWith('.trycloudflare.com');
+
+      if (isLocalhost || isTunnel) {
+        callback(null, true);
+      } else {
+        logger.warn('Blocked cross-origin request in dev mode', { origin });
+        callback(new Error('CORS not allowed for this origin in dev mode'));
+      }
+    },
+    credentials: true
+  };
+  app.use(cors(devCorsOptions));
+} else {
+  // Production CORS — restrict to a comma-separated allowlist from the environment.
+  // Set ALLOWED_ORIGINS in your production .env, e.g.:
+  //   ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
+  const rawOrigins = process.env.ALLOWED_ORIGINS || '';
+  if (!rawOrigins) {
+    logger.warn('ALLOWED_ORIGINS is not set. No cross-origin requests will be allowed in production.');
+  }
+  const allowedOrigins = rawOrigins
+    .split(',')
+    .map(o => o.trim())
+    .filter(Boolean);
+
+  const prodCorsOptions = {
+    origin: (origin, callback) => {
+      // Allow server-to-server calls with no Origin header
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        logger.warn('Blocked cross-origin request in production', { origin });
+        callback(new Error(`CORS policy: origin '${origin}' is not allowed`));
+      }
+    },
+    credentials: true,
+  };
+  app.use(cors(prodCorsOptions));
+}
+// ────────────────────────────────────────────────────────────────────────────
 
 // --- MIDDLEWARE ---
-if (process.env.NODE_ENV === 'development') {
-  app.use(morgan('dev'));
+// Use IST timestamps for request logging so daily files match India Standard Time.
+const istMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const getISTDateString = () => {
+  const now = new Date();
+  const istOffsetMinutes = 5 * 60 + 30;
+  const utcTimestamp = now.getTime() + now.getTimezoneOffset() * 60000;
+  const istTimestamp = utcTimestamp + istOffsetMinutes * 60000;
+  const istDate = new Date(istTimestamp);
+
+  const day = String(istDate.getUTCDate()).padStart(2, '0');
+  const month = istMonths[istDate.getUTCMonth()];
+  const year = istDate.getUTCFullYear();
+  const hours = String(istDate.getUTCHours()).padStart(2, '0');
+  const minutes = String(istDate.getUTCMinutes()).padStart(2, '0');
+  const seconds = String(istDate.getUTCSeconds()).padStart(2, '0');
+
+  return `${day}/${month}/${year}:${hours}:${minutes}:${seconds} +0530`;
+};
+
+morgan.token('ist-date', getISTDateString);
+const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
+app.use(morgan(istCombinedFormat, { stream: logger.stream }));
+if (process.env.NODE_ENV !== 'production') {
+  app.use(morgan('dev')); // also keep the coloured dev output in the terminal
 }
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use("/uploads", express.static("uploads"));
+app.use((req, res, next) => {
+  req.id = req.headers['x-request-id'] || crypto.randomUUID();
+  next();
+});
+
+app.use(express.json({ limit: '50kb' }));
+app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 
 // --- ROUTES ---
 // Mount all routes from the Master Router (r0)
@@ -32,6 +153,12 @@ app.use('/api', appRoutes);
 app.get('/', (req, res) => {
   res.send('SwasthSetu API & Real-time Server is running...');
 });
+
+// Browsers automatically request /favicon.ico on every page load.
+// Without this handler it falls through to notFound and creates a
+// misleading [ERROR] log entry on every request. Returning 204 (No Content)
+// silently satisfies the browser without logging noise.
+app.get('/favicon.ico', (req, res) => res.sendStatus(204));
 
 // --- ERROR HANDLING ---
 app.use(notFound);
@@ -46,8 +173,36 @@ const io = initSocket(httpServer);
 
 const PORT = process.env.PORT || 5000;
 
+// Handle OS-level server errors (e.g. port already in use) before listen succeeds.
+httpServer.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    logger.error(`Port ${PORT} is already in use. Choose a different PORT in .env.`, { error: err });
+  } else {
+    logger.error('HTTP server error', { error: err });
+  }
+  process.exit(1);
+});
+
 // IMPORTANT: Listen on httpServer, NOT app
 httpServer.listen(PORT, () => {
-  console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
-  console.log(`Socket.io initialized and listening for events`);
+  logger.info('Server started', {
+    mode: process.env.NODE_ENV || 'development',
+    port: PORT,
+    sockets: 'Socket.io initialised',
+  });
 });
+
+// ── Graceful shutdown logging ─────────────────────────────────────────────
+// Capture stop events (SIGINT = Ctrl+C, SIGTERM = Stop-Oeja.ps1 kill)
+const gracefulShutdown = (signal) => {
+  logger.info(`Server stopping`, { signal, port: PORT });
+  httpServer.close(() => {
+    logger.info('Server stopped cleanly');
+    process.exit(0);
+  });
+  // Force exit after 5 s if connections don't drain
+  setTimeout(() => process.exit(1), 5000);
+};
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));

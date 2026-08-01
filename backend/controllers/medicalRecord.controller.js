@@ -5,6 +5,10 @@ import MedicalRecordAccess from '../models/MedicalRecordAccess.js';
 import AuditLog from '../models/AuditLog.js';
 import Notification from '../models/Notification.js';
 import Appointment from '../models/Appointment.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Create a new Medical Record / Prescription
 // @route   POST /api/medical-records
@@ -19,20 +23,20 @@ export const createMedicalRecord = async (req, res) => {
     }
 
     const record = await MedicalRecord.create({
-      patient: patientId,
-      doctor: doctor._id,
-      condition: diagnosis,
-      diagnosis: diagnosis,
+      patient:     patientId,
+      doctor:      doctor._id,
+      condition:   diagnosis,
+      diagnosis:   diagnosis,
       medications: medications,
-      notes: doctorNotes,
+      notes:       doctorNotes,
       doctorNotes: doctorNotes,
-      recordType: 'Prescription'
+      recordType:  'Prescription'
     });
 
     res.status(201).json({ message: 'Prescription saved successfully!', record });
   } catch (error) {
-    console.error("Record Creation Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('createMedicalRecord failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -43,6 +47,26 @@ export const getPatientRecords = async (req, res) => {
   try {
     const { patientId } = req.params;
 
+    if (req.user.role === 'Patient') {
+      const patient = await Patient.findOne({ user: req.user._id });
+      if (!patient || patient._id.toString() !== patientId) {
+        return res.status(403).json({ message: 'Forbidden: You can only access your own records.' });
+      }
+    } else if (req.user.role === 'Doctor') {
+      const doctor = await Doctor.findOne({ user: req.user._id });
+      if (!doctor) {
+        return res.status(403).json({ message: 'Forbidden: Doctor profile not found.' });
+      }
+      const accessRequest = await MedicalRecordAccess.findOne({
+        doctor:  doctor._id,
+        patient: patientId,
+        status:  'Approved'
+      });
+      if (!accessRequest) {
+        return res.status(403).json({ message: 'Forbidden: Access not approved by patient.' });
+      }
+    }
+
     const records = await MedicalRecord.find({ patient: patientId })
       .populate({
         path: 'doctor',
@@ -52,7 +76,8 @@ export const getPatientRecords = async (req, res) => {
 
     res.json(records);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPatientRecords failed', { patientId: req.params.patientId, userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -61,8 +86,13 @@ export const getPatientRecords = async (req, res) => {
 // @access  Private (Patient only)
 export const uploadMedicalRecord = async (req, res) => {
   try {
-    console.log("FILE RECEIVED:", req.file); 
-    console.log("CLOUDINARY CONFIG:", process.env.CLOUDINARY_CLOUD_NAME); 
+    // Debug-only logs removed from production. Use logger.debug which is
+    // a no-op in production to avoid leaking file metadata and config values.
+    logger.debug('Medical record upload received', {
+      hasFile:        !!req.file,
+      cloudinaryName: process.env.CLOUDINARY_CLOUD_NAME ? '(set)' : '(missing)',
+    });
+
     if (!req.file) {
       return res.status(400).json({ message: "No file uploaded" });
     }
@@ -77,29 +107,29 @@ export const uploadMedicalRecord = async (req, res) => {
       : `${req.protocol}://${req.get('host')}/${req.file.path.replace(/\\/g, '/')}`;
 
     const newRecord = await MedicalRecord.create({
-      patient: patient._id,
+      patient:    patient._id,
       fileUrl,
       recordType: "Uploaded Document",
-      diagnosis: "Uploaded Report",
+      diagnosis:  "Uploaded Report",
     });
 
     // Log the upload
     await AuditLog.create({
-      action: 'PATIENT_UPLOADED_RECORD',
-      performedBy: req.user._id,
+      action:        'PATIENT_UPLOADED_RECORD',
+      performedBy:   req.user._id,
       targetPatient: patient._id,
-      recordId: newRecord._id,
-      details: 'Patient uploaded a medical record'
+      recordId:      newRecord._id,
+      details:       'Patient uploaded a medical record'
     });
 
     res.status(201).json({
       message: "File uploaded & saved",
-      record: newRecord,
+      record:  newRecord,
     });
 
   } catch (error) {
-    console.error("Upload error:", error);
-    res.status(500).json({ message: error.message || "Upload failed" });
+    logger.error('uploadMedicalRecord failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -120,23 +150,23 @@ export const requestAccess = async (req, res) => {
       return res.status(404).json({ message: 'Patient not found' });
     }
 
-
-  // Check if doctor has existing or past appointment with patient
+    // Check if doctor has existing or past appointment with patient
     const hasAppointment = await Appointment.findOne({
-  doctor: doctor._id,
-  patient: patientId,
-  status: { $in: ['Completed', 'Confirmed', 'Scheduled'] }
-});
-
-if (!hasAppointment) {
-  return res.status(403).json({ 
-    message: 'You can only request access for patients with existing or past appointments.' 
-  });
-}
-    const existing = await MedicalRecordAccess.findOne({
-      doctor: doctor._id,
+      doctor:  doctor._id,
       patient: patientId,
-      status: 'Pending'
+      status:  { $in: ['Completed', 'Confirmed', 'Scheduled'] }
+    });
+
+    if (!hasAppointment) {
+      return res.status(403).json({
+        message: 'You can only request access for patients with existing or past appointments.'
+      });
+    }
+
+    const existing = await MedicalRecordAccess.findOne({
+      doctor:  doctor._id,
+      patient: patientId,
+      status:  'Pending'
     });
 
     if (existing) {
@@ -145,31 +175,31 @@ if (!hasAppointment) {
 
     // Create access request
     const accessRequest = await MedicalRecordAccess.create({
-      doctor: doctor._id,
+      doctor:  doctor._id,
       patient: patientId,
-      status: 'Pending'
+      status:  'Pending'
     });
 
     // Notify the patient
     await Notification.create({
       recipient: patient.user,
-      message: `Dr. ${req.user.firstName} ${req.user.lastName} has requested access to your medical records.`,
-      type: 'RecordAccessRequest',
+      message:   `Dr. ${req.user.firstName} ${req.user.lastName} has requested access to your medical records.`,
+      type:      'RecordAccessRequest',
       relatedId: accessRequest._id
     });
 
     // Log the action
     await AuditLog.create({
-      action: 'DOCTOR_REQUESTED_ACCESS',
-      performedBy: req.user._id,
+      action:        'DOCTOR_REQUESTED_ACCESS',
+      performedBy:   req.user._id,
       targetPatient: patientId,
-      details: `Doctor requested access to patient records`
+      details:       `Doctor requested access to patient records`
     });
 
     res.status(201).json({ message: 'Access request sent to patient', accessRequest });
   } catch (error) {
-    console.error("Request access error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('requestAccess failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -179,7 +209,7 @@ if (!hasAppointment) {
 export const respondToAccessRequest = async (req, res) => {
   try {
     const { requestId } = req.params;
-    const { status } = req.body; // 'Approved' or 'Rejected'
+    const { status }    = req.body; // 'Approved' or 'Rejected'
 
     if (!['Approved', 'Rejected'].includes(status)) {
       return res.status(400).json({ message: 'Status must be Approved or Rejected' });
@@ -192,31 +222,37 @@ export const respondToAccessRequest = async (req, res) => {
       return res.status(404).json({ message: 'Access request not found' });
     }
 
+    // Ownership check: ensure the logged-in patient owns this access request
+    const patient = await Patient.findOne({ user: req.user._id });
+    if (!patient || accessRequest.patient.toString() !== patient._id.toString()) {
+      return res.status(403).json({ message: 'Forbidden: You can only respond to your own access requests.' });
+    }
+
     // Update status
-    accessRequest.status = status;
+    accessRequest.status      = status;
     accessRequest.respondedAt = new Date();
     await accessRequest.save();
 
     // Notify the doctor
     await Notification.create({
       recipient: accessRequest.doctor.user._id,
-      message: `Your request to access patient records has been ${status}.`,
-      type: 'RecordAccessResponse',
+      message:   `Your request to access patient records has been ${status}.`,
+      type:      'RecordAccessResponse',
       relatedId: accessRequest._id
     });
 
     // Log the action
     await AuditLog.create({
-      action: `PATIENT_${status.toUpperCase()}_ACCESS`,
-      performedBy: req.user._id,
+      action:        `PATIENT_${status.toUpperCase()}_ACCESS`,
+      performedBy:   req.user._id,
       targetPatient: accessRequest.patient,
-      details: `Patient ${status.toLowerCase()} doctor's access request`
+      details:       `Patient ${status.toLowerCase()} doctor's access request`
     });
 
     res.json({ message: `Access request ${status}`, accessRequest });
   } catch (error) {
-    console.error("Respond access error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('respondToAccessRequest failed', { userId: req.user?._id, requestId: req.params.requestId, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -236,7 +272,8 @@ export const getAccessRequests = async (req, res) => {
 
     res.json(requests);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getAccessRequests failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -254,9 +291,9 @@ export const getApprovedPatientRecords = async (req, res) => {
 
     // Check if doctor has approved access
     const accessRequest = await MedicalRecordAccess.findOne({
-      doctor: doctor._id,
+      doctor:  doctor._id,
       patient: patientId,
-      status: 'Approved'
+      status:  'Approved'
     });
 
     if (!accessRequest) {
@@ -268,14 +305,15 @@ export const getApprovedPatientRecords = async (req, res) => {
 
     // Log the access
     await AuditLog.create({
-      action: 'DOCTOR_VIEWED_RECORDS',
-      performedBy: req.user._id,
+      action:        'DOCTOR_VIEWED_RECORDS',
+      performedBy:   req.user._id,
       targetPatient: patientId,
-      details: 'Doctor viewed patient medical records after approval'
+      details:       'Doctor viewed patient medical records after approval'
     });
 
     res.json(records);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getApprovedPatientRecords failed', { userId: req.user?._id, patientId: req.params.patientId, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };

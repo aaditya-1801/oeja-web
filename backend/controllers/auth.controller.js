@@ -3,8 +3,14 @@ import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import Partner from '../models/Partner.js';
 import Volunteer from '../models/Volunteer.js';
-import generateToken from '../utils/generateToken.js';
+import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
+import logger from '../utils/logger.js';
+
+// Helper: returns a safe error message for the client.
+// In production we never expose raw error messages which can leak schema/query details.
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 // @desc    Register a new user (and their specific role profile)
 // @route   POST /api/auth/register
@@ -51,12 +57,13 @@ export const registerUser = async (req, res) => {
       lastName: user.lastName,
       email: user.email,
       role: user.role,
-      status: user.status, 
+      status: user.status,
       token: generateToken(user._id),
+      refreshToken: generateRefreshToken(user._id),
     });
   } catch (error) {
-    console.error("Registration Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('User registration failed', { email: req.body?.email, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -69,20 +76,30 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email });
 
     if (user && (await user.matchPassword(password))) {
+      if (user.status === 'Rejected') {
+        return res.status(403).json({ message: 'Account rejected. Contact support.' });
+      }
+      if (user.status === 'Pending') {
+        return res.status(403).json({ message: 'Account pending approval.' });
+      }
       res.json({
         _id: user._id,
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
         role: user.role,
-        status: user.status, 
+        status: user.status,
         token: generateToken(user._id),
+        refreshToken: generateRefreshToken(user._id),
       });
     } else {
+      // Log failed login attempts at warn level for security monitoring.
+      logger.warn('Failed login attempt', { email });
       res.status(401).json({ message: 'Invalid email or password' });
     }
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('Login error', { email: req.body?.email, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -92,7 +109,7 @@ export const loginUser = async (req, res) => {
 export const registerDoctor = async (req, res) => {
   try {
     const formData = { ...req.body };
-    
+
     if (formData.qualifications && typeof formData.qualifications === 'string') {
       try {
         const parsed = JSON.parse(formData.qualifications);
@@ -103,7 +120,7 @@ export const registerDoctor = async (req, res) => {
         return res.status(400).json({ message: 'Invalid qualifications format', error: e.message });
       }
     }
-    
+
     if (formData.availability && typeof formData.availability === 'string') {
       try {
         const parsed = JSON.parse(formData.availability);
@@ -117,21 +134,21 @@ export const registerDoctor = async (req, res) => {
     } else if (!formData.availability) {
       formData.availability = generateDefaultAvailability();
     }
-    
+
     if (formData.experienceYears !== undefined && formData.experienceYears !== '') {
       const parsed = parseInt(formData.experienceYears, 10);
       if (isNaN(parsed)) return res.status(400).json({ message: 'Experience years must be a valid number' });
       formData.experienceYears = parsed;
     }
-    
+
     if (formData.consultationFee !== undefined && formData.consultationFee !== '') {
       const parsed = parseFloat(formData.consultationFee);
       if (isNaN(parsed)) return res.status(400).json({ message: 'Consultation fee must be a valid number' });
       formData.consultationFee = parsed;
     }
-    
+
     const { error, value } = doctorRegistrationValidation(formData);
-    
+
     if (error) {
       const errorMessages = error.details.map(detail => ({ field: detail.path.join('.'), message: detail.message }));
       return res.status(400).json({ message: 'Validation failed', errors: errorMessages });
@@ -153,9 +170,9 @@ export const registerDoctor = async (req, res) => {
     }
 
     const getFileUrl = (fileObj) => fileObj.path || fileObj.url || fileObj.filename;
-    const medicalLicenseUrl = getFileUrl(req.files.medicalLicense[0]);
-    const degreeCertificateUrl = getFileUrl(req.files.degreeCertificate[0]);
-    const governmentIdProofUrl = getFileUrl(req.files.governmentIdProof[0]);
+    const medicalLicenseUrl     = getFileUrl(req.files.medicalLicense[0]);
+    const degreeCertificateUrl  = getFileUrl(req.files.degreeCertificate[0]);
+    const governmentIdProofUrl  = getFileUrl(req.files.governmentIdProof[0]);
 
     if (!medicalLicenseUrl || !degreeCertificateUrl || !governmentIdProofUrl) {
       return res.status(400).json({ message: 'File upload failed. Unable to retrieve file URLs.' });
@@ -168,9 +185,9 @@ export const registerDoctor = async (req, res) => {
       user: user._id, specialization, medicalRegistrationNumber, qualifications, experienceYears, clinicName, clinicAddress, consultationFee,
       availability: availability || generateDefaultAvailability(),
       registrationDocuments: {
-        medicalLicense: { url: medicalLicenseUrl, uploadedAt: new Date() },
-        degreeCertificate: { url: degreeCertificateUrl, uploadedAt: new Date() },
-        governmentIdProof: { url: governmentIdProofUrl, uploadedAt: new Date() }
+        medicalLicense:       { url: medicalLicenseUrl,    uploadedAt: new Date() },
+        degreeCertificate:    { url: degreeCertificateUrl, uploadedAt: new Date() },
+        governmentIdProof:    { url: governmentIdProofUrl, uploadedAt: new Date() }
       },
       verificationStatus: 'Pending'
     });
@@ -182,10 +199,11 @@ export const registerDoctor = async (req, res) => {
 
     res.status(201).json({
       message: 'Doctor registration submitted successfully.',
-      _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, token: generateToken(user._id),
+      _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, token: generateToken(user._id), refreshToken: generateRefreshToken(user._id),
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('Doctor registration failed', { email: req.body?.email, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -195,16 +213,16 @@ export const registerDoctor = async (req, res) => {
 export const registerPartner = async (req, res) => {
   try {
     const formData = { ...req.body };
-    
+
     // 1. Verify that files were actually uploaded
     if (!req.files || !req.files.governmentIdProof || !req.files.medicalRegistrationCert) {
-      return res.status(400).json({ 
-        message: 'Both Government ID and Registration Certificates are required' 
+      return res.status(400).json({
+        message: 'Both Government ID and Registration Certificates are required'
       });
     }
 
     const getFileUrl = (fileObj) => fileObj.path || fileObj.url || fileObj.filename;
-    const govIdUrl = getFileUrl(req.files.governmentIdProof[0]);
+    const govIdUrl     = getFileUrl(req.files.governmentIdProof[0]);
     const medicalCertUrl = getFileUrl(req.files.medicalRegistrationCert[0]);
 
     if (!govIdUrl || !medicalCertUrl) {
@@ -212,11 +230,11 @@ export const registerPartner = async (req, res) => {
     }
 
     // 2. Split the contact's full name into first and last name for the Base User Model
-    const nameParts = formData.contactFullName ? formData.contactFullName.trim().split(' ') : ['Partner'];
-    const firstName = nameParts[0] || 'Unknown';
-    
+    const nameParts  = formData.contactFullName ? formData.contactFullName.trim().split(' ') : ['Partner'];
+    const firstName  = nameParts[0] || 'Unknown';
+
     // ---> THE FIX: Safely handle the Last Name to prevent Mongoose validation crash <---
-    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '.'; 
+    const lastName   = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '.';
 
     // 3. Check if email already exists
     const userExists = await User.findOne({ email: formData.contactEmail });
@@ -228,10 +246,10 @@ export const registerPartner = async (req, res) => {
     const user = await User.create({
       firstName,
       lastName,
-      email: formData.contactEmail,
+      email:    formData.contactEmail,
       password: formData.password,
-      phone: formData.contactPhone,
-      role: 'Partner'
+      phone:    formData.contactPhone,
+      role:     'Partner'
     });
 
     if (!user) {
@@ -240,26 +258,26 @@ export const registerPartner = async (req, res) => {
 
     // 5. Create the Partner Profile linking to the Base User
     const partner = await Partner.create({
-      user: user._id,
-      contactRole: formData.contactRole,
-      clinicName: formData.orgName,
-      partnerType: formData.partnerType,
-      licenseNumber: formData.registrationNumber,
+      user:             user._id,
+      contactRole:      formData.contactRole,
+      clinicName:       formData.orgName,
+      partnerType:      formData.partnerType,
+      licenseNumber:    formData.registrationNumber,
       establishmentYear: formData.establishmentYear ? parseInt(formData.establishmentYear) : null,
-      description: formData.description,
-      officialPhone: formData.officialPhone,
-      officialEmail: formData.officialEmail,
+      description:      formData.description,
+      officialPhone:    formData.officialPhone,
+      officialEmail:    formData.officialEmail,
       address: {
-        street: formData.address,
-        city: formData.city,
-        state: formData.state,
-        zipCode: formData.pincode,
+        street:   formData.address,
+        city:     formData.city,
+        state:    formData.state,
+        zipCode:  formData.pincode,
         landmark: formData.landmark
       },
       registrationDocuments: {
-        governmentIdProof: { url: govIdUrl, uploadedAt: new Date() },
+        governmentIdProof:     { url: govIdUrl,        uploadedAt: new Date() },
         medicalRegistrationCert: { url: medicalCertUrl, uploadedAt: new Date() },
-        drugLicenseNumber: formData.drugLicenseNumber || ''
+        drugLicenseNumber:     formData.drugLicenseNumber || ''
       }
     });
 
@@ -271,18 +289,19 @@ export const registerPartner = async (req, res) => {
     // 6. Return Success
     res.status(201).json({
       message: 'Partner application submitted successfully. Awaiting admin verification.',
-      _id: user._id,
+      _id:    user._id,
       firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      role: user.role,
-      status: user.status,
-      token: generateToken(user._id),
+      lastName:  user.lastName,
+      email:     user.email,
+      role:      user.role,
+      status:    user.status,
+      token:     generateToken(user._id),
+      refreshToken: generateRefreshToken(user._id),
     });
 
   } catch (error) {
-    console.error("Partner Registration Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('Partner registration failed', { email: req.body?.contactEmail, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 

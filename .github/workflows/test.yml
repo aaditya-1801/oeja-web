@@ -1,0 +1,188 @@
+# =============================================================================
+# test.yml — Proof-of-Life Test Workflow
+# =============================================================================
+#
+# PURPOSE:
+#   Proves that GitHub Actions is operational for this repository.
+#   Validates the project structure is healthy and expected files exist.
+#   This is a lightweight, targeted workflow — not a full test suite.
+#
+# WHAT IT CHECKS:
+#   1. GitHub Actions runner is available and online
+#   2. Repository can be checked out successfully
+#   3. Node.js can be set up with the project's required version
+#   4. Critical project files and folders exist (backend, frontend, package.json)
+#   5. Root-level package.json is valid JSON
+#   6. .env.example exists (ensures secret template is present)
+#   7. .gitignore exists and contains critical exclusions
+#
+# TRIGGER: Every push and every pull_request to main, rel, dev
+# =============================================================================
+
+name: Project Health Check
+
+on:
+  push:
+    branches:
+      - main
+      - rel
+      - dev
+      - 'feature/**'
+      - 'bugfix/**'
+      - 'hotfix/**'
+      - 'docs/**'
+      - 'refactor/**'
+  pull_request:
+    branches:
+      - main
+      - rel
+      - dev
+
+jobs:
+  health-check:
+    name: 🏥 Project Health Check
+    runs-on: ubuntu-latest
+
+    steps:
+      # -------------------------------------------------------------------------
+      # Step 1: Confirm the runner is alive
+      # -------------------------------------------------------------------------
+      - name: 🟢 Runner Online
+        run: |
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  SwasthSetu — Project Health Check"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  Runner OS   : ${{ runner.os }}"
+          echo "  Repository  : ${{ github.repository }}"
+          echo "  Branch      : ${{ github.ref_name }}"
+          echo "  Triggered by: ${{ github.event_name }}"
+          echo "  Commit SHA  : ${{ github.sha }}"
+          echo "  Actor       : ${{ github.actor }}"
+          echo "  Timestamp   : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "✅ Runner is online and operational."
+
+      # -------------------------------------------------------------------------
+      # Step 2: Checkout the repository
+      # -------------------------------------------------------------------------
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      # -------------------------------------------------------------------------
+      # Step 3: Set up Node.js (matches project requirement)
+      # -------------------------------------------------------------------------
+      - name: 🟩 Set Up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 📦 Confirm Node.js Version
+        run: |
+          echo "Node.js version: $(node --version)"
+          echo "npm version    : $(npm --version)"
+          echo "✅ Node.js environment is ready."
+
+      # -------------------------------------------------------------------------
+      # Step 4: Validate critical project structure
+      # -------------------------------------------------------------------------
+      - name: 📁 Validate Project Structure
+        run: |
+          echo ""
+          echo "Checking required directories and files..."
+          echo ""
+
+          FAILURES=0
+
+          check_path() {
+            local path=$1
+            local type=$2  # "dir" or "file"
+            if [ "$type" == "dir" ] && [ -d "$path" ]; then
+              echo "  ✅ Directory exists: $path"
+            elif [ "$type" == "file" ] && [ -f "$path" ]; then
+              echo "  ✅ File exists: $path"
+            else
+              echo "  ❌ MISSING $type: $path"
+              FAILURES=$((FAILURES+1))
+            fi
+          }
+
+          # Core application directories
+          check_path "backend"    "dir"
+          check_path "frontend"   "dir"
+
+          # Root configuration files
+          check_path "package.json"   "file"
+          check_path ".gitignore"     "file"
+          check_path ".env.example"   "file"
+
+          # GitHub governance files
+          check_path ".github/CODEOWNERS"               "file"
+          check_path ".github/PULL_REQUEST_TEMPLATE.md" "file"
+
+          echo ""
+          if [ "$FAILURES" -gt 0 ]; then
+            echo "❌ $FAILURES required path(s) are missing. Repository structure is broken."
+            exit 1
+          else
+            echo "✅ All required project paths are present."
+          fi
+
+      # -------------------------------------------------------------------------
+      # Step 5: Validate root package.json is valid JSON
+      # -------------------------------------------------------------------------
+      - name: 📋 Validate package.json
+        run: |
+          if node -e "require('./package.json')" 2>/dev/null; then
+            echo "✅ package.json is valid JSON."
+            echo "   Name   : $(node -p "require('./package.json').name")"
+            echo "   Version: $(node -p "require('./package.json').version")"
+          else
+            echo "❌ package.json contains invalid JSON."
+            exit 1
+          fi
+
+      # -------------------------------------------------------------------------
+      # Step 6: Verify .gitignore contains critical exclusions
+      # -------------------------------------------------------------------------
+      - name: 🔒 Verify .gitignore Has Critical Entries
+        run: |
+          echo "Checking .gitignore for critical exclusions..."
+
+          FAILURES=0
+
+          check_ignore() {
+            local entry=$1
+            if grep -q "$entry" .gitignore; then
+              echo "  ✅ .gitignore contains: $entry"
+            else
+              echo "  ⚠️  MISSING from .gitignore: $entry"
+              FAILURES=$((FAILURES+1))
+            fi
+          }
+
+          check_ignore "node_modules"
+          check_ignore ".env"
+          check_ignore "*.log"
+
+          if [ "$FAILURES" -gt 0 ]; then
+            echo ""
+            echo "⚠️  $FAILURES critical entries missing from .gitignore."
+            echo "   This is a WARNING — add them to prevent accidental commits."
+            # Not failing — warning only, since .gitignore already exists
+          else
+            echo ""
+            echo "✅ .gitignore has all critical exclusions."
+          fi
+
+      # -------------------------------------------------------------------------
+      # Step 7: Final summary
+      # -------------------------------------------------------------------------
+      - name: 🏁 Health Check Complete
+        run: |
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  ✅ All health checks passed."
+          echo "  Repository: ${{ github.repository }}"
+          echo "  Branch    : ${{ github.ref_name }}"
+          echo "  Commit    : ${{ github.sha }}"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

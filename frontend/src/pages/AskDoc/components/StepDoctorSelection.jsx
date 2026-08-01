@@ -45,6 +45,7 @@ const StepDoctorSelection = ({ loading, doctors, consultationFee, onSelect }) =>
               onClick={() => onSelect(doctor._id)}
               disabled={Boolean(loading.selectingDoctorId)}
               className="mt-5 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 py-2.5 text-white font-bold disabled:opacity-70 disabled:cursor-not-allowed"
+              style={{ background: 'linear-gradient(135deg, #0047abd0, #0c205bd5)' }}
             >
               {isSelecting ? (
                 <span className="flex items-center justify-center gap-2">

@@ -1,0 +1,131 @@
+# =============================================================================
+# validate-pr.yml — PR Target Branch Validator
+# =============================================================================
+#
+# PURPOSE:
+#   Enforces the SwasthSetu branching strategy at the CI level.
+#   Fails the check if a PR targets an illegal branch.
+#
+# ALLOWED FLOWS:
+#   feature/*   → dev    ✅
+#   bugfix/*    → dev    ✅
+#   hotfix/*    → dev    ✅
+#   docs/*      → dev    ✅
+#   refactor/*  → dev    ✅
+#   revert/*    → dev    ✅
+#   revert-*    → ANY    ✅ (GitHub UI Revert Exception)
+#   dev         → rel    ✅
+#   rel         → main   ✅
+#
+# BLOCKED FLOWS (will FAIL):
+#   feature/*   → rel    ❌
+#   feature/*   → main   ❌
+#   dev         → main   ❌
+#   anything else        ❌
+#
+# TRIGGER: Every pull_request event (opened, reopened, synchronize)
+# =============================================================================
+
+name: Validate PR Target Branch
+
+on:
+  pull_request:
+    # Trigger on all target branches so we can validate and block illegal ones
+    branches:
+      - main
+      - rel
+      - dev
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+
+jobs:
+  validate-target-branch:
+    name: 🔀 Validate PR Branch Flow
+    runs-on: ubuntu-latest
+
+    steps:
+      # -------------------------------------------------------------------------
+      # Single step: read context AND enforce rules in one bash script.
+      # Reading directly from GitHub event context avoids GITHUB_OUTPUT issues.
+      # -------------------------------------------------------------------------
+      - name: 🔀 Check PR Branch Flow
+        run: |
+          set -euo pipefail
+
+          SOURCE="${{ github.event.pull_request.head.ref }}"
+          TARGET="${{ github.event.pull_request.base.ref }}"
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  PR Branch Validator"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "  Source : $SOURCE"
+          echo "  Target : $TARGET"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          VALID=false
+
+          # ── Rule 1: Temporary branches → dev ──────────────────────────────
+          if [[ "$TARGET" == "dev" ]]; then
+            if [[ "$SOURCE" == feature/* ]] || \
+               [[ "$SOURCE" == bugfix/* ]]  || \
+               [[ "$SOURCE" == hotfix/* ]]  || \
+               [[ "$SOURCE" == docs/* ]]    || \
+               [[ "$SOURCE" == refactor/* ]]|| \
+               [[ "$SOURCE" == revert/* ]]; then
+              VALID=true
+              echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
+              echo "   Reason: Temporary branch merging into dev is permitted."
+            fi
+          fi
+
+          # ── Rule: Emergency Reverts (GitHub UI) ───────────────────────────
+          if [[ "$SOURCE" == revert-* ]]; then
+            VALID=true
+            echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
+            echo "   Reason: GitHub UI Revert branches are allowed to target any branch directly to quickly undo damage."
+          fi
+
+          # ── Rule 2: dev → rel ─────────────────────────────────────────────
+          if [[ "$SOURCE" == "dev" && "$TARGET" == "rel" ]]; then
+            VALID=true
+            echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
+            echo "   Reason: dev to rel is the QA promotion path."
+          fi
+
+          # ── Rule 3: rel → main ────────────────────────────────────────────
+          if [[ "$SOURCE" == "rel" && "$TARGET" == "main" ]]; then
+            VALID=true
+            echo "✅ ALLOWED: '$SOURCE' → '$TARGET'"
+            echo "   Reason: rel to main is the production release path."
+          fi
+
+          # ── Reject everything else ────────────────────────────────────────
+          if [[ "$VALID" == "false" ]]; then
+            echo ""
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "  ❌ BLOCKED: '$SOURCE' → '$TARGET'"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo ""
+            echo "  This PR violates the SwasthSetu branching strategy."
+            echo ""
+            echo "  Allowed PR flows:"
+            echo "    feature/*  → dev"
+            echo "    bugfix/*   → dev"
+            echo "    hotfix/*   → dev"
+            echo "    docs/*     → dev"
+            echo "    refactor/* → dev"
+            echo "    revert/*   → dev"
+            echo "    revert-*   → any (main/rel/dev)"
+            echo "    dev        → rel"
+            echo "    rel        → main"
+            echo ""
+            echo "  Action required:"
+            echo "    1. Close this PR"
+            echo "    2. Re-open it against the correct target branch"
+            echo "    3. See docs/BRANCHING_STRATEGY.md for details"
+            echo ""
+            exit 1
+          fi

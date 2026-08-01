@@ -4,6 +4,7 @@ import { logout } from '../store/slices/authSlice';
 import { Clock } from 'lucide-react';
 
 const PrivateRoute = ({ allowedRoles }) => {
+
   const { isAuthenticated, user } = useSelector((state) => state.auth);
   const location = useLocation();
   const dispatch = useDispatch();
@@ -24,7 +25,7 @@ const PrivateRoute = ({ allowedRoles }) => {
     return <Navigate to={dashboardPath} replace />;
   }
 
-  // 3. FIX: Check Approval Status for BOTH Partners and Doctors
+  // 3. Check Approval Status for BOTH Partners and Doctors
   if ((user?.role === 'Partner' || user?.role === 'Doctor') && user?.status === 'Pending') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-900 px-6">
@@ -39,7 +40,7 @@ const PrivateRoute = ({ allowedRoles }) => {
           </p>
           <button 
             onClick={() => {
-              dispatch(logout()); // Clear Redux state
+              dispatch(logout());
               localStorage.removeItem('token');
               window.location.href = '/login';
             }}

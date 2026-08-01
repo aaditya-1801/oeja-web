@@ -3,9 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { setCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
-import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
-import { HeartPulse, Mail, Lock, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
+import { Mail, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
 
 const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
@@ -24,6 +23,20 @@ const Login = () => {
       const response = await api.post('/auth/login', formData);
       const token = response.data.token;
       const user = response.data.user ? response.data.user : response.data;
+
+      // Guard: Doctors and Partners must be approved by Admin before dashboard access
+      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Pending') {
+        setError('Your account is pending Admin approval. You will be notified once your application has been reviewed.');
+        setLoading(false);
+        return;
+      }
+
+      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Rejected') {
+        setError('Your application has been rejected. Please contact support for more information.');
+        setLoading(false);
+        return;
+      }
+
       dispatch(setCredentials({ user, token }));
       localStorage.setItem('token', token);
       switch (user.role) {
@@ -40,6 +53,7 @@ const Login = () => {
       setLoading(false);
     }
   };
+
 
   return (
     <>
@@ -83,35 +97,45 @@ const Login = () => {
         }
         .login-submit:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(0,71,171,.24); }
         .login-submit:disabled { opacity: .65; cursor: not-allowed; }
+        .back-home-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-family: 'DM Sans', sans-serif;
+          font-size: .78rem;
+          font-weight: 600;
+          color: #536274;
+          text-decoration: none;
+          padding: 8px 14px;
+          border-radius: 8px;
+          border: 1.5px solid #d4e2ef;
+          background: #fff;
+          transition: all .2s;
+        }
+        .back-home-btn:hover { border-color: #0047ab; color: #0047ab; background: #edf4ff; }
         @keyframes spin { to { transform: rotate(360deg); } }
         .spin { animation: spin .8s linear infinite; }
       `}</style>
 
       <div className="login-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <Navbar />
 
-        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '64px 24px 40px', position: 'relative' }}>
-          {/* Subtle grid bg */}
+        {/* Back to Home — top right */}
+<div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 32px', height: 64 }}>
+  <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
+    <ChevronLeft size={15} /> Back to Home
+  </Link>
+</div>
+
+        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '100px 24px 40px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 440 }}>
-
-            {/* Card */}
             <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '48px 44px' }}>
 
-              {/* Logo mark */}
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 36 }}>
                 <div style={{ marginBottom: 20 }}>
-              <img
-                src="/logo.png"
-                alt="Swasthsetu Logo"
-                style={{
-                  width: 64,
-                  height: 64,
-                  objectFit: 'contain'
-                }}
-              />
-            </div>
+                  <img src="/logo.png" alt="Swasthsetu Logo" style={{ width: 64, height: 64, objectFit: 'contain' }} />
+                </div>
                 <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2.2rem', fontWeight: 600, color: '#07112e', letterSpacing: '-.02em', margin: '0 0 6px', lineHeight: 1 }}>
                   Welcome Back
                 </h1>
@@ -120,7 +144,6 @@ const Login = () => {
                 </p>
               </div>
 
-              {/* Error */}
               {error && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', background: '#fff1f2', border: '1.5px solid #fecdd3', borderRadius: 10, marginBottom: 24 }}>
                   <AlertCircle size={16} color="#e11d48" style={{ flexShrink: 0 }} />
@@ -128,13 +151,9 @@ const Login = () => {
                 </div>
               )}
 
-              {/* Form */}
               <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-
                 <div>
-                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>
-                    Email Address
-                  </label>
+                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
                   <div style={{ position: 'relative' }}>
                     <Mail size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
                     <input name="email" type="email" required placeholder="name@example.com" className="login-input" value={formData.email} onChange={handleChange} />
@@ -142,9 +161,7 @@ const Login = () => {
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>
-                    Password
-                  </label>
+                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Password</label>
                   <div style={{ position: 'relative' }}>
                     <Lock size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
                     <input name="password" type="password" required placeholder="••••••••" className="login-input" value={formData.password} onChange={handleChange} />
@@ -152,20 +169,14 @@ const Login = () => {
                 </div>
 
                 <button type="submit" disabled={loading} className="login-submit" style={{ marginTop: 4 }}>
-                  {loading
-                    ? <Loader2 size={18} className="spin" />
-                    : <> Sign In <ArrowRight size={16} /> </>
-                  }
+                  {loading ? <Loader2 size={18} className="spin" /> : <> Sign In <ArrowRight size={16} /> </>}
                 </button>
               </form>
 
-              {/* Footer */}
               <div style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid #edf2f7', textAlign: 'center' }}>
                 <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
                   New to Swasthsetu?{' '}
-                  <Link to="/register" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>
-                    Create account
-                  </Link>
+                  <Link to="/register" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>Create account</Link>
                 </p>
               </div>
 

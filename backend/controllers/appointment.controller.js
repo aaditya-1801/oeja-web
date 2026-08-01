@@ -2,10 +2,14 @@ import Appointment from '../models/Appointment.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import Notification from '../models/Notification.js';
-import { sendRealTimeNotification } from '../sockets/notification.socket.js'; 
-import { sendEmailNotification } from '../services/email.service.js'; 
+import { sendRealTimeNotification } from '../sockets/notification.socket.js';
+import { sendEmailNotification } from '../services/email.service.js';
 import { sendSms } from '../services/sms.service.js';
 import { createZoomMeeting } from '../services/zoom.service.js';
+import logger from '../utils/logger.js';
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 const buildAppointmentStartTime = (dateValue, timeSlot) => {
   const date = new Date(dateValue);
@@ -51,7 +55,7 @@ export const bookAppointment = async (req, res) => {
 
     const appointment = await Appointment.create({
       patient: patient._id,
-      doctor: doctorId,
+      doctor:  doctorId,
       date,
       timeSlot,
       testName
@@ -59,7 +63,8 @@ export const bookAppointment = async (req, res) => {
 
     res.status(201).json(appointment);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('bookAppointment failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -78,7 +83,7 @@ export const getPatientAppointments = async (req, res) => {
         // FIX: Added all the new fields so the frontend can see the hospital details!
         select: 'specialization designation hospitalName workingLocation consultationFee',
         populate: {
-          path: 'user',
+          path:   'user',
           select: 'firstName lastName email phone',
         },
       })
@@ -86,7 +91,8 @@ export const getPatientAppointments = async (req, res) => {
 
     res.json(appointments);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getPatientAppointments failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -101,10 +107,10 @@ export const getDoctorAppointments = async (req, res) => {
 
     const appointments = await Appointment.find({ doctor: doctor._id })
       .populate({
-        path: 'patient',
+        path:   'patient',
         select: 'medicalHistory',
         populate: {
-          path: 'user',
+          path:   'user',
           select: 'firstName lastName email phone',
         },
       })
@@ -112,7 +118,8 @@ export const getDoctorAppointments = async (req, res) => {
 
     res.json(appointments);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    logger.error('getDoctorAppointments failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -122,14 +129,14 @@ export const getDoctorAppointments = async (req, res) => {
 export const updateAppointmentStatus = async (req, res) => {
   try {
     const { status } = req.body;
-    
+
     const appointment = await Appointment.findById(req.params.id)
-      .populate({ 
-        path: 'patient', 
-        populate: { path: 'user', select: '_id email firstName lastName phone' } 
+      .populate({
+        path:    'patient',
+        populate: { path: 'user', select: '_id email firstName lastName phone' }
       })
       .populate({
-        path: 'doctor',
+        path:   'doctor',
         select: 'specialization user',
         populate: { path: 'user', select: 'firstName lastName phone email' },
       });
@@ -152,7 +159,7 @@ export const updateAppointmentStatus = async (req, res) => {
     appointment.status = status;
 
     if (isAcceptTransition && !appointment.meetingLink) {
-      const doctorName = appointment.doctor?.user
+      const doctorName  = appointment.doctor?.user
         ? `Dr. ${appointment.doctor.user.firstName} ${appointment.doctor.user.lastName}`
         : 'Doctor';
       const patientName = appointment.patient?.user
@@ -165,24 +172,24 @@ export const updateAppointmentStatus = async (req, res) => {
         startTime: buildAppointmentStartTime(appointment.date, appointment.timeSlot),
       });
 
-      appointment.meetingId = meeting.meetingId;
+      appointment.meetingId   = meeting.meetingId;
       appointment.meetingLink = meeting.joinUrl;
-      appointment.startUrl = meeting.startUrl;
-      appointment.password = meeting.password;
-      appointment.provider = meeting.provider;
+      appointment.startUrl    = meeting.startUrl;
+      appointment.password    = meeting.password;
+      appointment.provider    = meeting.provider;
     }
 
     await appointment.save();
 
-    const baseMessage = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.`;
-    const zoomDetails = status === 'Accepted' && appointment.meetingLink
+    const baseMessage  = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.`;
+    const zoomDetails  = status === 'Accepted' && appointment.meetingLink
       ? ` Join via Zoom: ${appointment.meetingLink}${appointment.password ? ` | Password: ${appointment.password}` : ''}`
       : '';
-    const message = `${baseMessage}${zoomDetails}`;
+    const message      = `${baseMessage}${zoomDetails}`;
 
-    const doctorZoomLink = appointment.startUrl || appointment.meetingLink;
-    const doctorMessage = `You accepted an appointment for ${appointment.testName || 'Consultation'}.${doctorZoomLink ? ` Zoom link: ${doctorZoomLink}` : ''}${appointment.password ? ` | Password: ${appointment.password}` : ''}`;
-    
+    const doctorZoomLink  = appointment.startUrl || appointment.meetingLink;
+    const doctorMessage   = `You accepted an appointment for ${appointment.testName || 'Consultation'}.${doctorZoomLink ? ` Zoom link: ${doctorZoomLink}` : ''}${appointment.password ? ` | Password: ${appointment.password}` : ''}`;
+
     // 2. Create In-App Notification
     await Notification.create({
       recipient: appointment.patient.user._id,
@@ -192,28 +199,21 @@ export const updateAppointmentStatus = async (req, res) => {
 
     // 3. Emit Real-time Socket Event
     if (appointment.patient.user._id) {
-      try {
-        sendRealTimeNotification(appointment.patient.user._id.toString(), message);
-      } catch (socketErr) {
-        console.warn("Socket.io not connected, skipping real-time event.");
-      }
+      // sendRealTimeNotification is now safe and handles its own errors internally.
+      sendRealTimeNotification(appointment.patient.user._id.toString(), message);
     }
 
     if (isAcceptTransition && appointment.doctor?.user?._id) {
       await Notification.create({
         recipient: appointment.doctor.user._id,
-        message: doctorMessage,
-        type: 'Appointment',
+        message:   doctorMessage,
+        type:      'Appointment',
       });
 
-      try {
-        sendRealTimeNotification(appointment.doctor.user._id.toString(), doctorMessage);
-      } catch (socketErr) {
-        console.warn('Socket.io not connected, skipping doctor real-time event.');
-      }
+      sendRealTimeNotification(appointment.doctor.user._id.toString(), doctorMessage);
     }
 
-    // 4. SAFE Email Handling
+    // 4. SAFE Email Handling — email failures must not fail the entire status update.
     try {
       if (appointment.patient.user.email) {
         await sendEmailNotification(
@@ -223,7 +223,10 @@ export const updateAppointmentStatus = async (req, res) => {
         );
       }
     } catch (emailErr) {
-      console.error("Email Service Warning:", emailErr.message);
+      logger.warn('Appointment email notification failed — status update still saved', {
+        appointmentId: appointment._id,
+        error: emailErr,
+      });
     }
 
     // 5. SAFE SMS Handling for registered users (phone on User profile)
@@ -233,16 +236,23 @@ export const updateAppointmentStatus = async (req, res) => {
         await sendSms(patientPhone, message);
       }
     } catch (smsErr) {
-      console.error('SMS Service Warning:', smsErr.message);
+      logger.warn('Appointment SMS notification failed — status update still saved', {
+        appointmentId: appointment._id,
+        error: smsErr,
+      });
     }
 
-    res.json({ 
-      message: `Appointment ${status} and notifications saved.`, 
-      appointment 
+    res.json({
+      message:     `Appointment ${status} and notifications saved.`,
+      appointment
     });
 
   } catch (error) {
-    console.error("Status Update Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('updateAppointmentStatus failed', {
+      appointmentId: req.params.id,
+      userId:        req.user?._id,
+      error,
+    });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };

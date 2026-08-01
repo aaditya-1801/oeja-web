@@ -6,6 +6,10 @@ import { createZoomMeeting } from "../services/zoom.service.js";
 import { sendEmailNotification } from "../services/email.service.js";
 import Doctor from "../models/Doctor.js";
 import Appointment from "../models/Appointment.js";
+import logger from "../utils/logger.js";
+
+const clientMessage = (err) =>
+  process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 const generateOtp = () =>
   Math.floor(100000 + Math.random() * 900000).toString();
@@ -27,34 +31,32 @@ export const initAskDoc = async (req, res) => {
     const existingUser = await User.findOne({ phone });
 
     if (existingUser) {
-      // Silent login — issue token and send straight to payment
-      const token = generateToken(existingUser._id);
       return res.status(200).json({
         isRegistered: true,
-        message: "Welcome back! Redirecting to payment.",
-        token,
+        message: "Phone number is registered. Please log in to continue.",
         user: {
-          _id: existingUser._id,
           firstName: existingUser.firstName,
-          lastName: existingUser.lastName,
-          phone: existingUser.phone,
-          role: existingUser.role,
+          lastName:  existingUser.lastName,
         },
       });
     }
 
     // New user — create or refresh GuestUser and send OTP
-    const otp = generateOtp();
+    const otp          = generateOtp();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    // Upsert: if guest tried before but never verified, update their record
-    let guest = await GuestUser.findOneAndUpdate(
-      { phone },
-      { name, otp, otpExpiresAt, isVerified: false },
-      { upsert: true, new: true },
-    );
+    let guest = await GuestUser.findOne({ phone });
+    if (!guest) {
+      guest = new GuestUser({ phone, name });
+    }
+    guest.name = name;
+    guest.otp = otp;
+    guest.otpExpiresAt = otpExpiresAt;
+    guest.isVerified = false;
+    await guest.save();
 
-    // Send OTP via SMS
+    // Send OTP via SMS — failures here ARE fatal for this flow (the user can't
+    // proceed without the OTP), so we let the error propagate to the catch block.
     await sendSms(phone, `Your AskDoc OTP is ${otp}. Valid for 10 minutes.`);
 
     return res.status(200).json({
@@ -63,8 +65,8 @@ export const initAskDoc = async (req, res) => {
       guestId: guest._id,
     });
   } catch (error) {
-    console.error("AskDoc Init Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('initAskDoc failed', { phone: req.body?.phone, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -93,14 +95,17 @@ export const verifyOtp = async (req, res) => {
         .json({ message: "OTP has expired. Please request a new one." });
     }
 
-    if (guest.otp !== otp) {
+    const isMatch = await guest.matchOtp(otp);
+    if (!isMatch) {
+      // Log failed OTP attempts for security monitoring.
+      logger.warn('Failed OTP verification attempt', { guestId });
       return res.status(400).json({ message: "Invalid OTP." });
     }
 
     // Mark guest as verified
-    guest.isVerified = true;
-    guest.otp = undefined; // clear OTP from DB once used
-    guest.otpExpiresAt = undefined;
+    guest.isVerified    = true;
+    guest.otp           = undefined; // clear OTP from DB once used
+    guest.otpExpiresAt  = undefined;
     await guest.save();
 
     // Issue a guest token — frontend uses this for the payment + appointment steps
@@ -110,14 +115,14 @@ export const verifyOtp = async (req, res) => {
       message: "OTP verified. Proceeding to payment.",
       token,
       guest: {
-        _id: guest._id,
-        name: guest.name,
+        _id:   guest._id,
+        name:  guest.name,
         phone: guest.phone,
       },
     });
   } catch (error) {
-    console.error("OTP Verification Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('verifyOtp failed', { guestId: req.body?.guestId, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -134,7 +139,7 @@ export const resendOtp = async (req, res) => {
     }
 
     const otp = generateOtp();
-    guest.otp = otp;
+    guest.otp          = otp;
     guest.otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
     await guest.save();
 
@@ -145,8 +150,8 @@ export const resendOtp = async (req, res) => {
 
     return res.status(200).json({ message: "OTP resent successfully." });
   } catch (error) {
-    console.error("Resend OTP Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('resendOtp failed', { guestId: req.body?.guestId, error });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
 
@@ -164,7 +169,7 @@ export const selectDoctor = async (req, res) => {
     // Fetch doctor with their user info for the meeting topic
     const doctor = await Doctor.findById(doctorId).populate(
       "user",
-      "firstName lastName phone",
+      "firstName lastName phone email",
     );
     if (!doctor) {
       return res.status(404).json({ message: "Doctor not found" });
@@ -179,7 +184,7 @@ export const selectDoctor = async (req, res) => {
     }
 
     // Resolve caller identity — guest or registered user
-    const isGuest = req.isGuest;
+    const isGuest    = req.isGuest;
     const patientName = isGuest
       ? req.guest.name
       : `${req.user.firstName} ${req.user.lastName}`;
@@ -193,16 +198,16 @@ export const selectDoctor = async (req, res) => {
 
     // Create appointment record
     const appointmentData = {
-      doctor: doctor._id,
-      date: new Date(),
-      timeSlot: new Date().toTimeString().slice(0, 5), // current time as HH:MM
-      symptoms: symptoms || "",
-      meetingId: meeting.meetingId,
+      doctor:     doctor._id,
+      date:       new Date(),
+      timeSlot:   new Date().toTimeString().slice(0, 5), // current time as HH:MM
+      symptoms:   symptoms || "",
+      meetingId:  meeting.meetingId,
       meetingLink: meeting.joinUrl,
-      startUrl: meeting.startUrl,
-      password: meeting.password,
-      provider: meeting.provider,
-      status: "Accepted",
+      startUrl:   meeting.startUrl,
+      password:   meeting.password,
+      provider:   meeting.provider,
+      status:     "Accepted",
     };
 
     if (isGuest) {
@@ -213,50 +218,90 @@ export const selectDoctor = async (req, res) => {
 
     const appointment = await Appointment.create(appointmentData);
 
+    // ── Isolated notification calls ──────────────────────────────────────────
+    // SMS/email failures must NOT cause the entire endpoint to fail — the Zoom
+    // meeting and appointment are already created and the consultation can proceed.
+    // Each channel is wrapped independently so one failure doesn't block others.
+
     // Notify patient via SMS
-    await sendSms(
-      patientPhone,
-      `Your AskDoc consultation is ready. Join here: ${meeting.joinUrl}`,
-    );
+    try {
+      await sendSms(
+        patientPhone,
+        `Your AskDoc consultation is ready. Join here: ${meeting.joinUrl}`,
+      );
+    } catch (smsErr) {
+      logger.warn('selectDoctor: patient SMS notification failed', {
+        appointmentId: appointment._id,
+        error: smsErr,
+      });
+    }
 
     // Notify doctor via SMS with their host link
-    await sendSms(
-      doctor.user.phone,
-      `New AskDoc consultation request from ${patientName}. Start here: ${meeting.startUrl}`,
-    );
+    try {
+      await sendSms(
+        doctor.user.phone,
+        `New AskDoc consultation request from ${patientName}. Start here: ${meeting.startUrl}`,
+      );
+    } catch (smsErr) {
+      logger.warn('selectDoctor: doctor SMS notification failed', {
+        appointmentId: appointment._id,
+        doctorId:      doctor._id,
+        error: smsErr,
+      });
+    }
 
     // Notify patient via email (only if registered user — guests have no email)
     if (!isGuest && req.user.email) {
-      await sendEmailNotification(
-        req.user.email,
-        "Your AskDoc Consultation is Ready",
-        `Your consultation with Dr. ${doctor.user.firstName} ${doctor.user.lastName} is confirmed. Join here: ${meeting.joinUrl}`,
-      );
+      try {
+        await sendEmailNotification(
+          req.user.email,
+          "Your AskDoc Consultation is Ready",
+          `Your consultation with Dr. ${doctor.user.firstName} ${doctor.user.lastName} is confirmed. Join here: ${meeting.joinUrl}`,
+        );
+      } catch (emailErr) {
+        logger.warn('selectDoctor: patient email notification failed', {
+          appointmentId: appointment._id,
+          error: emailErr,
+        });
+      }
     }
 
     // Notify doctor via email
     if (doctor.user.email) {
-      await sendEmailNotification(
-        doctor.user.email,
-        "New AskDoc Consultation Request",
-        `You have a new instant consultation request from ${patientName}. Start here: ${meeting.startUrl}`,
-      );
+      try {
+        await sendEmailNotification(
+          doctor.user.email,
+          "New AskDoc Consultation Request",
+          `You have a new instant consultation request from ${patientName}. Start here: ${meeting.startUrl}`,
+        );
+      } catch (emailErr) {
+        logger.warn('selectDoctor: doctor email notification failed', {
+          appointmentId: appointment._id,
+          doctorId:      doctor._id,
+          error: emailErr,
+        });
+      }
     }
 
     return res.status(201).json({
       message: "Consultation created successfully.",
       appointment: {
-        _id: appointment._id,
+        _id:         appointment._id,
         meetingLink: meeting.joinUrl,
-        password: meeting.password,
+        password:    meeting.password,
         doctor: {
-          name: `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`,
+          name:           `Dr. ${doctor.user.firstName} ${doctor.user.lastName}`,
           specialization: doctor.specialization,
         },
       },
     });
   } catch (error) {
-    console.error("Select Doctor Error:", error);
-    res.status(500).json({ message: error.message });
+    logger.error('selectDoctor failed', {
+      userId:   req.user?._id,
+      guestId:  req.guest?._id,
+      doctorId: req.body?.doctorId,
+      error,
+    });
+    res.status(500).json({ message: clientMessage(error) });
   }
 };
