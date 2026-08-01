@@ -32,6 +32,8 @@ on:
       - 'hotfix/**'
       - 'docs/**'
       - 'refactor/**'
+      - 'chore/**'
+      - 'release/**'
   pull_request:
     branches:
       - main
