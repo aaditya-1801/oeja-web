@@ -5,7 +5,7 @@ import {
   registerDoctor, 
   registerPartner 
 } from '../controllers/auth.controller.js';
-import upload from '../middleware/upload.middleware.js';
+import upload, { handleMulterError } from '../middleware/upload.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
 import { registerSchema, loginSchema } from '../validations/auth.validation.js';
 
@@ -25,7 +25,8 @@ router.post(
     { name: 'degreeCertificate', maxCount: 1 },
     { name: 'governmentIdProof', maxCount: 1 }
   ]),
-  registerDoctor
+  registerDoctor,
+  handleMulterError
 );
 
 // Partner registration with document uploads
@@ -36,7 +37,8 @@ router.post(
     { name: 'governmentIdProof', maxCount: 1 },
     { name: 'medicalRegistrationCert', maxCount: 1 }
   ]),
-  registerPartner
+  registerPartner,
+  handleMulterError
 );
 
 export default router;
