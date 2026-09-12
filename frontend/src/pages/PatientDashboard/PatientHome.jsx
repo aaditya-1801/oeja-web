@@ -140,7 +140,7 @@ const PatientHome = () => {
       icon: Brain,
       to: '/patient/ai-analysis',
       cta: 'Analyse a Report',
-      accent: 'gold',
+      accent: 'emerald',
     },
   ];
 
