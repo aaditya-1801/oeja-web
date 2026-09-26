@@ -17,7 +17,8 @@ function App() {
     <div className="flex flex-col min-h-screen font-sans bg-slate-50">
        <ScrollToTop />
       {showNavbar && <Navbar />}
-      <main className="flex-grow" style={{ paddingTop: showNavbar ? 64 : 0 }}>
+      {/* Keep page content clear of the 78px fixed navigation bar. */}
+      <main className="flex-grow" style={{ paddingTop: showNavbar ? 78 : 0 }}>
         <AppRoutes />
       </main>
     </div>

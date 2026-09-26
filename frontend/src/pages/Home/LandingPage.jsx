@@ -55,7 +55,7 @@ export default function LandingPage() {
     <>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600;700&family=DM+Sans:wght@300;400;500;700&display=swap');
-        .lp { font-family:'DM Sans',sans-serif; background:#f3f6f6; color:#0a1628; overflow-x:hidden; }
+        .lp { font-family:'DM Sans',sans-serif; background:#edf3f8; color:#0a1628; overflow-x:hidden; }
         .lp * { box-sizing:border-box; }
         .sr { opacity:1; transform:translateY(0); transition:opacity .65s ease, transform .65s ease; }
         .sr.sr-in { opacity:1; transform:translateY(0); }
@@ -63,65 +63,167 @@ export default function LandingPage() {
         .sr.d2 { transition-delay:.22s; }
         .sr.d3 { transition-delay:.34s; }
         .sr.d4 { transition-delay:.46s; }
-        .lp-btn-solid {
-            display:inline-flex;
-            align-items:center;
-            gap:7px;
-            padding:14px 30px;
-            background:linear-gradient(135deg,#0057d9,#0047ab);
-            color:#fff;
-            font-family:'DM Sans',sans-serif;
-            font-size:.76rem;
-            font-weight:700;
-            letter-spacing:.09em;
-            text-transform:uppercase;
-            text-decoration:none;
-            border:none;
-            border-radius:14px;
-            cursor:pointer;
-            transition:all .25s ease;
-            box-shadow:0 10px 30px rgba(0,71,171,.18);
-          }
-                  .lp-btn-solid:hover {
-            transform:translateY(-2px);
-            box-shadow:0 16px 40px rgba(16, 86, 184, 0.24);
-                              }
-                            .lp-btn-ghost {
-                      display:inline-flex;
-                      align-items:center;
-                      gap:7px;
-                      padding:14px 28px;
-                      background:#edf4ff;
-                      color:#0047ab;
-                      font-family:'DM Sans',sans-serif;
-                      font-size:.76rem;
-                      font-weight:700;
-                      letter-spacing:.09em;
-                      text-transform:uppercase;
-                      text-decoration:none;
-                      border:1px solid #a7a9aa56;
-                      border-radius:14px;
-                      transition:all .25s ease;
-                    }
-        .lp-btn-ghost:hover {background:#e5efff, transform:translateY(-2px)}
-        
+        .oeja-hero {
+          display: grid;
+          grid-template-columns: 1.1fr 0.9fr;
+          min-height: calc(100vh - 74px);
+          position: relative;
+          background: rgba(228, 237, 249, 0.94);
+          padding-top: 40px;
+        }
+        .oeja-hero::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          background-image: linear-gradient(rgba(0,71,171,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,71,171,0.03) 1px, transparent 1px);
+          background-size: 52px 52px;
+        }
+        .oeja-copy {
+          position: relative;
+          z-index: 2;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          padding: 0 4.8vw 80px 6vw;
+        }
+        .oeja-tag {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          align-self: flex-start;
+          padding: 7px 14px;
+          border-radius: 18px;
+          border: 1px solid rgba(0,71,171,0.18);
+          background: rgba(0,71,171,0.05);
+          font-size: .68rem;
+          font-weight: 700;
+          letter-spacing: .12em;
+          text-transform: uppercase;
+          color: #0047ab;
+          margin-bottom: 28px;
+        }
+        .oeja-tag-dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          background: #20c3aa;
+          box-shadow: 0 0 0 6px rgba(32,195,170,0.12);
+        }
+        .oeja-title {
+          font-family: 'Cormorant Garamond', serif;
+          font-size: clamp(4.2rem, 5.8vw, 8rem);
+          font-weight: 700;
+          line-height: 0.86;
+          letter-spacing: -0.055em;
+          color: #0a1628;
+          margin: 0 0 22px;
+          max-width: 760px;
+        }
+        .oeja-title .oeja-accent {
+          font-style: italic;
+          color: #1957c9;
+        }
+        .oeja-subtext {
+          max-width: 560px;
+          font-size: 1.08rem;
+          font-weight: 300;
+          line-height: 1.8;
+          color: #5b6b82;
+          margin: 0 0 36px;
+        }
+        .oeja-btn-solid {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 215px;
+          padding: 16px 26px;
+          border-radius: 13px;
+          background: linear-gradient(135deg, #0057d9, #0047ab);
+          color: #fff;
+          text-decoration: none;
+          font-size: .76rem;
+          font-weight: 700;
+          letter-spacing: .09em;
+          text-transform: uppercase;
+          box-shadow: 0 12px 32px rgba(0,71,171,0.16);
+        }
+        .oeja-btn-solid:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 18px 42px rgba(0,71,171,0.22);
+        }
+        .oeja-card-stack {
+          position: relative;
+          z-index: 2;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding-right: 5vw;
+        }
+        .oeja-card-scene {
+          position: relative;
+          width: 400px;
+          height: 500px;
+        }
         .lp-hero-card {
-  position:absolute;
-  height:230px;
-  width:290px;
-  border-radius:26px;
-  padding:26px 24px;
-  color:#fff;
-  box-shadow:0 16px 60px rgba(10,22,40,.22);
-  transition:all .65s cubic-bezier(.4,0,.2,1);
-  cursor:pointer;
-  backdrop-filter:blur(8px);
-}
+          position: absolute;
+          width: 302px;
+          min-height: 210px;
+          border-radius: 20px 20px 22px 22px;
+          padding: 22px 22px 20px;
+          color: #fff;
+          box-shadow: 0 16px 52px rgba(10,22,40,.2);
+          transition: all .65s cubic-bezier(.4,0,.2,1);
+          cursor: pointer;
+          backdrop-filter: blur(8px);
+        }
+        .lp-hero-card:nth-child(1) { top: 18px; right: 32px; }
+        .lp-hero-card:nth-child(2) { top: 130px; right: 118px; }
+        .lp-hero-card:nth-child(3) { top: 230px; right: 26px; }
+        .lp-hero-card .card-emoji {
+          font-size: 1.5rem;
+          margin-bottom: 12px;
+        }
+        .lp-hero-card .card-label {
+          font-size: .62rem;
+          font-weight: 700;
+          letter-spacing: .14em;
+          text-transform: uppercase;
+          color: rgba(255,255,255,.56);
+          margin-bottom: 12px;
+        }
+        .lp-hero-card .card-title {
+          font-family: 'Cormorant Garamond', serif;
+          font-size: 1.8rem;
+          line-height: 1;
+          font-weight: 600;
+          margin-bottom: 10px;
+        }
+        .lp-hero-card .card-copy {
+          font-size: .76rem;
+          font-weight: 300;
+          line-height: 1.7;
+          opacity: .78;
+        }
+        .lp-card-hint {
+          position: absolute;
+          right: 14px;
+          bottom: 12px;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          font-size: .7rem;
+          color: #687f96;
+          letter-spacing: .06em;
+          text-transform: lowercase;
+          font-weight: 500;
+        }
         .lp-product-card { background:#fff; padding:36px 32px; border-bottom:1px solid #d4e2ef; border-right:1px solid #d4e2ef; transition:background .2s; }
         .lp-product-card:hover { background:#f5f9fd; }
         @media(max-width:860px) {
           .lp-hero-side { display:none !important; }
-          .lp-hero-main { padding: 100px 6vw 60px !important; }
+          .oeja-hero { grid-template-columns: 1fr; min-height: auto; }
+          .oeja-copy { padding: 90px 6vw 30px; }
           .lp-products-grid { grid-template-columns:1fr !important; }
           .lp-platform-grid { grid-template-columns:1fr !important; }
           .lp-stats-grid { grid-template-columns:repeat(2,1fr) !important; }
@@ -130,83 +232,67 @@ export default function LandingPage() {
       `}</style>
 
       <div className="lp">
-
-        {/* ── HERO ── */}
-        <section style={{
-          display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: '110vh', position: 'relative', background: 'rgba(228, 237, 249, 0.92)', paddingTop: 64
-        }}>
-          {/* Grid pattern */}
-          <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.028) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
-
-          {/* Left text */}
-          <div
-            className="lp-hero-main"
-            style={{
-              padding: '0px 7vw 80px',
-              marginTop: '-2px',
-              position: 'relative',
-              zIndex: 2,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center'
-            }}
-          >
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 14px', borderRadius: 20, border: '1px solid rgba(0,71,171,.2)', background: 'rgba(0,71,171,.06)', fontSize: '.68rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#0047ab', marginBottom: 28, alignSelf: 'flex-start' }}>
-              <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#0d9488', animation: 'pulseDot 2.4s ease-in-out infinite', flexShrink: 0 }} />
+        <section className="oeja-hero">
+          <div className="oeja-copy">
+            <div className="oeja-tag">
+              <span className="oeja-tag-dot" />
               Healthtech R&D · India
             </div>
 
-            <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(3.6rem,5vw,1.2rem)', fontWeight: 700, lineHeight: 0.98, letterSpacing: '-.045em', color: '#0a1628', margin: '0 0 22px' }}>
-              Building the <em style={{
-                fontStyle: 'italic', color: '#0f49ac',
-                fontWeight: 600
-              }}>infrastructure</em><br />
-              India's healthcare system is missing
+            <h1 className="oeja-title">
+              Building the <span className="oeja-accent">infrastructure</span>
+              <br />
+              India's healthcare system
+              <br />
+              is missing
             </h1>
 
-            <p style={{
-              fontSize: '1.05rem',
-              fontWeight: 300,
-              lineHeight: 1.95,
-              color: '#5b6b82',
-              maxWidth: 540,
-              margin: '0 0 40px'
-            }}>
-              We are not building another health app. We are building the trust layer, Screening & Triage, verified human care networks and seamless health records for every Indian patient.
+            <p className="oeja-subtext">
+              We are building the trust layer. Screening &amp; Triage System, verified human care networks, and seamless health records for every Indian patient.
             </p>
 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <Link to="/research" className="lp-btn-solid">Explore Our Work →</Link>
-              <a href="#" onClick={handleBookAppointment} className="lp-btn-ghost">Book Appointment</a>
+              <Link to="/research" className="oeja-btn-solid">Explore Our Work</Link>
+              <a href="#" onClick={handleBookAppointment} className="lp-btn-ghost" style={{
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                padding: '16px 26px', borderRadius: 13,
+                background: '#edf4ff', color: '#0047ab', textDecoration: 'none',
+                border: '1px solid rgba(0,71,171,0.18)', fontSize: '.76rem', fontWeight: 700,
+                letterSpacing: '.09em', textTransform: 'uppercase'
+              }}>Book Appointment</a>
               <EmergencyTrigger showServiceDisclaimer />
             </div>
           </div>
 
-          {/* Right cards */}
-          <div className="lp-hero-side" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', paddingRight: '7vw' }}>
-            <div style={{ position: 'relative', width: 360, height: 440 }}>
+          <div className="oeja-card-stack lp-hero-side">
+            <div className="oeja-card-scene">
               {heroCards.map((card, i) => {
                 const configs = [
-                  { top: 10, right: -20, rotate: -4 },
-                  { top: 90, right: 90, rotate: 3 },
-                  { top: 180, right: 0, rotate: -2 },
+                  { rotate: -4, scale: 1 },
+                  { rotate: 3, scale: 1 },
+                  { rotate: -2, scale: 1 },
                 ];
-                const cfg = configs[i];
                 const isActive = i === activeCard;
                 return (
-                  <div key={i} className="lp-hero-card"
+                  <div
+                    key={i}
+                    className="lp-hero-card"
                     onClick={() => setActiveCard(i)}
-                    style={{ background: card.bg, top: cfg.top, right: cfg.right, transform: `rotate(${cfg.rotate}deg) scale(${isActive ? 1.04 : 0.95 - i * 0.03})`, zIndex: isActive ? 10 : 3 - i, boxShadow: isActive ? '0 24px 80px rgba(10,22,40,.3)' : '0 8px 32px rgba(10,22,40,.12)' }}>
-                    <div style={{ fontSize: '1.8rem', marginBottom: 12 }}>{card.emoji}</div>
-                    <div style={{ fontSize: '.62rem', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgba(255,255,255,.55)', marginBottom: 10 }}>{card.tag}</div>
-                    <div style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '1.45rem', fontWeight: 400, marginBottom: 10 }}>{card.title}</div>
-                    <div style={{ fontSize: '.8rem', fontWeight: 300, lineHeight: 1.7, opacity: .7 }}>{card.desc}</div>
+                    style={{
+                      background: card.bg,
+                      transform: `rotate(${configs[i].rotate}deg) scale(${isActive ? 1.02 : 0.99})`,
+                      zIndex: isActive ? 10 : 3 - i,
+                      boxShadow: isActive ? '0 28px 80px rgba(10,22,40,.28)' : '0 18px 42px rgba(10,22,40,.18)',
+                    }}
+                  >
+                    <div className="card-emoji">{card.emoji}</div>
+                    <div className="card-label">{card.tag}</div>
+                    <div className="card-title">{card.title}</div>
+                    <div className="card-copy">{card.desc}</div>
                   </div>
                 );
               })}
-              <div style={{ position: 'absolute', bottom: 0, right: 0, fontSize: '.68rem', color: '#7a8fa3', display: 'flex', alignItems: 'center', gap: 5 }}>
-                ✦ drag cards to explore
-              </div>
+              <div className="lp-card-hint">✦ drag cards to explore</div>
             </div>
           </div>
         </section>
