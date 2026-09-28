@@ -140,7 +140,7 @@ const PatientHome = () => {
       icon: Brain,
       to: '/patient/ai-analysis',
       cta: 'Analyse a Report',
-      accent: 'gold',
+      accent: 'emerald',
     },
   ];
 
@@ -174,7 +174,7 @@ const PatientHome = () => {
 
                 <div className="relative z-10">
                   <span
-                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-widest"
+                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest"
                     style={{
                       background: 'rgba(255,255,255,0.08)',
                       color: '#8fb8f0',
@@ -188,12 +188,12 @@ const PatientHome = () => {
 
                   <h1
                     style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                    className="mt-4 text-4xl font-bold text-white"
+                    className="mt-4 text-5xl font-bold text-white"
                   >
                     Welcome back, <span className="italic" style={{ color: '#8fb8f0' }}>{user?.firstName}</span>
                   </h1>
                   <p
-                    className="mt-2 text-sm max-w-md"
+                    className="mt-2 text-base max-w-md leading-relaxed"
                     style={{ color: '#b7c4dd', fontFamily: "'DM Sans', sans-serif" }}
                   >
                     Here is an overview of your health journey, with appointments, prescriptions, and records in one calm workspace.
@@ -222,7 +222,7 @@ const PatientHome = () => {
                 <div>
                   <div className="flex items-center justify-between">
                     <p
-                      className="text-[11px] font-bold uppercase tracking-widest"
+                      className="text-xs font-bold uppercase tracking-widest"
                       style={{ color: '#7f97c2', fontFamily: "'DM Sans', sans-serif" }}
                     >
                       Today
@@ -232,7 +232,7 @@ const PatientHome = () => {
                     </div>
                   </div>
                   <h3
-                    className="mt-1 text-xl font-bold text-white"
+                    className="mt-1 text-2xl font-bold text-white"
                     style={{ fontFamily: "'DM Sans', sans-serif" }}
                   >
                     Health Snapshot
@@ -253,7 +253,7 @@ const PatientHome = () => {
                           {value}
                         </p>
                         <p
-                          className="mt-1 text-[9px] font-bold uppercase tracking-widest"
+                          className="mt-1 text-[10px] font-bold uppercase tracking-widest"
                           style={{ color: '#8296bf', fontFamily: "'DM Sans', sans-serif" }}
                         >
                           {label}
@@ -265,7 +265,7 @@ const PatientHome = () => {
 
                 <div className="mt-6 pt-5 flex items-start gap-2" style={{ borderTop: '1px solid rgba(255,255,255,0.1)' }}>
                   <Activity className="w-4 h-4 mt-0.5 shrink-0" style={{ color: '#9be3dc' }} />
-                  <p className="text-xs leading-relaxed" style={{ color: '#9fb0d1', fontFamily: "'DM Sans', sans-serif" }}>
+                  <p className="text-sm leading-relaxed" style={{ color: '#9fb0d1', fontFamily: "'DM Sans', sans-serif" }}>
                     Keep your medical profile current so doctors have accurate context during every visit.
                   </p>
                 </div>
@@ -294,7 +294,7 @@ const PatientHome = () => {
                           <div>
                             <div className="flex items-start justify-between">
                               <h3
-                                className="text-[11px] font-bold tracking-widest uppercase text-[#60748f] max-w-[70%]"
+                                className="text-xs font-bold tracking-widest uppercase text-[#60748f] max-w-[70%]"
                                 style={{ fontFamily: "'DM Sans', sans-serif" }}
                               >
                                 {label}
@@ -304,19 +304,19 @@ const PatientHome = () => {
                               </div>
                             </div>
                             <p
-                              className="mt-3 text-5xl font-bold"
+                              className="mt-3 text-6xl font-bold"
                               style={{ fontFamily: "'Cormorant Garamond', serif", color: '#07112e' }}
                             >
                               {value}
                             </p>
-                            <p className="mt-2 text-xs leading-relaxed text-[#49617f]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+                            <p className="mt-2 text-sm leading-relaxed text-[#49617f]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
                               {note}
                             </p>
                           </div>
                           <div className="mt-6">
                             <Link
                               to={to}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide transition-colors"
+                              className="inline-flex items-center gap-1.5 text-sm font-bold uppercase tracking-wide transition-colors"
                               style={{ fontFamily: "'DM Sans', sans-serif", color: a.color }}
                             >
                               {cta} <ArrowRight className="w-3.5 h-3.5" />
@@ -348,15 +348,15 @@ const PatientHome = () => {
                           </div>
                           <div className="flex-1">
                             <h3
-                              className="text-base font-bold text-[#07112e] mb-1.5"
+                              className="text-lg font-bold text-[#07112e] mb-1.5"
                               style={{ fontFamily: "'DM Sans', sans-serif" }}
                             >
                               {label}
                             </h3>
-                            <p className="text-sm text-[#49617f] mb-4 leading-relaxed">{description}</p>
+                            <p className="text-base text-[#49617f] mb-4 leading-relaxed">{description}</p>
                             <Link
                               to={to}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs font-bold uppercase tracking-wide transition-colors"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-bold uppercase tracking-wide transition-colors"
                               style={{
                                 fontFamily: "'DM Sans', sans-serif",
                                 color: a.color,
