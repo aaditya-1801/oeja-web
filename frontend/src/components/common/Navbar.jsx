@@ -101,6 +101,7 @@ const Navbar = () => {
   const SCROLL_GAP = 16;
   const NAV_SCROLL_OFFSETS = {
     products: 38,
+    platform: 0,
     about: -20, // extra px scrolled past the section top, per feedback that About should land "a little lower"
   };
 
@@ -133,11 +134,12 @@ const Navbar = () => {
   // Nav link 
   const navLinkStyle = {
     fontFamily: "'DM Sans', sans-serif",
-    fontSize: '0.85rem',
-    fontWeight: 600,
-    letterSpacing: '0.12em',
+    // Mirrors the compact editorial navigation used on oejaswasthsetu.com.
+    fontSize: '0.8rem',
+    fontWeight: 500,
+    letterSpacing: '0.08em',
     textTransform: 'uppercase',
-    color: '#1a2e4ad8',
+    color: '#12345f',
     textDecoration: 'none',
     padding: '2px 0',
     border: 'none',
@@ -145,6 +147,8 @@ const Navbar = () => {
     cursor: 'pointer',
     transition: 'color 0.2s',
     borderBottom: '2px solid transparent',
+    lineHeight: 1.2,
+    whiteSpace: 'nowrap',
   };
 
   const activeNavLinkStyle = {
@@ -171,74 +175,43 @@ const Navbar = () => {
       }}>
         <div style={{
           maxWidth: 1850, margin: '0 auto',
-          padding: '0 32px',
+          padding: '0 20px',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          height: 64,
+          height: 78,
         }}>
 
-          {/*LOGO name */}
           <div
-            style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textDecoration: 'none' }}
+            style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', minWidth: 320 }}
             onClick={() => handleNavClick('')}
           >
             <OejaLogo />
             <span style={{
               fontFamily: "'Cormorant Garamond', serif",
-              fontSize: '2.00rem',
-              fontWeight: 700,
+              fontSize: '2.1rem',
+              fontWeight: 800,
               color: '#0047ab',
-              letterSpacing: '-0.01em',
+              letterSpacing: '-0.03em',
               lineHeight: 1,
+              transform: 'translateY(-2px)',
             }}>
               Oeja Swasthsetu
             </span>
           </div>
 
-          {/* ── CENTER NAV LINKS — hidden on dashboard routes ── */}
           {!isDashboardRoute && (
-            <div className="hidden md:flex" style={{ alignItems: 'center', gap: 32 }}>
-              {!isAuthenticated && (
-                <>
-                  <button
-                    className="oeja-nav-link"
-                    style={navLinkStyle}
-                    onClick={() => handleNavClick('')}
-                  >Home</button>
-                  <button
-                    className="oeja-nav-link"
-                    style={navLinkStyle}
-                    onClick={() => handleNavClick('products')}
-                  >Services</button>
-                  <button
-                    className="oeja-nav-link"
-                    style={navLinkStyle}
-                    onClick={() => handleNavClick('about')}
-                  >About</button>
-                </>
-              )}
-              <Link
-                to="/team"
-                className="oeja-nav-link"
-                style={location.pathname === '/team' ? activeNavLinkStyle : navLinkStyle}
-              >Team</Link>
-              <Link
-                to="/research"
-                className="oeja-nav-link"
-                style={location.pathname === '/research' ? activeNavLinkStyle : navLinkStyle}
-              >Research</Link>
-              <Link
-                to="/careers"
-                className="oeja-nav-link"
-                style={location.pathname === '/careers' ? activeNavLinkStyle : navLinkStyle}
-              >Career</Link>
+            <div className="hidden md:flex" style={{ alignItems: 'center', gap: 28, justifyContent: 'center', flex: 1, whiteSpace: 'nowrap' }}>
+              <button type="button" onClick={() => handleNavClick('products')} className="oeja-nav-link" style={navLinkStyle}>Products</button>
+              <button type="button" onClick={() => handleNavClick('platform')} className="oeja-nav-link" style={navLinkStyle}>Platform</button>
+              <Link to="/team" className="oeja-nav-link" style={location.pathname === '/team' ? activeNavLinkStyle : navLinkStyle}>Team</Link>
+              <Link to="/research" className="oeja-nav-link" style={location.pathname === '/research' ? activeNavLinkStyle : navLinkStyle}>Mission</Link>
+              <Link to="/careers" className="oeja-nav-link" style={location.pathname === '/careers' ? activeNavLinkStyle : navLinkStyle}>Career</Link>
+              <Link to="/about" className="oeja-nav-link" style={location.pathname === '/about' ? activeNavLinkStyle : navLinkStyle}>About us</Link>
             </div>
           )}
 
-          {/* ── RIGHT ACTIONS ── */}
-          <div className="hidden md:flex" style={{ alignItems: 'center', gap: 12 }}>
+          <div className="hidden md:flex" style={{ alignItems: 'center', gap: 16, minWidth: 294, justifyContent: 'flex-end' }}>
             {isAuthenticated ? (
               <>
-                {/* Hello user */}
                 <span style={{
                   fontFamily: "'DM Sans', sans-serif",
                   fontSize: '0.82rem', fontWeight: 500, color: '#3d5070',
@@ -246,7 +219,6 @@ const Navbar = () => {
                   Hello, {user?.firstName}
                 </span>
 
-                {/* AskDoc */}
                 {showAskDocCta && (
                   <Link to="/askdoc" style={{
                     display: 'inline-flex', alignItems: 'center', gap: 6,
@@ -258,6 +230,7 @@ const Navbar = () => {
                     borderRadius: 4, background: 'rgba(13,148,136,0.05)',
                     transition: 'all 0.2s',
                   }}>
+
                     <MessageCircle size={13} /> AskDoc
                   </Link>
                 )}
@@ -386,10 +359,11 @@ const Navbar = () => {
                   fontSize: '0.72rem', fontWeight: 700,
                   letterSpacing: '0.1em', textTransform: 'uppercase',
                   color: '#fff', textDecoration: 'none',
-                  padding: '9px 20px', background: '#0047ab',
-                  border: 'none', borderRadius: 4,
+                  padding: '14px 24px', background: '#0047ab',
+                  border: 'none', borderRadius: 10,
                   transition: 'background 0.2s',
                   display: 'inline-block',
+                  boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
                 }}>
                   Register
                 </Link>
@@ -397,7 +371,6 @@ const Navbar = () => {
             )}
           </div>
 
-          {/* Mobile toggle */}
           <button
             className="md:hidden"
             onClick={() => setIsMobileMenuOpen(v => !v)}
@@ -405,6 +378,50 @@ const Navbar = () => {
           >
             {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
+
+          {!isDashboardRoute && !isAuthenticated && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Link to="/register" style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: '44px',
+                minWidth: '210px',
+                padding: '0 18px',
+                background: '#0047ab',
+                color: '#fff',
+                borderRadius: 10,
+                textDecoration: 'none',
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
+              }}>
+                Connect with us
+              </Link>
+
+              <button
+                aria-label="Open menu"
+                style={{
+                  width: '46px',
+                  height: '44px',
+                  background: '#fff',
+                  border: '1px solid rgba(16,38,95,0.2)',
+                  borderRadius: 10,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: '#12345f',
+                  padding: 0,
+                }}
+              >
+                <Menu size={20} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ── MOBILE MENU ── */}
@@ -417,7 +434,8 @@ const Navbar = () => {
             {!isAuthenticated ? (
               <>
                 <button className="oeja-mobile-link" onClick={() => handleNavClick('')} style={{ ...navLinkStyle, textAlign: 'left' }}>Home</button>
-                <button className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={{ ...navLinkStyle, textAlign: 'left' }}>Services</button>
+                <button className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={{ ...navLinkStyle, textAlign: 'left' }}>Products</button>
+                <button className="oeja-mobile-link" onClick={() => handleNavClick('platform')} style={{ ...navLinkStyle, textAlign: 'left' }}>Platform</button>
                 <button className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={{ ...navLinkStyle, textAlign: 'left' }}>About</button>
                 <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
                 <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>

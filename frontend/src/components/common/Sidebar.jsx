@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Home, Calendar, FileText, User, Users, CheckSquare, Award, MessageCircle, Brain, Building2, Settings2 } from 'lucide-react';
+import { Home, Calendar, FileText, User, Users, CheckSquare, Award, MessageCircle, Brain, Building2, Settings2, Sparkles } from 'lucide-react';
 
 const Sidebar = () => {
   const { role } = useSelector((state) => state.auth);
@@ -41,9 +41,24 @@ const Sidebar = () => {
   if (role === 'Partner') links = partnerLinks;
   if (role === 'Volunteer') links = volunteerLinks;
 
+  const roleLabel = role === 'Partner' ? 'Partner portal' : role === 'Volunteer' ? 'Care network' : `${role || 'Care'} portal`;
+
   return (
-    <div className="sticky top-0 min-h-[calc(100vh-64px)] w-64 border-r border-[#cfe0f3] bg-white/90 shadow-[8px_0_30px_rgba(0,71,171,0.05)] backdrop-blur">
-      <nav className="flex flex-col p-4 space-y-2">
+    <aside className="sticky top-0 hidden h-[calc(100vh-78px)] w-72 shrink-0 border-r border-[#c2d6ec] bg-white/90 shadow-[8px_0_30px_rgba(7,17,46,0.05)] backdrop-blur lg:block">
+      <div className="flex h-full flex-col p-5">
+        <div className="border-b border-[#e2edf8] px-3 pb-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-md bg-[#e8f2ff] text-[#0047ab]">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4a7ab5]">Oeja Swasthsetu</p>
+              <p className="mt-0.5 text-sm font-semibold text-[#07112e]">{roleLabel}</p>
+            </div>
+          </div>
+        </div>
+        <p className="px-3 pb-2 pt-5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7a8da8]">Workspace</p>
+        <nav className="flex flex-col gap-1.5">
         {links.map((link) => {
           const Icon = link.icon;
           const isActive = location.pathname === link.path;
@@ -52,20 +67,25 @@ const Sidebar = () => {
             <Link
               key={link.name}
               to={link.path}
-              className={`flex items-center px-4 py-3 transition-all duration-200 ${
+              className={`group flex items-center px-3 py-3 transition-all duration-200 ${
                 isActive 
                   ? 'bg-[#e8f2ff] text-[#0047ab] font-bold shadow-sm'
                   : 'text-[#49617f] hover:bg-[#f3f8ff] hover:text-[#07112e]'
               }`}
-              style={{ borderRadius: 6 }}
+              style={{ borderRadius: 5 }}
             >
-              <Icon className={`w-5 h-5 mr-3 ${isActive ? 'text-[#0047ab]' : 'text-[#91a1b5]'}`} />
+              <Icon className={`h-[18px] w-[18px] mr-3 ${isActive ? 'text-[#0047ab]' : 'text-[#91a1b5] group-hover:text-[#4a7ab5]'}`} />
               <span className="text-sm font-semibold tracking-wide">{link.name}</span>
+              {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#14a397]" />}
             </Link>
           );
         })}
-      </nav>
-    </div>
+        </nav>
+        <div className="mt-auto border-t border-[#e2edf8] px-3 pt-5">
+          <p className="text-xs font-medium leading-5 text-[#60748f]">Secure, connected care for every step of the journey.</p>
+        </div>
+      </div>
+    </aside>
   );
 };
 

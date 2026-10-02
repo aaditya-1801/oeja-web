@@ -1,14 +1,51 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+	:root {
+		--oeja-navy: #07112e;
+		--oeja-cobalt: #0047ab;
+		--oeja-teal: #0d9488;
+		--oeja-mist: #eaf3fb;
+		--oeja-border: #c2d6ec;
+	}
+
 	html {
+		font-size: 16px;
 		scroll-behavior: smooth;
 	}
 
 	body {
 		@apply text-slate-900 antialiased;
+		font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+		font-size: 1rem;
+		font-weight: 400;
+		line-height: 1.55;
+		background: var(--oeja-mist);
+	}
+
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		font-family: 'Cormorant Garamond', ui-serif, Georgia, serif;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		line-height: 1.12;
+	}
+
+	p,
+	label,
+	input,
+	select,
+	textarea,
+	button {
+		font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
 	}
 
 	a,

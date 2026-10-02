@@ -48,6 +48,9 @@ connectDB();
 
 const app = express();
 
+// Trust the first proxy (e.g. Cloudflare, Nginx) so req.ip has the real client IP
+app.set('trust proxy', 1);
+
 // ── Security Headers ─────────────────────────────────────────────────────────
 // Helmet sets a collection of HTTP response headers to help protect against
 // common web vulnerabilities (clickjacking, MIME-sniffing, XSS, etc.).

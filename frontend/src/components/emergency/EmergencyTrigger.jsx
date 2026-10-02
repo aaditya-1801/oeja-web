@@ -15,7 +15,7 @@ const STATUS_TEXT = {
 };
 
 const buildSocketBaseUrl = () => {
-  const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+  const apiBase = import.meta.env.VITE_API_URL || '/api';
   return apiBase.replace(/\/api\/?$/, '');
 };
 
