@@ -74,7 +74,7 @@ jobs:
       # Step 3: Set up Node.js (matches project requirement)
       # -------------------------------------------------------------------------
       - name: 🟩 Set Up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.4.0
         with:
           node-version: '20'
 
