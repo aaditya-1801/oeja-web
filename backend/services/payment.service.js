@@ -10,20 +10,13 @@ const __dirname  = path.dirname(__filename);
 
 
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = {
-  RAZORPAY_KEY_ID:    process.env.RAZORPAY_KEY_ID,
-  RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET,
+  RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID || 'rzp_test_placeholder',
+  RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || 'rzp_secret_placeholder',
 };
 
 // ── Startup validation ────────────────────────────────────────────────────────
-// Previously a missing key caused a bare `throw new Error(...)` at module-load
-// time. If nothing catches the import, Node exits with an opaque stack trace.
-// We now log the error clearly before throwing, so the cause is immediately
-// obvious in startup logs.
-if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
-  logger.error('FATAL: Razorpay credentials are missing. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.', {
-    RAZORPAY_KEY_ID:    RAZORPAY_KEY_ID    ? '✓ set' : '✗ missing',
-    RAZORPAY_KEY_SECRET: RAZORPAY_KEY_SECRET ? '✓ set' : '✗ missing',
-  });
+if ((!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) && process.env.NODE_ENV === 'production') {
+  logger.error('FATAL: Razorpay credentials are missing in production. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.');
   throw new Error('Razorpay config error: set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env');
 }
 

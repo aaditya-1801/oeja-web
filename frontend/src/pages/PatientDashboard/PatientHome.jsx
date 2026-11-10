@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
-import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain, HeartPulse, ShieldAlert, Activity } from 'lucide-react';
+import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain, HeartPulse, ShieldAlert, Activity, Sparkles } from 'lucide-react';
 import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 
 const buildSocketBaseUrl = () => {
@@ -126,6 +126,14 @@ const PatientHome = () => {
   ];
 
   const featureCards = [
+    {
+      label: 'OejaScan Diagnostic AI',
+      description: 'Upload X-rays, CT scans, and MRIs for automated routing, AI triage, and specialist verification.',
+      icon: Sparkles,
+      to: '/scan',
+      cta: 'Launch OejaScan',
+      accent: 'cobalt',
+    },
     {
       label: 'Health Chat Assistant',
       description: 'Get instant guidance from our AI health assistant, anytime you need it.',
@@ -329,7 +337,7 @@ const PatientHome = () => {
                 </div>
 
                 {/* Feature Cards Row */}
-                <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-3">
                   {featureCards.map(({ label, description, icon: Icon, to, cta, accent }) => {
                     const a = ACCENTS[accent];
                     return (

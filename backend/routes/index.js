@@ -18,12 +18,25 @@ import emergencyRoutes from './emergency.routes.js';
 import volunteerRoutes from './volunteer.routes.js';
 import aiAnalysisRoutes from './aiAnalysis.routes.js';
 
+// OejaScan Platform Routes
+import scanRoutes from './scan.routes.js';
+import radiologyRoutes from './radiology.routes.js';
+import adminOejaScanRoutes from './adminOejaScan.routes.js';
+import aiCallbackRoutes from './aiCallback.routes.js';
+
 const router = express.Router();
 
 /**
  * MASTER ROUTE MOUNTING
  * All these routes will be prefixed with /api in server.js
  */
+
+// OejaScan Platform Routes
+router.use('/scan', scanRoutes);
+router.use('/radiology', radiologyRoutes);
+router.use('/admin', adminOejaScanRoutes);
+router.use('/ai', aiCallbackRoutes);
+router.use('/mock-ai', aiCallbackRoutes);
 
 // Core Identity & Profile Routes
 router.use('/auth', authRoutes);

@@ -10,6 +10,17 @@ import {
 
 const router = express.Router();
 
+// Feature flag guard for legacy AI services
+router.use((req, res, next) => {
+  if (process.env.ENABLE_LEGACY_AI !== 'true') {
+    return res.status(403).json({
+      message: 'Legacy AI service (Skin AI) is disabled. Please use OejaScan at /scan.',
+      code: 'LEGACY_AI_DISABLED',
+    });
+  }
+  next();
+});
+
 // Use memory storage so we get req.file.buffer (needed to forward to FastAPI)
 const memoryUpload = multer({
   storage: multer.memoryStorage(),

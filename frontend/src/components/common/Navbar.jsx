@@ -219,6 +219,36 @@ const Navbar = () => {
                   Hello, {user?.firstName}
                 </span>
 
+                {role === 'Patient' && (
+                  <Link to="/scan" style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: '0.72rem', fontWeight: 600,
+                    letterSpacing: '0.08em', textTransform: 'uppercase',
+                    color: '#0047ab', textDecoration: 'none',
+                    padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
+                    borderRadius: 4, background: 'rgba(0,71,171,0.04)',
+                    transition: 'all 0.2s',
+                  }}>
+                    OejaScan
+                  </Link>
+                )}
+
+                {(role === 'Doctor' || role === 'Admin') && (
+                  <Link to="/radiology" style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: '0.72rem', fontWeight: 600,
+                    letterSpacing: '0.08em', textTransform: 'uppercase',
+                    color: '#0d9488', textDecoration: 'none',
+                    padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.25)',
+                    borderRadius: 4, background: 'rgba(13,148,136,0.04)',
+                    transition: 'all 0.2s',
+                  }}>
+                    Scan Doctor
+                  </Link>
+                )}
+
                 {showAskDocCta && (
                   <Link to="/askdoc" style={{
                     display: 'inline-flex', alignItems: 'center', gap: 6,
