@@ -22,7 +22,7 @@ const ACCENTS = {
 };
 
 const PatientHome = () => {
-  const { user } = useSelector((state) => state.auth);
+  const { user, token } = useSelector((state) => state.auth);
 
   const [stats, setStats] = useState({
     upcoming: 0,
@@ -67,7 +67,6 @@ const PatientHome = () => {
   useEffect(() => {
     if (!user?._id) return undefined;
 
-    const token = localStorage.getItem('token');
     const socket = io(buildSocketBaseUrl(), {
       transports: ['websocket', 'polling'],
       auth: { token },
@@ -93,7 +92,7 @@ const PatientHome = () => {
     return () => {
       socket.disconnect();
     };
-  }, [user?._id]);
+  }, [user?._id, token]);
 
   const statCards = [
     {

@@ -4,489 +4,495 @@ import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
 import { Bell, LogOut, LayoutDashboard, MessageCircle, Menu, X } from 'lucide-react';
 import api from '../../services/api';
+import { endPhoneSession } from '../../services/phoneSession';
 
 const OejaLogo = () => (
-  <img
-    src="/logo.png"
-    alt="Logo"
-    width="43"
-    height="43"
-    style={{ objectFit: "contain" }}
-  />
+    <img
+        src="/logo.png"
+        alt="Logo"
+        width="43"
+        height="43"
+        style={{ objectFit: "contain" }}
+    />
 );
 
 const Navbar = () => {
-  const { isAuthenticated, role, user, token } = useSelector((state) => state.auth);
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
-  const location = useLocation();
+    const { isAuthenticated, role, user, token } = useSelector((state) => state.auth);
+    const dispatch = useDispatch();
+    const navigate = useNavigate();
+    const location = useLocation();
 
-  const [notifications, setNotifications] = useState([]);
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const notificationRef = useRef(null);
+    const [notifications, setNotifications] = useState([]);
+    const [logoutError, setLogoutError] = useState('');
+    const [showNotifications, setShowNotifications] = useState(false);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [scrolled, setScrolled] = useState(false);
+    const notificationRef = useRef(null);
 
-  const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
-  const isHomePage = location.pathname === '/';
-  const isPatientDashboardRoute = isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
-  const showAskDocCta = isHomePage || isPatientDashboardRoute;
+    const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
+    const isHomePage = location.pathname === '/';
+    const isPatientDashboardRoute = isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
+    const showAskDocCta = isHomePage || isPatientDashboardRoute;
 
-  // NEW: detect any dashboard route so we can hide the center nav links there
-  const isDashboardRoute =
-    location.pathname.startsWith('/patient') ||
-    location.pathname.startsWith('/doctor') ||
-    location.pathname.startsWith('/admin') ||
-    location.pathname.startsWith('/partner')||
-    location.pathname.startsWith('/volunteer');
+    // NEW: detect any dashboard route so we can hide the center nav links there
+    const isDashboardRoute =
+        location.pathname.startsWith('/patient') ||
+        location.pathname.startsWith('/doctor') ||
+        location.pathname.startsWith('/admin') ||
+        location.pathname.startsWith('/partner') ||
+        location.pathname.startsWith('/volunteer');
 
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    useEffect(() => {
+        const onScroll = () => setScrolled(window.scrollY > 10);
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
 
-  const handleMarkAsRead = useCallback(async (id, isRead) => {
-    if (isRead) return;
-    try {
-      await api.put(`/notifications/${id}/read`);
-      setNotifications(prev => prev.map(n => n._id === id ? { ...n, isRead: true } : n));
-    } catch (e) { console.error(e); }
-  }, []);
+    const handleMarkAsRead = useCallback(async (id, isRead) => {
+        if (isRead) return;
+        try {
+            await api.put(`/notifications/${id}/read`);
+            setNotifications(prev => prev.map(n => n._id === id ? { ...n, isRead: true } : n));
+        } catch (e) { console.error(e); }
+    }, []);
 
-  useEffect(() => {
-    let mounted = true;
-    const fetchNotifs = async () => {
-      try {
-        const res = await api.get('/notifications');
-        if (mounted) setNotifications(res.data || []);
-      } catch (e) { console.error(e); }
+    useEffect(() => {
+        let mounted = true;
+        const fetchNotifs = async () => {
+            try {
+                const res = await api.get('/notifications');
+                if (mounted) setNotifications(res.data || []);
+            } catch (e) { console.error(e); }
+        };
+        if (isAuthenticated && token && !isAuthPage) fetchNotifs();
+        return () => { mounted = false; };
+    }, [isAuthenticated, token, isAuthPage]);
+
+    useEffect(() => {
+        const handler = (e) => {
+            if (notificationRef.current && !notificationRef.current.contains(e.target))
+                setShowNotifications(false);
+        };
+        document.addEventListener('mousedown', handler);
+        return () => document.removeEventListener('mousedown', handler);
+    }, []);
+
+    const handleLogout = async () => {
+        try { await endPhoneSession(); }
+        catch { setLogoutError('Could not sign out. Please check your connection and try again.'); return; }
+        setLogoutError('');
+        dispatch(logout());
+        setNotifications([]);
+        navigate('/login');
     };
-    if (isAuthenticated && token && !isAuthPage) fetchNotifs();
-    return () => { mounted = false; };
-  }, [isAuthenticated, token, isAuthPage]);
 
-  useEffect(() => {
-    const handler = (e) => {
-      if (notificationRef.current && !notificationRef.current.contains(e.target))
-        setShowNotifications(false);
+    const getDashboardLink = () => {
+        switch (role) {
+            case 'Patient': return '/patient/dashboard';
+            case 'Doctor': return '/doctor/dashboard';
+            case 'Admin': return '/admin/dashboard';
+            case 'Partner': return '/partner/dashboard';
+            default: return '/';
+        }
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
 
-  const handleLogout = () => {
-    dispatch(logout());
-    setNotifications([]);
-    navigate('/login');
-  };
+    // The navbar is fixed at 64px tall, so a plain scrollIntoView() tucks the
+    // section heading underneath it. This computes the section's position and
+    // subtracts the navbar height (plus a small breathing-room gap), so the
+    // heading lands just below the navbar instead of hidden behind it.
+    // NAV_SCROLL_OFFSETS lets each section have its own fine-tuning nudge
+    // (e.g. "About" needs a little extra downward scroll vs. "Services").
+    const NAVBAR_HEIGHT = 64;
+    const SCROLL_GAP = 16;
+    const NAV_SCROLL_OFFSETS = {
+        products: 38,
+        platform: 0,
+        about: -20, // extra px scrolled past the section top, per feedback that About should land "a little lower"
+    };
 
-  const getDashboardLink = () => {
-    switch (role) {
-      case 'Patient':   return '/patient/dashboard';
-      case 'Doctor':    return '/doctor/dashboard';
-      case 'Admin':     return '/admin/dashboard';
-      case 'Partner':   return '/partner/dashboard';
-      default:          return '/';
-    }
-  };
+    const scrollToSection = (sectionId) => {
+        const el = document.getElementById(sectionId);
+        if (!el) return;
+        const extra = NAV_SCROLL_OFFSETS[sectionId] || 0;
+        const top = el.getBoundingClientRect().top + window.scrollY - NAVBAR_HEIGHT - SCROLL_GAP + extra;
+        window.scrollTo({ top, behavior: 'smooth' });
+    };
 
-  // The navbar is fixed at 64px tall, so a plain scrollIntoView() tucks the
-  // section heading underneath it. This computes the section's position and
-  // subtracts the navbar height (plus a small breathing-room gap), so the
-  // heading lands just below the navbar instead of hidden behind it.
-  // NAV_SCROLL_OFFSETS lets each section have its own fine-tuning nudge
-  // (e.g. "About" needs a little extra downward scroll vs. "Services").
-  const NAVBAR_HEIGHT = 64;
-  const SCROLL_GAP = 16;
-  const NAV_SCROLL_OFFSETS = {
-    products: 38,
-    platform: 0,
-    about: -20, // extra px scrolled past the section top, per feedback that About should land "a little lower"
-  };
+    const handleNavClick = (sectionId) => {
+        setIsMobileMenuOpen(false);
+        if (!isHomePage) {
+            navigate('/');
+            setTimeout(() => {
+                if (sectionId) scrollToSection(sectionId);
+                else window.scrollTo({ top: 0, behavior: 'smooth' });
+            }, 100);
+        } else {
+            if (sectionId) scrollToSection(sectionId);
+            else window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    };
 
-  const scrollToSection = (sectionId) => {
-    const el = document.getElementById(sectionId);
-    if (!el) return;
-    const extra = NAV_SCROLL_OFFSETS[sectionId] || 0;
-    const top = el.getBoundingClientRect().top + window.scrollY - NAVBAR_HEIGHT - SCROLL_GAP + extra;
-    window.scrollTo({ top, behavior: 'smooth' });
-  };
+    const unreadCount = notifications.filter(n => !n.isRead).length;
 
-  const handleNavClick = (sectionId) => {
-    setIsMobileMenuOpen(false);
-    if (!isHomePage) {
-      navigate('/');
-      setTimeout(() => {
-        if (sectionId) scrollToSection(sectionId);
-        else window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 100);
-    } else {
-      if (sectionId) scrollToSection(sectionId);
-      else window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
+    if (isAuthPage) return null;
 
-  const unreadCount = notifications.filter(n => !n.isRead).length;
+    // Nav link 
+    const navLinkStyle = {
+        fontFamily: "'DM Sans', sans-serif",
+        // Mirrors the compact editorial navigation used on oejaswasthsetu.com.
+        fontSize: '0.8rem',
+        fontWeight: 500,
+        letterSpacing: '0.08em',
+        textTransform: 'uppercase',
+        color: '#12345f',
+        textDecoration: 'none',
+        padding: '2px 0',
+        border: 'none',
+        background: 'none',
+        cursor: 'pointer',
+        transition: 'color 0.2s',
+        borderBottom: '2px solid transparent',
+        lineHeight: 1.2,
+        whiteSpace: 'nowrap',
+    };
 
-  if (isAuthPage) return null;
+    const activeNavLinkStyle = {
+        ...navLinkStyle,
+        color: '#0047ab',
+        borderBottom: '2px solid #0047ab',
+    };
 
-  // Nav link 
-  const navLinkStyle = {
-    fontFamily: "'DM Sans', sans-serif",
-    // Mirrors the compact editorial navigation used on oejaswasthsetu.com.
-    fontSize: '0.8rem',
-    fontWeight: 500,
-    letterSpacing: '0.08em',
-    textTransform: 'uppercase',
-    color: '#12345f',
-    textDecoration: 'none',
-    padding: '2px 0',
-    border: 'none',
-    background: 'none',
-    cursor: 'pointer',
-    transition: 'color 0.2s',
-    borderBottom: '2px solid transparent',
-    lineHeight: 1.2,
-    whiteSpace: 'nowrap',
-  };
-
-  const activeNavLinkStyle = {
-    ...navLinkStyle,
-    color: '#0047ab',
-    borderBottom: '2px solid #0047ab',
-  };
-
-  return (
-    <>
-      <style>{`
+    return (
+        <>
+            {logoutError && <div role="alert" style={{ position: 'fixed', top: 84, right: 16, zIndex: 250, maxWidth: 340, padding: 16, background: '#fff1f2', color: '#9f1239', border: '1px solid #fecdd3', borderRadius: 12 }}>{logoutError}</div>}
+            <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap');
         .oeja-nav-link:hover { color: #0047ab !important; }
         .oeja-notif-item:hover { background: #f0f6ff !important; }
         .oeja-mobile-link:hover { color: #0047ab !important; }
       `}</style>
 
-      <nav style={{
-        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200,
-        background: '#ffffff',
-        borderBottom: scrolled ? '1px solid #dce8f5' : '1px solid #e8f0f8',
-        boxShadow: scrolled ? '0 2px 20px rgba(0,71,171,0.07)' : 'none',
-        transition: 'box-shadow 0.3s, border-color 0.3s',
-      }}>
-        <div style={{
-          maxWidth: 1850, margin: '0 auto',
-          padding: '0 20px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          height: 78,
-        }}>
-
-          <div
-            style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', minWidth: 320 }}
-            onClick={() => handleNavClick('')}
-          >
-            <OejaLogo />
-            <span style={{
-              fontFamily: "'Cormorant Garamond', serif",
-              fontSize: '2.1rem',
-              fontWeight: 800,
-              color: '#0047ab',
-              letterSpacing: '-0.03em',
-              lineHeight: 1,
-              transform: 'translateY(-2px)',
+            <nav style={{
+                position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200,
+                background: '#ffffff',
+                borderBottom: scrolled ? '1px solid #dce8f5' : '1px solid #e8f0f8',
+                boxShadow: scrolled ? '0 2px 20px rgba(0,71,171,0.07)' : 'none',
+                transition: 'box-shadow 0.3s, border-color 0.3s',
             }}>
-              Oeja Swasthsetu
-            </span>
-          </div>
-
-          {!isDashboardRoute && (
-            <div className="hidden md:flex" style={{ alignItems: 'center', gap: 28, justifyContent: 'center', flex: 1, whiteSpace: 'nowrap' }}>
-              <button type="button" onClick={() => handleNavClick('products')} className="oeja-nav-link" style={navLinkStyle}>Products</button>
-              <button type="button" onClick={() => handleNavClick('platform')} className="oeja-nav-link" style={navLinkStyle}>Platform</button>
-              <Link to="/team" className="oeja-nav-link" style={location.pathname === '/team' ? activeNavLinkStyle : navLinkStyle}>Team</Link>
-              <Link to="/research" className="oeja-nav-link" style={location.pathname === '/research' ? activeNavLinkStyle : navLinkStyle}>Mission</Link>
-              <Link to="/careers" className="oeja-nav-link" style={location.pathname === '/careers' ? activeNavLinkStyle : navLinkStyle}>Career</Link>
-              <Link to="/about" className="oeja-nav-link" style={location.pathname === '/about' ? activeNavLinkStyle : navLinkStyle}>About us</Link>
-            </div>
-          )}
-
-          <div className="hidden md:flex" style={{ alignItems: 'center', gap: 16, minWidth: 294, justifyContent: 'flex-end' }}>
-            {isAuthenticated ? (
-              <>
-                <span style={{
-                  fontFamily: "'DM Sans', sans-serif",
-                  fontSize: '0.82rem', fontWeight: 500, color: '#3d5070',
+                <div style={{
+                    maxWidth: 1850, margin: '0 auto',
+                    padding: '0 20px',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    height: 78,
                 }}>
-                  Hello, {user?.firstName}
-                </span>
 
-                {showAskDocCta && (
-                  <Link to="/askdoc" style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                    fontFamily: "'DM Sans', sans-serif",
-                    fontSize: '0.72rem', fontWeight: 600,
-                    letterSpacing: '0.08em', textTransform: 'uppercase',
-                    color: '#0d9488', textDecoration: 'none',
-                    padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
-                    borderRadius: 4, background: 'rgba(13,148,136,0.05)',
-                    transition: 'all 0.2s',
-                  }}>
-
-                    <MessageCircle size={13} /> AskDoc
-                  </Link>
-                )}
-
-                {/* Notification bell */}
-                <div style={{ position: 'relative' }} ref={notificationRef}>
-                  <button
-                    onClick={() => setShowNotifications(v => !v)}
-                    style={{
-                      width: 36, height: 36, borderRadius: 4,
-                      border: '1.5px solid #dce8f5', background: '#f4f8fd',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      cursor: 'pointer', position: 'relative', transition: 'all 0.2s',
-                    }}
-                  >
-                    <Bell size={15} color="#3d5070" />
-                    {unreadCount > 0 && (
-                      <span style={{
-                        position: 'absolute', top: 5, right: 5,
-                        width: 8, height: 8, borderRadius: '50%',
-                        background: '#e11d48', border: '2px solid #fff',
-                      }} />
-                    )}
-                  </button>
-
-                  {showNotifications && (
-                    <div style={{
-                      position: 'absolute', right: 0, top: 'calc(100% + 8px)',
-                      width: 310, background: '#fff', borderRadius: 8,
-                      boxShadow: '0 8px 32px rgba(0,71,171,0.12)', border: '1px solid #dce8f5',
-                      overflow: 'hidden', zIndex: 300,
-                    }}>
-                      <div style={{ padding: '12px 16px', borderBottom: '1px solid #eef3f8', background: '#f8fafd' }}>
-                        <span style={{ fontFamily: "'DM Sans',sans-serif", fontWeight: 700, fontSize: '0.78rem', color: '#07112e', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                          Notifications
+                    <div
+                        style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', minWidth: 320 }}
+                        onClick={() => handleNavClick('')}
+                    >
+                        <OejaLogo />
+                        <span style={{
+                            fontFamily: "'Cormorant Garamond', serif",
+                            fontSize: '2.1rem',
+                            fontWeight: 800,
+                            color: '#0047ab',
+                            letterSpacing: '-0.03em',
+                            lineHeight: 1,
+                            transform: 'translateY(-2px)',
+                        }}>
+                            Oeja Swasthsetu
                         </span>
-                      </div>
-                      <div style={{ maxHeight: 280, overflowY: 'auto' }}>
-                        {notifications.length === 0 ? (
-                          <div style={{ padding: 24, textAlign: 'center', fontFamily: "'DM Sans',sans-serif", fontSize: '0.83rem', color: '#94a3b8' }}>
-                            No notifications yet.
-                          </div>
-                        ) : notifications.map(n => (
-                          <div
-                            key={n._id}
-                            className="oeja-notif-item"
-                            onClick={() => handleMarkAsRead(n._id, n.isRead)}
-                            style={{
-                              padding: '12px 16px', borderBottom: '1px solid #eef3f8',
-                              cursor: 'pointer', background: !n.isRead ? 'rgba(0,71,171,0.04)' : '#fff',
-                              transition: 'background 0.15s',
-                            }}
-                          >
-                            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: '0.82rem', fontWeight: n.isRead ? 400 : 600, color: '#07112e', marginBottom: 3 }}>
-                              {n.message}
-                            </p>
-                            <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: '0.68rem', color: '#94a3b8' }}>
-                              {new Date(n.createdAt).toLocaleDateString()} · {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
                     </div>
-                  )}
+
+                    {!isDashboardRoute && (
+                        <div className="hidden md:flex" style={{ alignItems: 'center', gap: 28, justifyContent: 'center', flex: 1, whiteSpace: 'nowrap' }}>
+                            <button type="button" onClick={() => handleNavClick('products')} className="oeja-nav-link" style={navLinkStyle}>Products</button>
+                            <button type="button" onClick={() => handleNavClick('platform')} className="oeja-nav-link" style={navLinkStyle}>Platform</button>
+                            <Link to="/team" className="oeja-nav-link" style={location.pathname === '/team' ? activeNavLinkStyle : navLinkStyle}>Team</Link>
+                            <Link to="/research" className="oeja-nav-link" style={location.pathname === '/research' ? activeNavLinkStyle : navLinkStyle}>Mission</Link>
+                            <Link to="/careers" className="oeja-nav-link" style={location.pathname === '/careers' ? activeNavLinkStyle : navLinkStyle}>Career</Link>
+                            <Link to="/about" className="oeja-nav-link" style={location.pathname === '/about' ? activeNavLinkStyle : navLinkStyle}>About us</Link>
+                        </div>
+                    )}
+
+                    <div className="hidden md:flex" style={{ alignItems: 'center', gap: 16, minWidth: 294, justifyContent: 'flex-end' }}>
+                        {isAuthenticated ? (
+                            <>
+                                <span style={{
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.82rem', fontWeight: 500, color: '#3d5070',
+                                }}>
+                                    Hello, {user?.firstName}
+                                </span>
+
+                                {showAskDocCta && (
+                                    <Link to="/askdoc" style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                                        fontFamily: "'DM Sans', sans-serif",
+                                        fontSize: '0.72rem', fontWeight: 600,
+                                        letterSpacing: '0.08em', textTransform: 'uppercase',
+                                        color: '#0d9488', textDecoration: 'none',
+                                        padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
+                                        borderRadius: 4, background: 'rgba(13,148,136,0.05)',
+                                        transition: 'all 0.2s',
+                                    }}>
+
+                                        <MessageCircle size={13} /> AskDoc
+                                    </Link>
+                                )}
+
+                                {/* Notification bell */}
+                                <div style={{ position: 'relative' }} ref={notificationRef}>
+                                    <button
+                                        onClick={() => setShowNotifications(v => !v)}
+                                        style={{
+                                            width: 36, height: 36, borderRadius: 4,
+                                            border: '1.5px solid #dce8f5', background: '#f4f8fd',
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            cursor: 'pointer', position: 'relative', transition: 'all 0.2s',
+                                        }}
+                                    >
+                                        <Bell size={15} color="#3d5070" />
+                                        {unreadCount > 0 && (
+                                            <span style={{
+                                                position: 'absolute', top: 5, right: 5,
+                                                width: 8, height: 8, borderRadius: '50%',
+                                                background: '#e11d48', border: '2px solid #fff',
+                                            }} />
+                                        )}
+                                    </button>
+
+                                    {showNotifications && (
+                                        <div style={{
+                                            position: 'absolute', right: 0, top: 'calc(100% + 8px)',
+                                            width: 310, background: '#fff', borderRadius: 8,
+                                            boxShadow: '0 8px 32px rgba(0,71,171,0.12)', border: '1px solid #dce8f5',
+                                            overflow: 'hidden', zIndex: 300,
+                                        }}>
+                                            <div style={{ padding: '12px 16px', borderBottom: '1px solid #eef3f8', background: '#f8fafd' }}>
+                                                <span style={{ fontFamily: "'DM Sans',sans-serif", fontWeight: 700, fontSize: '0.78rem', color: '#07112e', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                                                    Notifications
+                                                </span>
+                                            </div>
+                                            <div style={{ maxHeight: 280, overflowY: 'auto' }}>
+                                                {notifications.length === 0 ? (
+                                                    <div style={{ padding: 24, textAlign: 'center', fontFamily: "'DM Sans',sans-serif", fontSize: '0.83rem', color: '#94a3b8' }}>
+                                                        No notifications yet.
+                                                    </div>
+                                                ) : notifications.map(n => (
+                                                    <div
+                                                        key={n._id}
+                                                        className="oeja-notif-item"
+                                                        onClick={() => handleMarkAsRead(n._id, n.isRead)}
+                                                        style={{
+                                                            padding: '12px 16px', borderBottom: '1px solid #eef3f8',
+                                                            cursor: 'pointer', background: !n.isRead ? 'rgba(0,71,171,0.04)' : '#fff',
+                                                            transition: 'background 0.15s',
+                                                        }}
+                                                    >
+                                                        <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: '0.82rem', fontWeight: n.isRead ? 400 : 600, color: '#07112e', marginBottom: 3 }}>
+                                                            {n.message}
+                                                        </p>
+                                                        <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: '0.68rem', color: '#94a3b8' }}>
+                                                            {new Date(n.createdAt).toLocaleDateString()} · {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Dashboard */}
+                                <Link to={getDashboardLink()} style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.72rem', fontWeight: 600,
+                                    letterSpacing: '0.08em', textTransform: 'uppercase',
+                                    color: '#0047ab', textDecoration: 'none',
+                                    padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
+                                    borderRadius: 4, background: 'rgba(0,71,171,0.04)',
+                                    transition: 'all 0.2s',
+                                }}>
+                                    <LayoutDashboard size={13} /> Dashboard
+                                </Link>
+
+                                {/* Logout — matching "CONNECT WITH US" solid button style */}
+                                <button onClick={handleLogout} style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.72rem', fontWeight: 700,
+                                    letterSpacing: '0.1em', textTransform: 'uppercase',
+                                    color: '#fff', background: '#e11d48',
+                                    padding: '9px 18px', border: 'none', borderRadius: 4,
+                                    cursor: 'pointer', transition: 'background 0.2s',
+                                }}>
+                                    <LogOut size={13} /> Logout
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                {showAskDocCta && (
+                                    <Link to="/askdoc" style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                                        fontFamily: "'DM Sans', sans-serif",
+                                        fontSize: '0.72rem', fontWeight: 600,
+                                        letterSpacing: '0.08em', textTransform: 'uppercase',
+                                        color: '#0d9488', textDecoration: 'none',
+                                        padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
+                                        borderRadius: 4, background: 'rgba(13,148,136,0.05)',
+                                    }}>
+                                        <MessageCircle size={13} /> AskDoc
+                                    </Link>
+                                )}
+
+                                {/* Sign In */}
+                                <Link to="/login" style={{
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.72rem', fontWeight: 600,
+                                    letterSpacing: '0.1em', textTransform: 'uppercase',
+                                    color: '#1a2e4a', textDecoration: 'none',
+                                    padding: '9px 18px', border: '1.5px solid #dce8f5',
+                                    borderRadius: 4, background: '#fff',
+                                    transition: 'all 0.2s',
+                                }}>
+                                    Sign In
+                                </Link>
+
+                                {/* Register — solid cobalt blue matching "CONNECT WITH US" */}
+                                <Link to="/register" style={{
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.72rem', fontWeight: 700,
+                                    letterSpacing: '0.1em', textTransform: 'uppercase',
+                                    color: '#fff', textDecoration: 'none',
+                                    padding: '14px 24px', background: '#0047ab',
+                                    border: 'none', borderRadius: 10,
+                                    transition: 'background 0.2s',
+                                    display: 'inline-block',
+                                    boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
+                                }}>
+                                    Register
+                                </Link>
+                            </>
+                        )}
+                    </div>
+
+                    <button
+                        className="md:hidden"
+                        onClick={() => setIsMobileMenuOpen(v => !v)}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1a2e4a', padding: 4 }}
+                    >
+                        {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+                    </button>
+
+                    {!isDashboardRoute && !isAuthenticated && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <Link to="/register" style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                height: '44px',
+                                minWidth: '210px',
+                                padding: '0 18px',
+                                background: '#0047ab',
+                                color: '#fff',
+                                borderRadius: 10,
+                                textDecoration: 'none',
+                                fontFamily: "'DM Sans', sans-serif",
+                                fontSize: '0.76rem',
+                                fontWeight: 700,
+                                letterSpacing: '0.12em',
+                                textTransform: 'uppercase',
+                                boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
+                            }}>
+                                Connect with us
+                            </Link>
+
+                            <button
+                                aria-label="Open menu"
+                                style={{
+                                    width: '46px',
+                                    height: '44px',
+                                    background: '#fff',
+                                    border: '1px solid rgba(16,38,95,0.2)',
+                                    borderRadius: 10,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    color: '#12345f',
+                                    padding: 0,
+                                }}
+                            >
+                                <Menu size={20} />
+                            </button>
+                        </div>
+                    )}
                 </div>
 
-                {/* Dashboard */}
-                <Link to={getDashboardLink()} style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                  fontFamily: "'DM Sans', sans-serif",
-                  fontSize: '0.72rem', fontWeight: 600,
-                  letterSpacing: '0.08em', textTransform: 'uppercase',
-                  color: '#0047ab', textDecoration: 'none',
-                  padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
-                  borderRadius: 4, background: 'rgba(0,71,171,0.04)',
-                  transition: 'all 0.2s',
-                }}>
-                  <LayoutDashboard size={13} /> Dashboard
-                </Link>
-
-                {/* Logout — matching "CONNECT WITH US" solid button style */}
-                <button onClick={handleLogout} style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                  fontFamily: "'DM Sans', sans-serif",
-                  fontSize: '0.72rem', fontWeight: 700,
-                  letterSpacing: '0.1em', textTransform: 'uppercase',
-                  color: '#fff', background: '#e11d48',
-                  padding: '9px 18px', border: 'none', borderRadius: 4,
-                  cursor: 'pointer', transition: 'background 0.2s',
-                }}>
-                  <LogOut size={13} /> Logout
-                </button>
-              </>
-            ) : (
-              <>
-                {showAskDocCta && (
-                  <Link to="/askdoc" style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                    fontFamily: "'DM Sans', sans-serif",
-                    fontSize: '0.72rem', fontWeight: 600,
-                    letterSpacing: '0.08em', textTransform: 'uppercase',
-                    color: '#0d9488', textDecoration: 'none',
-                    padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
-                    borderRadius: 4, background: 'rgba(13,148,136,0.05)',
-                  }}>
-                    <MessageCircle size={13} /> AskDoc
-                  </Link>
+                {/* ── MOBILE MENU ── */}
+                {isMobileMenuOpen && (
+                    <div style={{
+                        background: '#fff', borderTop: '1px solid #dce8f5',
+                        padding: '16px 24px 24px',
+                        display: 'flex', flexDirection: 'column', gap: 16,
+                    }}>
+                        {!isAuthenticated ? (
+                            <>
+                                <button className="oeja-mobile-link" onClick={() => handleNavClick('')} style={{ ...navLinkStyle, textAlign: 'left' }}>Home</button>
+                                <button className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={{ ...navLinkStyle, textAlign: 'left' }}>Products</button>
+                                <button className="oeja-mobile-link" onClick={() => handleNavClick('platform')} style={{ ...navLinkStyle, textAlign: 'left' }}>Platform</button>
+                                <button className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={{ ...navLinkStyle, textAlign: 'left' }}>About</button>
+                                <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
+                                <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
+                                <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
+                                <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
+                                {showAskDocCta && (
+                                    <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488' }}>AskDoc</Link>
+                                )}
+                                <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle }}>Sign In</Link>
+                                <Link to="/register" onClick={() => setIsMobileMenuOpen(false)} style={{
+                                    fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
+                                    letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
+                                    background: '#0047ab', padding: '10px 20px', borderRadius: 4,
+                                    textDecoration: 'none', textAlign: 'center',
+                                }}>Register</Link>
+                            </>
+                        ) : (
+                            <>
+                                {/* Team/Research/Career hidden on dashboard routes */}
+                                {!isDashboardRoute && (
+                                    <>
+                                        <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
+                                        <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
+                                        <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
+                                        <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
+                                    </>
+                                )}
+                                {showAskDocCta && (
+                                    <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                        <MessageCircle size={14} /> AskDoc
+                                    </Link>
+                                )}
+                                <Link to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <LayoutDashboard size={14} /> Dashboard
+                                </Link>
+                                <button onClick={handleLogout} style={{
+                                    fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
+                                    letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
+                                    background: '#e11d48', padding: '10px 20px', borderRadius: 4,
+                                    border: 'none', cursor: 'pointer', textAlign: 'center',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                                }}>
+                                    <LogOut size={14} /> Logout
+                                </button>
+                            </>
+                        )}
+                    </div>
                 )}
-
-                {/* Sign In */}
-                <Link to="/login" style={{
-                  fontFamily: "'DM Sans', sans-serif",
-                  fontSize: '0.72rem', fontWeight: 600,
-                  letterSpacing: '0.1em', textTransform: 'uppercase',
-                  color: '#1a2e4a', textDecoration: 'none',
-                  padding: '9px 18px', border: '1.5px solid #dce8f5',
-                  borderRadius: 4, background: '#fff',
-                  transition: 'all 0.2s',
-                }}>
-                  Sign In
-                </Link>
-
-                {/* Register — solid cobalt blue matching "CONNECT WITH US" */}
-                <Link to="/register" style={{
-                  fontFamily: "'DM Sans', sans-serif",
-                  fontSize: '0.72rem', fontWeight: 700,
-                  letterSpacing: '0.1em', textTransform: 'uppercase',
-                  color: '#fff', textDecoration: 'none',
-                  padding: '14px 24px', background: '#0047ab',
-                  border: 'none', borderRadius: 10,
-                  transition: 'background 0.2s',
-                  display: 'inline-block',
-                  boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
-                }}>
-                  Register
-                </Link>
-              </>
-            )}
-          </div>
-
-          <button
-            className="md:hidden"
-            onClick={() => setIsMobileMenuOpen(v => !v)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1a2e4a', padding: 4 }}
-          >
-            {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
-          </button>
-
-          {!isDashboardRoute && !isAuthenticated && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Link to="/register" style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                height: '44px',
-                minWidth: '210px',
-                padding: '0 18px',
-                background: '#0047ab',
-                color: '#fff',
-                borderRadius: 10,
-                textDecoration: 'none',
-                fontFamily: "'DM Sans', sans-serif",
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                letterSpacing: '0.12em',
-                textTransform: 'uppercase',
-                boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
-              }}>
-                Connect with us
-              </Link>
-
-              <button
-                aria-label="Open menu"
-                style={{
-                  width: '46px',
-                  height: '44px',
-                  background: '#fff',
-                  border: '1px solid rgba(16,38,95,0.2)',
-                  borderRadius: 10,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  color: '#12345f',
-                  padding: 0,
-                }}
-              >
-                <Menu size={20} />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* ── MOBILE MENU ── */}
-        {isMobileMenuOpen && (
-          <div style={{
-            background: '#fff', borderTop: '1px solid #dce8f5',
-            padding: '16px 24px 24px',
-            display: 'flex', flexDirection: 'column', gap: 16,
-          }}>
-            {!isAuthenticated ? (
-              <>
-                <button className="oeja-mobile-link" onClick={() => handleNavClick('')} style={{ ...navLinkStyle, textAlign: 'left' }}>Home</button>
-                <button className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={{ ...navLinkStyle, textAlign: 'left' }}>Products</button>
-                <button className="oeja-mobile-link" onClick={() => handleNavClick('platform')} style={{ ...navLinkStyle, textAlign: 'left' }}>Platform</button>
-                <button className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={{ ...navLinkStyle, textAlign: 'left' }}>About</button>
-                <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
-                <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
-                <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
-                <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
-                {showAskDocCta && (
-                  <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488' }}>AskDoc</Link>
-                )}
-                <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle }}>Sign In</Link>
-                <Link to="/register" onClick={() => setIsMobileMenuOpen(false)} style={{
-                  fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
-                  letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
-                  background: '#0047ab', padding: '10px 20px', borderRadius: 4,
-                  textDecoration: 'none', textAlign: 'center',
-                }}>Register</Link>
-              </>
-            ) : (
-              <>
-                {/* Team/Research/Career hidden on dashboard routes */}
-                {!isDashboardRoute && (
-                  <>
-                    <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
-                    <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
-                    <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
-                    <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
-                  </>
-                )}
-                {showAskDocCta && (
-                  <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <MessageCircle size={14} /> AskDoc
-                  </Link>
-                )}
-                <Link to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <LayoutDashboard size={14} /> Dashboard
-                </Link>
-                <button onClick={handleLogout} style={{
-                  fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
-                  letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
-                  background: '#e11d48', padding: '10px 20px', borderRadius: 4,
-                  border: 'none', cursor: 'pointer', textAlign: 'center',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                }}>
-                  <LogOut size={14} /> Logout
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </nav>
-    </>
-  );
+            </nav>
+        </>
+    );
 };
 
 export default Navbar;

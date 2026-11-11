@@ -10,9 +10,11 @@ import appRoutes from './routes/index.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
+import { createAuthModule, initializeAuthDatabase } from './src/modules/auth/index.js';
 
 // Load environment variables
 dotenv.config();
+const authModule = createAuthModule();
 
 // ── Startup: validate critical environment variables ──────────────────────────
 // A missing JWT_SECRET produces confusing "invalid signature" errors at runtime.
@@ -44,12 +46,14 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 // Connect to MongoDB
-connectDB();
+await connectDB();
+await initializeAuthDatabase();
 
 const app = express();
+app.disable('x-powered-by');
 
-// Trust the first proxy (e.g. Cloudflare, Nginx) so req.ip has the real client IP
-app.set('trust proxy', 1);
+// Trust only explicitly configured reverse-proxy IPs/subnets for rate-limit IPs.
+app.set('trust proxy', process.env.TRUST_PROXY || false);
 
 // ── Security Headers ─────────────────────────────────────────────────────────
 // Helmet sets a collection of HTTP response headers to help protect against
@@ -151,6 +155,7 @@ app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 
 // --- ROUTES ---
 // Mount all routes from the Master Router (r0)
+app.use('/api/auth', authModule.router);
 app.use('/api', appRoutes);
 
 app.get('/', (req, res) => {
@@ -200,6 +205,7 @@ httpServer.listen(PORT, () => {
 const gracefulShutdown = (signal) => {
   logger.info(`Server stopping`, { signal, port: PORT });
   httpServer.close(() => {
+    authModule.redis.disconnect();
     logger.info('Server stopped cleanly');
     process.exit(0);
   });

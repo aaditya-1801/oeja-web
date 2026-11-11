@@ -18,6 +18,8 @@ export const authRateLimit = rateLimit({
 	message: { message: 'Too many authentication attempts, please try again after 15 minutes' },
 	keyGenerator: (req) => {
 		const email = req.body?.email || req.body?.contactEmail;
-		return email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
+        return email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
 	},
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
 });
