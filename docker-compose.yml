@@ -1,0 +1,29 @@
+
+services:
+  minio-init:
+    image: busybox:1.36
+    container_name: oeja-minio-init
+    user: "0:0"
+    volumes:
+      - minio_data:/data
+    command: sh -c "chown -R 65532:65532 /data"
+    restart: "no"
+
+  minio:
+    image: chainguard/minio:latest
+    container_name: oeja-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: oeja_admin
+      MINIO_ROOT_PASSWORD: OejaVault_Local_2026!
+    volumes:
+      - minio_data:/data
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+
+volumes:
+  minio_data:
