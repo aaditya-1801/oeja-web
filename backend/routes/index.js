@@ -18,6 +18,8 @@ import emergencyRoutes from './emergency.routes.js';
 import volunteerRoutes from './volunteer.routes.js';
 import aiAnalysisRoutes from './aiAnalysis.routes.js';
 
+import vaultRoutes from './vault.routes.js'; 
+
 const router = express.Router();
 
 /**
@@ -33,6 +35,10 @@ router.use('/doctors', doctorRoutes);
 // Clinical & Operational Routes
 router.use('/appointments', appointmentRoutes);
 router.use('/medical-records', medicalRecordRoutes);
+
+// 
+router.use('/vault', vaultRoutes);
+
 router.use('/lab-reports', labReportRoutes);
 router.use('/reviews', reviewRoutes);
 // Business & Platform Routes
