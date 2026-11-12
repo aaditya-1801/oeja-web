@@ -181,7 +181,7 @@ export const seedOejaScanData = async () => {
       email: radiologistEmail,
       password: 'Password123!',
       role: 'Doctor',
-      phone: '+91 9876543210',
+      phone: '+919876543215',
       gender: 'Male',
       status: 'Approved',
       isActive: true,
