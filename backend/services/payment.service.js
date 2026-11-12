@@ -2,6 +2,9 @@ import Razorpay from 'razorpay';
 import dotenv from 'dotenv';
 import logger from '../utils/logger.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname  = path.dirname(__filename);
+
 // Load environment variables if they haven't already been loaded.
 dotenv.config();
 

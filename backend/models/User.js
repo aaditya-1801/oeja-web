@@ -1,28 +1,33 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { canonicalPhone } from '../src/modules/auth/phone.js';
 
 const userSchema = new mongoose.Schema(
   {
+    // Phone-only onboarding is explicitly limited to patients. Existing
+    // password accounts retain all their required profile fields.
+    authMethod: { type: String, enum: ['password', 'phone'], default: 'password' },
+    authSessionSerial: { type: Number, default: 0, select: false },
+    authPhone: { type: String, select: false },
     firstName: { 
       type: String, 
-      required: [true, 'First name is required'], 
+      required: [function () { return this.role !== 'Patient' || this.authMethod !== 'phone'; }, 'First name is required'],
       trim: true 
     },
     lastName: { 
       type: String, 
-      required: [true, 'Last name is required'], 
+      required: [function () { return this.role !== 'Patient' || this.authMethod !== 'phone'; }, 'Last name is required'],
       trim: true 
     },
     email: { 
       type: String, 
-      required: [true, 'Email is required'], 
-      unique: true, 
+      required: [function () { return this.role !== 'Patient' || this.authMethod !== 'phone'; }, 'Email is required'],
       lowercase: true, 
       trim: true 
     },
     password: { 
       type: String, 
-      required: [true, 'Password is required'], 
+      required: [function () { return this.role !== 'Patient' || this.authMethod !== 'phone'; }, 'Password is required'],
       minlength: 8 
     },
     role: { 
@@ -58,8 +63,24 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+userSchema.index({ email: 1 }, { name: 'auth_email_unique', unique: true, partialFilterExpression: { email: { $type: 'string' } } });
+userSchema.index({ phone: 1 }, { name: 'auth_phone_unique', unique: true });
+userSchema.index({ authPhone: 1 }, { name: 'auth_phone_identity', unique: true, partialFilterExpression: { authPhone: { $type: 'string' } } });
+
+userSchema.pre('validate', function () {
+  if (this.isNew || this.isModified('phone')) this.authPhone = canonicalPhone(this.phone);
+});
+userSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne'], function () {
+  const update = this.getUpdate();
+  const phone = update?.$set?.phone ?? update?.phone;
+  if (phone !== undefined) {
+    if (update.$set) update.$set.authPhone = canonicalPhone(phone);
+    else update.authPhone = canonicalPhone(phone);
+  }
+});
+
 userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+  if (!this.isModified('password') || !this.password) return next();
   
   try {
     const salt = await bcrypt.genSalt(12);
@@ -71,6 +92,7 @@ userSchema.pre('save', async function (next) {
 });
 
 userSchema.methods.matchPassword = async function (enteredPassword) {
+  if (!this.password) return false;
   return await bcrypt.compare(enteredPassword, this.password);
 };
 
