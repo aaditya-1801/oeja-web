@@ -33,14 +33,20 @@ export function createAuthModule(env = process.env) {
         retryStrategy: times => Math.min(times * 200, 3000),
     });
 
+    let redisWarned = false;
     redis.on(
         'error', 
-        error => logger.error(
-            'Auth Redis error', { 
-                errorName: error.name, 
-                code: error.code 
+        error => {
+            if (!redisWarned || env.NODE_ENV === 'production') {
+                redisWarned = true;
+                logger.error(
+                    'Auth Redis error', { 
+                        errorName: error.name, 
+                        code: error.code 
+                    }
+                );
             }
-        )
+        }
     );
     const otpStore = new OtpStore(
         redis, 
@@ -64,8 +70,12 @@ export async function initializeAuthDatabase() {
     });
 
 
-    if (!topology.setName && topology.msg !== 'isdbgrid') 
-        throw new Error('Auth sessions require a MongoDB replica set or sharded cluster');
+    if (!topology.setName && topology.msg !== 'isdbgrid') {
+        if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+            throw new Error('Auth sessions require a MongoDB replica set or sharded cluster');
+        }
+        logger.warn('MongoDB is running as standalone (no replica set). Phone/OTP session transactions require a replica set.');
+    }
 
 
     await User.createIndexes();
