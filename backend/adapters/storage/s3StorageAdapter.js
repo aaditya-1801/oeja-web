@@ -5,7 +5,10 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   CreateBucketCommand,
+  HeadObjectCommand,
+  DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
+
 
 import {
   getSignedUrl,
@@ -61,4 +64,49 @@ export class S3StorageAdapter {
       expiresIn: ttl,
     });
   }
+
+
+async headObject(key) {
+  try {
+    const result = await client.send(
+      new HeadObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      })
+    );
+
+    return {
+      exists: true,
+      contentType: result.ContentType,
+      contentLength: result.ContentLength,
+      etag: result.ETag,
+    };
+
+  } catch (error) {
+    // Object does not exist
+    if (
+      error.name === 'NotFound' ||
+      error.name === 'NoSuchKey' ||
+      error.$metadata?.httpStatusCode === 404
+    ) {
+      return null;
+    }
+
+    // Do not hide other errors, such as permission failures
+    throw error;
+  }
+}
+
+async deleteObject(key) {
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: bucket,
+      Key: key,
+    })
+  );
+
+  return true;
+}
+
+
 }
