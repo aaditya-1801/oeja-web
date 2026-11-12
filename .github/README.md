@@ -101,7 +101,7 @@ flowchart TD
 
 ### 4. Project Health Check ([`test.yml`](./workflows/test.yml))
 - **Trigger**: `push` and `pull_request` targeting `dev`, `rel`, `main`.
-- **Validation**: Confirms GitHub Actions runner operational status, Node.js 20 setup, presence of required project paths (`backend/`, `frontend/`, `package.json`, `.gitignore`, `.env.example`, `CODEOWNERS`, `PULL_REQUEST_TEMPLATE.md`), root `package.json` JSON validity, and critical `.gitignore` exclusions.
+- **Validation**: Confirms GitHub Actions runner operational status, Node.js 22 setup, presence of required project paths (`backend/`, `frontend/`, `package.json`, `.gitignore`, `.env.example`, `CODEOWNERS`, `PULL_REQUEST_TEMPLATE.md`), root `package.json` JSON validity, and critical `.gitignore` exclusions.
 - **Result**: Fails and blocks pipeline if repository structure is incomplete or `package.json` is corrupted.
 
 ---

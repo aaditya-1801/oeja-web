@@ -6,6 +6,13 @@ import helmet from 'helmet';
 import crypto from 'crypto';
 import http from 'http'; // Required for Socket.io
 import connectDB from './config/db.js';
+import { startPrivateObjectCleanupWorker } from './services/privateObjectCleanup.service.js';
+import { startRekhaBookingExpiryWorker } from './services/rekhaBookingExpiry.service.js';
+import { startHospitalAuditOutboxWorker } from './services/rekhaAdminAuditOutbox.service.js';
+import { processPendingRekhaWebhooks } from './services/rekhaPayment.service.js';
+import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer.service.js';
+import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
+import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
@@ -44,11 +51,20 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 // Connect to MongoDB
-connectDB();
+connectDB().then(() => {
+  startPrivateObjectCleanupWorker();
+  startRekhaBookingExpiryWorker();
+  startHospitalAuditOutboxWorker();
+  startRekhaAssignmentOfferWorker();
+  startRekhaRefundWorker();
+  const webhookWorker = setInterval(() => processPendingRekhaWebhooks().catch((error) => logger.error('Rekha webhook worker failed', { code: error.code, errorName: error.name })), Number(process.env.REKHA_WEBHOOK_WORKER_INTERVAL_MS) || 5000);
+  webhookWorker.unref();
+});
 
 const app = express();
 
-// Trust the first proxy (e.g. Cloudflare, Nginx) so req.ip has the real client IP
+// Trust exactly one reverse-proxy hop. Deployment must block direct access to
+// Node; if the topology differs, trust explicit proxy ranges instead of guessing.
 app.set('trust proxy', 1);
 
 // ── Security Headers ─────────────────────────────────────────────────────────
@@ -146,6 +162,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Razorpay signs the exact byte sequence. Keep this isolated route ahead of the
+// global JSON parser; every existing route retains its normal JSON behavior.
+app.post('/api/rekha/payments/webhook', express.raw({ type: 'application/json', limit: '128kb' }), handleRekhaPaymentWebhook);
 app.use(express.json({ limit: '50kb' }));
 app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 

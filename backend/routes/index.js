@@ -17,6 +17,9 @@ import chatRoutes from './chat.routes.js';
 import emergencyRoutes from './emergency.routes.js';
 import volunteerRoutes from './volunteer.routes.js';
 import aiAnalysisRoutes from './aiAnalysis.routes.js';
+import helperRoutes from './helper.routes.js';
+import hospitalRoutes from './hospital.routes.js';
+import rekhaRoutes from './rekha.routes.js';
 
 const router = express.Router();
 
@@ -44,6 +47,9 @@ router.use('/askdoc', askDocRoutes);
 router.use('/chat', chatRoutes);
 router.use('/emergencies', emergencyRoutes);
 router.use('/volunteers', volunteerRoutes);
+router.use('/rekha/helpers', helperRoutes);
+router.use('/hospitals', hospitalRoutes);
+router.use('/rekha', rekhaRoutes);
 // AI Medical Analysis
 router.use('/ai-analysis', aiAnalysisRoutes);
 // Utility & System Routes

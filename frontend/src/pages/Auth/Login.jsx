@@ -37,14 +37,21 @@ const Login = () => {
         return;
       }
 
-      dispatch(setCredentials({ user, token }));
+      dispatch(setCredentials({ user, token, refreshToken: response.data.refreshToken }));
       localStorage.setItem('token', token);
+      const returnTo = sessionStorage.getItem('auth:returnTo');
+      if (returnTo?.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\')) {
+        sessionStorage.removeItem('auth:returnTo');
+        navigate(returnTo, { replace: true });
+        return;
+      }
       switch (user.role) {
         case 'Patient':   navigate('/patient/dashboard'); break;
         case 'Doctor':    navigate('/doctor/dashboard'); break;
         case 'Admin':     navigate('/admin/dashboard'); break;
         case 'Partner':   navigate('/partner/dashboard'); break;
         case 'Volunteer': navigate('/volunteer/dashboard'); break;
+        case 'Helper':    navigate('/rekha/helper'); break;
         default:          navigate('/');
       }
     } catch (err) {

@@ -1,16 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { io } from 'socket.io-client';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
+import { createEmergencyStatusSocket } from '../../services/emergencyStatusSocket';
 import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain, HeartPulse, ShieldAlert, Activity } from 'lucide-react';
 import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
-
-const buildSocketBaseUrl = () => {
-  const apiBase = import.meta.env.VITE_API_URL || '/api';
-  return apiBase.replace(/\/api\/?$/, '');
-};
 
 // Recolored to match the shared blue palette used across Doctor / Partner dashboards
 const ACCENTS = {
@@ -68,13 +63,7 @@ const PatientHome = () => {
     if (!user?._id) return undefined;
 
     const token = localStorage.getItem('token');
-    const socket = io(buildSocketBaseUrl(), {
-      transports: ['websocket', 'polling'],
-      auth: { token },
-    });
-    socket.on('connect', () => {
-      socket.emit('join', user._id);
-    });
+    const socket = createEmergencyStatusSocket(token, user._id);
 
     socket.on('emergency.status', (payload) => {
       if (!payload?.status) return;

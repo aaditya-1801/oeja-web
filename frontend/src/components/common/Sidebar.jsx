@@ -11,6 +11,8 @@ const Sidebar = () => {
     { name: 'Dashboard', path: '/patient/dashboard', icon: Home },
     { name: 'My Appointments', path: '/patient/appointments', icon: Calendar },
     { name: 'Book Appointment', path: '/patient/appointments/book', icon: CheckSquare },
+    { name: 'Book Rekha Help', path: '/patient/rekha/book', icon: Building2 },
+    { name: 'My Rekha Bookings', path: '/patient/rekha/bookings', icon: Calendar },
     { name: 'Chat with Bot',   path: '/patient/chat',        icon: MessageCircle },
     { name: 'AI Analysis',     path: '/patient/ai-analysis', icon: Brain },
     { name: 'Medical Records', path: '/patient/records',      icon: FileText },
@@ -29,6 +31,17 @@ const Sidebar = () => {
     { name: 'Volunteer Dashboard', path: '/volunteer/dashboard', icon: Home },
   ];
 
+  const helperLinks = [
+    { name: 'Rekha Application', path: '/rekha/helper', icon: User },
+  ];
+
+  const adminLinks = [
+    { name: 'Admin Dashboard', path: '/admin/dashboard', icon: Home },
+    { name: 'Manage Rekha Hospitals', path: '/admin/rekha-hospitals', icon: Building2 },
+    { name: 'Rekha Bookings', path: '/admin/rekha-bookings', icon: Calendar },
+    { name: 'Rekha Refunds', path: '/admin/rekha-refunds', icon: FileText },
+  ];
+
   const partnerLinks = [
     { name: 'Dashboard', path: '/partner/dashboard', icon: Building2 },
     { name: 'Manage Services', path: '/partner/dashboard/manage', icon: Settings2 },
@@ -40,8 +53,10 @@ const Sidebar = () => {
   if (role === 'Doctor') links = doctorLinks;
   if (role === 'Partner') links = partnerLinks;
   if (role === 'Volunteer') links = volunteerLinks;
+  if (role === 'Helper') links = helperLinks;
+  if (role === 'Admin') links = adminLinks;
 
-  const roleLabel = role === 'Partner' ? 'Partner portal' : role === 'Volunteer' ? 'Care network' : `${role || 'Care'} portal`;
+  const roleLabel = role === 'Partner' ? 'Partner portal' : role === 'Volunteer' ? 'Care network' : role === 'Helper' ? 'Rekha Helper' : `${role || 'Care'} portal`;
 
   return (
     <aside className="sticky top-0 hidden h-[calc(100vh-78px)] w-72 shrink-0 border-r border-[#c2d6ec] bg-white/90 shadow-[8px_0_30px_rgba(7,17,46,0.05)] backdrop-blur lg:block">

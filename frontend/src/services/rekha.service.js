@@ -1,0 +1,22 @@
+import api from './api';
+
+export const getRekhaHospitals = () => api.get('/hospitals');
+export const getPublicRekhaPricing = () => api.get('/rekha/pricing');
+export const getRekhaSlots = (params) => api.get('/rekha/slots', { params });
+export const getBookablePatients = () => api.get('/rekha/patients');
+export const createRekhaBooking = (payload, idempotencyKey) => api.post('/rekha/bookings', payload, { headers: { 'Idempotency-Key': idempotencyKey } });
+export const getRekhaBooking = (id) => api.get(`/rekha/bookings/${id}`);
+export const getRekhaMeetingCode = (id) => api.get(`/rekha/bookings/${id}/meeting-code`);
+export const getMyRekhaBookings = () => api.get('/rekha/bookings');
+export const cancelRekhaBooking = (id) => api.post(`/rekha/bookings/${id}/cancel`);
+export const createRekhaPaymentOrder = (bookingId, idempotencyKey) => api.post(`/rekha/bookings/${bookingId}/payment-orders`, {}, { headers: { 'Idempotency-Key': idempotencyKey } });
+export const verifyRekhaPayment = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/payments/verify`, payload);
+export const getRekhaPaymentStatus = (bookingId) => api.get(`/rekha/bookings/${bookingId}/payment-status`);
+export const getAdminRekhaHospitals = () => api.get('/admin/rekha-hospitals');
+export const createAdminRekhaHospital = (payload) => api.post('/admin/rekha-hospitals', payload);
+export const updateAdminRekhaHospital = (id, payload) => api.put(`/admin/rekha-hospitals/${id}`, payload);
+export const getAdminRekhaBookings = () => api.get('/admin/rekha-bookings');
+export const getAdminRekhaRefunds = () => api.get('/admin/rekha-refunds');
+export const grantPatientFamilyAccess = (payload) => api.post('/patients/family-access', payload);
+export const getPatientFamilyAccess = () => api.get('/patients/family-access');
+export const revokePatientFamilyAccess = (id) => api.delete(`/patients/family-access/${id}`);

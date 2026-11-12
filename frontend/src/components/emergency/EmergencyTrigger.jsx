@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { io } from 'socket.io-client';
 import { createPortal } from 'react-dom';
 import api from '../../services/api';
+import { createEmergencyStatusSocket } from '../../services/emergencyStatusSocket';
 import { AlertTriangle, Loader2, MapPin, ShieldAlert, X } from 'lucide-react';
 
 const STATUS_TEXT = {
@@ -12,11 +12,6 @@ const STATUS_TEXT = {
   Escalated: 'Escalation in progress',
   Accepted: 'Volunteer accepted',
   Closed: 'Emergency closed',
-};
-
-const buildSocketBaseUrl = () => {
-  const apiBase = import.meta.env.VITE_API_URL || '/api';
-  return apiBase.replace(/\/api\/?$/, '');
 };
 
 const createIdempotencyKey = () => {
@@ -98,13 +93,7 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
 
     if (isAuthenticated && user?._id) {
       const token = localStorage.getItem('token');
-      const socket = io(buildSocketBaseUrl(), {
-        transports: ['websocket', 'polling'],
-        auth: { token },
-      });
-      socket.on('connect', () => {
-        socket.emit('join', user._id);
-      });
+      const socket = createEmergencyStatusSocket(token, user._id);
       socket.on('emergency.status', (payload) => {
         if (payload?.emergencyId !== emergencyId) return;
         setStatusInfo((prev) => ({

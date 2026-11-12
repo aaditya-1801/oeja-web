@@ -38,6 +38,15 @@ import LandingPage from '../pages/Home/LandingPage';
 import TeamPage from '../pages/Team/TeamPage';          
 import CareersPage from '../pages/Careers/CareersPage'; 
 import ResearchPage from '../pages/Research/ResearchPage';
+import HelperRegister from '../pages/Auth/HelperRegister';
+import HelperHome from '../pages/HelperDashboard/HelperHome';
+import AdminHelperReview from '../pages/AdminDashboard/AdminHelperReview';
+import AdminRekhaHospitals from '../pages/AdminDashboard/AdminRekhaHospitals';
+import AdminRekhaBookings from '../pages/AdminDashboard/AdminRekhaBookings';
+import AdminRekhaRefunds from '../pages/AdminDashboard/AdminRekhaRefunds';
+import RekhaBookingPage from '../pages/PatientDashboard/RekhaBookingPage';
+import RekhaBookingsPage from '../pages/PatientDashboard/RekhaBookingsPage';
+import RekhaBookingDetailsPage from '../pages/PatientDashboard/RekhaBookingDetailsPage';
 
 const AppRoutes = () => {
   return (
@@ -51,6 +60,7 @@ const AppRoutes = () => {
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
       <Route path="/register-partner" element={<PartnerRegister />} />
+      <Route path="/register-helper" element={<HelperRegister />} />
       <Route path="/askdoc" element={<AskDocPage />} />
       
 
@@ -67,6 +77,9 @@ const AppRoutes = () => {
           <Route path="/patient/records" element={<PatientRecords />} />
           <Route path="/patient/chat" element={<ChatWithBot />} />
           <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
+          <Route path="/patient/rekha/book" element={<RekhaBookingPage />} />
+          <Route path="/patient/rekha/bookings" element={<RekhaBookingsPage />} />
+          <Route path="/patient/rekha/bookings/:bookingId" element={<RekhaBookingDetailsPage />} />
           
         </Route>
 
@@ -82,6 +95,10 @@ const AppRoutes = () => {
         <Route element={<RoleRoute allowedRoles={['Admin']} />}>
           <Route path="/admin/dashboard" element={<AdminHome />} />
           <Route path="/admin/doctors" element={<AdminDoctorVerification />} />
+          <Route path="/admin/rekha-helpers" element={<AdminHelperReview />} />
+          <Route path="/admin/rekha-hospitals" element={<AdminRekhaHospitals />} />
+          <Route path="/admin/rekha-bookings" element={<AdminRekhaBookings />} />
+          <Route path="/admin/rekha-refunds" element={<AdminRekhaRefunds />} />
         </Route>
 
         {/* Partner Only */}
@@ -93,6 +110,11 @@ const AppRoutes = () => {
         {/* Volunteer Only */}
         <Route element={<RoleRoute allowedRoles={['Volunteer']} />}>
           <Route path="/volunteer/dashboard" element={<VolunteerHome />} />
+        </Route>
+
+        {/* Rekha Helpers are separate from SOS Volunteers. */}
+        <Route element={<RoleRoute allowedRoles={['Helper']} />}>
+          <Route path="/rekha/helper" element={<HelperHome />} />
         </Route>
 
       </Route>

@@ -273,6 +273,26 @@ const AdminHome = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+              <div className="bg-white/86 backdrop-blur p-6 rounded-2xl border flex items-center justify-between" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div>
+                  <h3 className="text-lg font-bold text-[#07112e] mb-2">Rekha Helper Applications</h3>
+                  <p className="text-sm text-slate-500 mb-4">Review KYC and police-verification submissions.</p>
+                  <Link to="/admin/rekha-helpers" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm" style={{ background: '#e8f2ff', color: '#0047ab' }}>
+                    Review Helpers <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="bg-white/86 backdrop-blur p-6 rounded-2xl border flex items-center justify-between" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div>
+                  <h3 className="text-lg font-bold text-[#07112e] mb-2">Rekha Hospitals</h3>
+                  <p className="text-sm text-slate-500 mb-4">Manage hospital locations, OPD hours and booking capacity.</p>
+                  <Link to="/admin/rekha-hospitals" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm" style={{ background: '#e8f2ff', color: '#0047ab' }}>
+                    Manage Hospitals <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+
               {/* Quick Stats */}
               <div className="bg-white/86 backdrop-blur p-6 rounded-2xl border" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                 <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">Pending Partners</p>
