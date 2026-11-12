@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
-import { Activity, ArrowRight, Calendar, Clock, Loader2, MessageCircle, ShieldCheck, Users } from 'lucide-react';
+import { Activity, ArrowRight, Calendar, Clock, Loader2, MessageCircle, ShieldCheck, Users, Sparkles } from 'lucide-react';
 
 const statCards = [
   {
@@ -16,6 +16,17 @@ const statCards = [
     valueClass: 'text-[#0047ab]',
     badgeClass: 'bg-[#e8f2ff] text-[#0047ab]',
     barClass: 'bg-[#0047ab]',
+  },
+  {
+    key: 'radiology',
+    label: 'Scan Doctor Worklist',
+    description: 'Specialist imaging review & digital sign-off (BR-03)',
+    action: 'Open Scan Doctor Cockpit',
+    to: '/radiology',
+    icon: Sparkles,
+    valueClass: 'text-[#0d9488]',
+    badgeClass: 'bg-[#ddf7f4] text-[#0f8f84]',
+    barClass: 'bg-[#0d9488]',
   },
   {
     key: 'pending',
@@ -59,10 +70,11 @@ const DoctorHome = () => {
     const fetchDashboardData = async () => {
       try {
         // Fetch both appointments and unique patients simultaneously
-        const [appointmentsRes, patientsRes, profileRes] = await Promise.all([
+        const [appointmentsRes, patientsRes, profileRes, worklistRes] = await Promise.all([
           api.get('/appointments/doctor-schedule'),
           api.get('/doctors/my-patients'),
-          api.get('/doctors/profile')
+          api.get('/doctors/profile'),
+          api.get('/radiology/worklist').catch(() => ({ data: { worklist: [] } })),
         ]);
 
         const appointments = appointmentsRes.data || [];
@@ -81,6 +93,7 @@ const DoctorHome = () => {
         // 3. Update state with the final tallies
         setStats({
           today: todayAppointments.length,
+          radiology: worklistRes?.data?.worklist?.length || 0,
           pending: pendingRequests.length,
           patients: patients.length
         });
@@ -205,7 +218,7 @@ const DoctorHome = () => {
               <Loader2 className="h-10 w-10 animate-spin text-[#0047ab]" />
             </div>
           ) : (
-            <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
               {statCards.map((card) => {
                 const Icon = card.icon;
 

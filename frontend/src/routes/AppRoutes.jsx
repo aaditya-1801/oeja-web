@@ -34,6 +34,13 @@ import VolunteerHome from '../pages/VolunteerDashboard/VolunteerHome';
 import AdminHome from '../pages/AdminDashboard/AdminHome';
 import AdminDoctorVerification from '../pages/AdminDashboard/AdminDoctorVerification';
 
+// OejaScan Platform Pages
+import ScanIntakePage from '../pages/OejaScan/ScanIntakePage';
+import ScanCaseHubPage from '../pages/OejaScan/ScanCaseHubPage';
+import ScanReportPage from '../pages/OejaScan/ScanReportPage';
+import RadiologyPortalPage from '../pages/OejaScan/RadiologyPortalPage';
+import AdminOejaScanPage from '../pages/OejaScan/AdminOejaScanPage';
+
 // Home Page
 import LandingPage from '../pages/Home/LandingPage';
 import TeamPage from '../pages/Team/TeamPage';
@@ -55,10 +62,12 @@ const AppRoutes = () => {
             <Route path="/register-partner" element={<PartnerRegister />} />
             <Route path="/askdoc" element={<AskDocPage />} />
 
-
             {/* 2. Protected Routes */}
-
             <Route element={<PrivateRoute />}>
+                {/* Authenticated OejaScan Patient Access */}
+                <Route path="/scan" element={<ScanIntakePage />} />
+                <Route path="/scan/:id" element={<ScanCaseHubPage />} />
+                <Route path="/scan/:id/report" element={<ScanReportPage />} />
 
                 {/* Patient Only */}
                 <Route element={<RoleRoute allowedRoles={['Patient']} />}>
@@ -70,6 +79,11 @@ const AppRoutes = () => {
                     <Route path="/patient/chat" element={<ChatWithBot />} />
                     <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
 
+                </Route>
+
+                {/* Scan Doctor & Clinical Review Worklist */}
+                <Route element={<RoleRoute allowedRoles={['Doctor', 'Admin']} />}>
+                    <Route path="/radiology" element={<RadiologyPortalPage />} />
                 </Route>
 
                 {/* Doctor Only */}
@@ -84,6 +98,7 @@ const AppRoutes = () => {
                 <Route element={<RoleRoute allowedRoles={['Admin']} />}>
                     <Route path="/admin/dashboard" element={<AdminHome />} />
                     <Route path="/admin/doctors" element={<AdminDoctorVerification />} />
+                    <Route path="/admin/oejascan" element={<AdminOejaScanPage />} />
                 </Route>
 
                 {/* Partner Only */}

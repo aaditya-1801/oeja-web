@@ -2,9 +2,6 @@ import Razorpay from 'razorpay';
 import dotenv from 'dotenv';
 import logger from '../utils/logger.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname  = path.dirname(__filename);
-
 // Load environment variables if they haven't already been loaded.
 dotenv.config();
 
@@ -17,6 +14,11 @@ const {
 export const isRazorpayConfigured = Boolean(
   RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET
 );
+
+if (!isRazorpayConfigured && process.env.NODE_ENV === 'production') {
+  logger.error('FATAL: Razorpay credentials are missing in production. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.');
+  throw new Error('Razorpay config error: set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env');
+}
 
 // Detect mock mode.
 export const isRazorpayMock =
