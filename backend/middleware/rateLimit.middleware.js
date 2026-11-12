@@ -19,6 +19,8 @@ export const authRateLimit = rateLimit({
 	validate: { keyGeneratorIpFallback: false },
 	keyGenerator: (req) => {
 		const email = req.body?.email || req.body?.contactEmail;
-		return email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
+        return email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
 	},
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
 });

@@ -1,5 +1,5 @@
 import { Server } from 'socket.io';
-import jwt from 'jsonwebtoken';
+import { attachActorFromToken, isAuthenticationError } from '../src/modules/auth/access.js';
 import logger from '../utils/logger.js';
 
 let io;
@@ -33,7 +33,7 @@ export const initSocket = (server) => {
   // Verify JWT during the handshake so only authenticated users can connect.
   // The token is expected as a query parameter: io({ query: { token } })
   // or in the auth object: io({ auth: { token } }).
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
     if (!token) {
       // Allow unauthenticated connections but mark them — they won't be able to join rooms
@@ -42,10 +42,11 @@ export const initSocket = (server) => {
     }
 
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      socket.authenticatedUserId = decoded.id;
+      const actor = await attachActorFromToken(token);
+      socket.authenticatedUserId = String(actor.user?._id || actor.guest?._id);
       next();
     } catch (err) {
+      if (!isAuthenticationError(err)) return next(err);
       logger.warn('Socket authentication failed', { socketId: socket.id, errorName: err.name });
       // Allow connection but mark as unauthenticated
       socket.authenticatedUserId = null;

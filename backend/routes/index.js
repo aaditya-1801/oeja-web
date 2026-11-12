@@ -23,6 +23,7 @@ import scanRoutes from './scan.routes.js';
 import radiologyRoutes from './radiology.routes.js';
 import adminOejaScanRoutes from './adminOejaScan.routes.js';
 import aiCallbackRoutes from './aiCallback.routes.js';
+import vaultRoutes from './vault.routes.js';
 
 const router = express.Router();
 
@@ -46,6 +47,9 @@ router.use('/doctors', doctorRoutes);
 // Clinical & Operational Routes
 router.use('/appointments', appointmentRoutes);
 router.use('/medical-records', medicalRecordRoutes);
+
+router.use('/vault', vaultRoutes);
+
 router.use('/lab-reports', labReportRoutes);
 router.use('/reviews', reviewRoutes);
 // Business & Platform Routes

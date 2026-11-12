@@ -52,3 +52,6 @@ out
 
 # Oeja Toolkit
 .oeja-pids.json
+
+# Local auth databases, downloaded runtimes and process metadata
+.local/
