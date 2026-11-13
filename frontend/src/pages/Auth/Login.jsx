@@ -180,6 +180,10 @@ const Login = () => {
                 </button>
               </form>
 
+              <Link to="/login/phone" style={{ display: 'block', marginTop: 16, color: '#0047ab', fontSize: '.84rem', fontWeight: 600, textAlign: 'center' }}>
+                Sign in with a phone number
+              </Link>
+
               <div style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid #edf2f7', textAlign: 'center' }}>
                 <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
                   New to OejaSwasthsetu?{' '}

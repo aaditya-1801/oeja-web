@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
 import { createEmergencyStatusSocket } from '../../services/emergencyStatusSocket';
-import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain, HeartPulse, ShieldAlert, Activity } from 'lucide-react';
+import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain, HeartPulse, ShieldAlert, Activity, Sparkles } from 'lucide-react';
 import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 
 // Recolored to match the shared blue palette used across Doctor / Partner dashboards
@@ -115,6 +115,14 @@ const PatientHome = () => {
   ];
 
   const featureCards = [
+    {
+      label: 'OejaScan Diagnostic AI',
+      description: 'Upload X-rays, CT scans, and MRIs for automated routing, AI triage, and specialist verification.',
+      icon: Sparkles,
+      to: '/scan',
+      cta: 'Launch OejaScan',
+      accent: 'cobalt',
+    },
     {
       label: 'Health Chat Assistant',
       description: 'Get instant guidance from our AI health assistant, anytime you need it.',

@@ -20,7 +20,7 @@ const createIdempotencyKey = () => {
 };
 
 const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDisclaimer = false }) => {
-  const { isAuthenticated, user, role } = useSelector((state) => state.auth);
+  const { isAuthenticated, user, role, token } = useSelector((state) => state.auth);
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -92,7 +92,6 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
     resetLiveStatus();
 
     if (isAuthenticated && user?._id) {
-      const token = localStorage.getItem('token');
       const socket = createEmergencyStatusSocket(token, user._id);
       socket.on('emergency.status', (payload) => {
         if (payload?.emergencyId !== emergencyId) return;

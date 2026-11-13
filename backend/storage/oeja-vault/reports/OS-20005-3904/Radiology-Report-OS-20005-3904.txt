@@ -1,0 +1,22 @@
+OEJASWASTHSETU MEDICAL RADIOLOGY REPORT
+Case Number: OS-20005-3904
+Date: Tue Nov 10 2026 23:34:13 GMT+0530 (India Standard Time)
+Specialist: Dr. System Admin (Consultant Radiologist)
+Registration: MCI-RAD-48921
+
+CLINICAL HISTORY:
+N/A
+
+FINDINGS:
+- White Matter Hyperintensities (Periventricular & deep white matter): Punctate T2/FLAIR hyperintense foci without mass effect, compatible with mild microvascular ischemic changes (Fazekas Grade 1). [Confidence: 76%]
+- Ventricular System (Lateral and third ventricles): Ventricular size and sulcal patterns are symmetrical and age-appropriate. No midline shift. [Confidence: 21%]
+- Intracranial Hemorrhage (Whole brain): No evidence of acute intra- or extra-axial hemorrhage, herniation, or restricted diffusion on DWI. [Confidence: 4%]
+
+IMPRESSION:
+Automated neuro analysis identifies mild periventricular white matter hyperintensities (Fazekas 1). No acute infarction, hemorrhage, or mass effect identified.
+
+RECOMMENDATIONS:
+Clinical correlation recommended.
+
+DIGITAL SIGNATURE HASH:
+18ff62dc1428f47aecc55aed0ee3a10a28d132c724fb3ce0df013c25384a7ea0

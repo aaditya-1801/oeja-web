@@ -1,0 +1,20 @@
+OEJASWASTHSETU MEDICAL RADIOLOGY REPORT
+Case Number: OS-20001-1534
+Date: Tue Nov 10 2026 22:10:53 GMT+0530 (India Standard Time)
+Specialist: Dr. Vikram Sengupta (Consultant Radiologist)
+Registration: MCI-RAD-48921
+
+CLINICAL HISTORY:
+N/A
+
+FINDINGS:
+Patchy alveolar consolidation in the right lower lung zone. Heart size normal.
+
+IMPRESSION:
+Right lower lobe bronchopneumonia / consolidation.
+
+RECOMMENDATIONS:
+Antibiotic therapy and follow-up in 7 days.
+
+DIGITAL SIGNATURE HASH:
+abe5b4753d67eb78e5a46ec05caa9826e847e0adc4f400e2058ce2f58fa8d59d

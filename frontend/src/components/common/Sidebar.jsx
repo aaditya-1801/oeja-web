@@ -9,6 +9,7 @@ const Sidebar = () => {
   // 1. Links for Patients
   const patientLinks = [
     { name: 'Dashboard', path: '/patient/dashboard', icon: Home },
+    { name: 'OejaScan AI Platform', path: '/scan', icon: Sparkles },
     { name: 'My Appointments', path: '/patient/appointments', icon: Calendar },
     { name: 'Book Appointment', path: '/patient/appointments/book', icon: CheckSquare },
     { name: 'Book Rekha Help', path: '/patient/rekha/book', icon: Building2 },
@@ -22,6 +23,7 @@ const Sidebar = () => {
   // 2. Links for Doctors
   const doctorLinks = [
     { name: 'Dashboard', path: '/doctor/dashboard', icon: Home },
+    { name: 'Scan Doctor Worklist', path: '/radiology', icon: Sparkles },
     { name: 'Manage Schedule', path: '/doctor/schedule', icon: Calendar },
     { name: 'My Patients', path: '/doctor/patients', icon: Users },
     { name: 'Professional Profile', path: '/doctor/profile', icon: Award }, // Using Award icon for professional profile

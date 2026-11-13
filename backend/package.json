@@ -17,7 +17,10 @@
     "migrate:rekha-visit-indexes": "node scripts/migrate-rekha-visit-indexes.js",
     "migrate:rekha-assignment-offers": "node scripts/migrate-rekha-assignment-offers.js",
     "migrate:rekha-payment-foundation": "node scripts/migrate-rekha-payment-foundation.js",
-    "preflight:rekha-payment-foundation": "node scripts/preflight-rekha-payment-foundation.js"
+    "preflight:rekha-payment-foundation": "node scripts/preflight-rekha-payment-foundation.js",
+    "seed:oejascan": "node scripts/seed-oejascan.js",
+    "test:logic": "node scripts/test-oejascan-logic.mjs",
+    "test:e2e": "node scripts/test-oejascan-e2e.mjs"
   },
   "keywords": [],
   "author": "",
@@ -25,6 +28,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",
     "@aws-sdk/s3-request-presigner": "^3.1164.0",
+    "adm-zip": "^0.6.1",
     "axios": "^1.15.0",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
@@ -36,10 +40,12 @@
     "helmet": "^8.2.0",
     "joi": "^18.0.2",
     "jsonwebtoken": "^9.0.3",
+    "ioredis": "^5.11.1",
     "mongoose": "^8.3.2",
     "morgan": "^1.10.1",
     "multer": "^2.5.0",
     "nodemailer": "^10.5.0",
+    "pdfkit": "^0.20.2",
     "razorpay": "^2.9.6",
     "socket.io": "^4.8.3"
   },

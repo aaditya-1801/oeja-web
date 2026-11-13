@@ -28,7 +28,7 @@ export const REQUIRED_PAYMENT_INDEXES = Object.freeze([
   { collection: LedgerJournal.collection.name, key: { sourceKey: 1 }, options: { unique: true, name: 'uq_ledger_journal_source' } },
   { collection: LedgerJournal.collection.name, key: { sourceType: 1, sourceId: 1 }, options: { unique: true, name: 'uq_ledger_journal_business_event' } },
   { collection: LedgerJournal.collection.name, key: { booking: 1, postedAt: -1 }, options: { name: 'ix_ledger_journal_booking' } },
-  { collection: LedgerEntry.collection.name, key: { journal: 1, lineNumber: 1 }, options: { unique: true, name: 'uq_ledger_entry_journal_line' } },
+  { collection: LedgerEntry.collection.name, key: { journal: 1, lineNumber: 1 }, options: { unique: true, partialFilterExpression: { journal: { $exists: true } }, name: 'uq_ledger_entry_journal_line' } },
   { collection: LedgerEntry.collection.name, key: { account: 1, journal: 1 }, options: { name: 'ix_ledger_entry_account' } },
   { collection: RefundOperation.collection.name, key: { payment: 1, idempotencyKey: 1 }, options: { unique: true, name: 'uq_refund_payment_idempotency' } },
   { collection: RefundOperation.collection.name, key: { payment: 1, reason: 1 }, options: { unique: true, name: 'uq_refund_payment_reason' } },
