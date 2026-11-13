@@ -16,8 +16,11 @@ export const authRateLimit = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: process.env.NODE_ENV === 'development' ? 100 : 10,
 	message: { message: 'Too many authentication attempts, please try again after 15 minutes' },
+	validate: { keyGeneratorIpFallback: false },
 	keyGenerator: (req) => {
 		const email = req.body?.email || req.body?.contactEmail;
-		return email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
+        return email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
 	},
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
 });

@@ -7,7 +7,10 @@
   "scripts": {
     "start": "cross-env NODE_ENV=production node server.js",
     "dev": "cross-env NODE_ENV=development nodemon server.js",
-    "seed": "node scripts/seed-demo.mjs"
+    "seed": "node scripts/seed-demo.mjs",
+    "seed:oejascan": "node scripts/seed-oejascan.js",
+    "test:logic": "node scripts/test-oejascan-logic.mjs",
+    "test:e2e": "node scripts/test-oejascan-e2e.mjs"
   },
   "keywords": [],
   "author": "",
@@ -15,6 +18,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",
     "@aws-sdk/s3-request-presigner": "^3.1164.0",
+    "adm-zip": "^0.6.1",
     "axios": "^1.15.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
@@ -23,6 +27,7 @@
     "express": "^4.19.2",
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.2.0",
+    "ioredis": "^5.11.1",
     "joi": "^18.0.2",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.3.2",
@@ -30,6 +35,7 @@
     "multer": "^2.1.1",
     "multer-storage-cloudinary": "^4.0.0",
     "nodemailer": "^8.0.3",
+    "pdfkit": "^0.20.2",
     "razorpay": "^2.9.6",
     "socket.io": "^4.8.3"
   },

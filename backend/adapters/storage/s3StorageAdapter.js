@@ -4,45 +4,56 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
-  CreateBucketCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 
-
-import {
-  getSignedUrl,
-} from '@aws-sdk/s3-request-presigner';
-
-const endpoint = process.env.MINIO_ENDPOINT;
-const bucket = process.env.MINIO_BUCKET;
-
-if (
-  !endpoint ||
-  !bucket ||
-  !process.env.MINIO_ACCESS_KEY ||
-  !process.env.MINIO_SECRET_KEY
-) {
-  throw new Error('MinIO environment variables are missing');
-}
-
-const client = new S3Client({
-  endpoint,
-  region: process.env.MINIO_REGION || 'us-east-1',
-  forcePathStyle: true,
-  credentials: {
-    accessKeyId: process.env.MINIO_ACCESS_KEY,
-    secretAccessKey: process.env.MINIO_SECRET_KEY,
-  },
-});
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export class S3StorageAdapter {
+  #client = null;
+  #bucket = null;
+
+  #getConfig() {
+    if (this.#client && this.#bucket) {
+      return { client: this.#client, bucket: this.#bucket };
+    }
+
+    const endpoint = process.env.MINIO_ENDPOINT;
+    const bucket = process.env.MINIO_BUCKET;
+
+    if (
+      !endpoint ||
+      !bucket ||
+      !process.env.MINIO_ACCESS_KEY ||
+      !process.env.MINIO_SECRET_KEY
+    ) {
+      throw new Error('MinIO environment variables are missing');
+    }
+
+    this.#bucket = bucket;
+    this.#client = new S3Client({
+      endpoint,
+      region: process.env.MINIO_REGION || 'us-east-1',
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: process.env.MINIO_ACCESS_KEY,
+        secretAccessKey: process.env.MINIO_SECRET_KEY,
+      },
+    });
+
+    return { client: this.#client, bucket: this.#bucket };
+  }
+
   async checkConnection() {
+    const { client, bucket } = this.#getConfig();
     await client.send(new HeadBucketCommand({ Bucket: bucket }));
     return true;
   }
 
   async putUrl(key, contentType, ttl = 300) {
+    const { client, bucket } = this.#getConfig();
+
     const command = new PutObjectCommand({
       Bucket: bucket,
       Key: key,
@@ -55,6 +66,8 @@ export class S3StorageAdapter {
   }
 
   async getUrl(key, ttl = 300) {
+    const { client, bucket } = this.#getConfig();
+
     const command = new GetObjectCommand({
       Bucket: bucket,
       Key: key,
@@ -65,48 +78,46 @@ export class S3StorageAdapter {
     });
   }
 
+  async headObject(key) {
+    const { client, bucket } = this.#getConfig();
 
-async headObject(key) {
-  try {
-    const result = await client.send(
-      new HeadObjectCommand({
+    try {
+      const result = await client.send(
+        new HeadObjectCommand({
+          Bucket: bucket,
+          Key: key,
+        })
+      );
+
+      return {
+        exists: true,
+        contentType: result.ContentType,
+        contentLength: result.ContentLength,
+        etag: result.ETag,
+      };
+    } catch (error) {
+      if (
+        error.name === 'NotFound' ||
+        error.name === 'NoSuchKey' ||
+        error.$metadata?.httpStatusCode === 404
+      ) {
+        return null;
+      }
+
+      throw error;
+    }
+  }
+
+  async deleteObject(key) {
+    const { client, bucket } = this.#getConfig();
+
+    await client.send(
+      new DeleteObjectCommand({
         Bucket: bucket,
         Key: key,
       })
     );
 
-    return {
-      exists: true,
-      contentType: result.ContentType,
-      contentLength: result.ContentLength,
-      etag: result.ETag,
-    };
-
-  } catch (error) {
-    // Object does not exist
-    if (
-      error.name === 'NotFound' ||
-      error.name === 'NoSuchKey' ||
-      error.$metadata?.httpStatusCode === 404
-    ) {
-      return null;
-    }
-
-    // Do not hide other errors, such as permission failures
-    throw error;
+    return true;
   }
-}
-
-async deleteObject(key) {
-  await client.send(
-    new DeleteObjectCommand({
-      Bucket: bucket,
-      Key: key,
-    })
-  );
-
-  return true;
-}
-
-
 }

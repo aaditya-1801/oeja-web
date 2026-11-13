@@ -6,6 +6,7 @@ import Volunteer from '../models/Volunteer.js';
 import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
 import logger from '../utils/logger.js';
+import { STAFF_ROLES } from '../src/modules/auth/crypto.js';
 
 // Helper: returns a safe error message for the client.
 // In production we never expose raw error messages which can leak schema/query details.
@@ -59,8 +60,9 @@ export const registerUser = async (req, res) => {
       email: user.email,
       role: user.role,
       status: user.status,
-      token: generateToken(user._id),
-      refreshToken: generateRefreshToken(user._id),
+      ...(STAFF_ROLES.has(user.role) ? { requiresStaffLogin: true } : {
+        token: generateToken(user._id), refreshToken: generateRefreshToken(user._id),
+      }),
     });
   } catch (error) {
     logger.error('User registration failed', { email: req.body?.email, error });
@@ -78,6 +80,10 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail });
 
     if (user && (await user.matchPassword(password))) {
+      if (STAFF_ROLES.has(user.role)) {
+        return res.status(403).json({ code: 'STAFF_2FA_REQUIRED', message: 'Use /api/auth/staff/login to complete two-factor authentication' });
+      }
+      if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
       if (user.status === 'Rejected') {
         return res.status(403).json({ message: 'Account rejected. Contact support.' });
       }
@@ -201,7 +207,7 @@ export const registerDoctor = async (req, res) => {
 
     res.status(201).json({
       message: 'Doctor registration submitted successfully.',
-      _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, token: generateToken(user._id), refreshToken: generateRefreshToken(user._id),
+      _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, requiresStaffLogin: true,
     });
   } catch (error) {
     logger.error('Doctor registration failed', { email: req.body?.email, error });
@@ -297,8 +303,7 @@ export const registerPartner = async (req, res) => {
       email:     user.email,
       role:      user.role,
       status:    user.status,
-      token:     generateToken(user._id),
-      refreshToken: generateRefreshToken(user._id),
+      requiresStaffLogin: true,
     });
 
   } catch (error) {

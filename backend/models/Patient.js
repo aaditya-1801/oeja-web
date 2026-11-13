@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const patientSchema = new mongoose.Schema(
   {
+    oejaId: { type: String, match: /^[0-9A-HJKMNP-TV-Z]{10}$/ },
     // This creates the 1-to-1 relationship with the base User account
     user: {
       type: mongoose.Schema.Types.ObjectId,
@@ -51,6 +52,9 @@ const patientSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+patientSchema.index({ oejaId: 1 }, { unique: true, partialFilterExpression: { oejaId: { $type: 'string' } } });
+patientSchema.index({ user: 1 }, { unique: true });
 
 const Patient = mongoose.model('Patient', patientSchema);
 

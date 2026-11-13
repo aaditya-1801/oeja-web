@@ -15,6 +15,11 @@ export const isRazorpayConfigured = Boolean(
   RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET
 );
 
+if (!isRazorpayConfigured && process.env.NODE_ENV === 'production') {
+  logger.error('FATAL: Razorpay credentials are missing in production. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.');
+  throw new Error('Razorpay config error: set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env');
+}
+
 // Detect mock mode.
 export const isRazorpayMock =
   process.env.RAZORPAY_MOCK === 'true' ||
