@@ -875,8 +875,21 @@ test('real MongoDB idempotent Rekha order uses only the immutable booking snapsh
   const service = makePaymentService({ onOrder: () => { providerOrderCalls += 1; } });
   const input = { bookingId: booking._id, userId: ownerUser._id, idempotencyKey: `payment-order-${new mongoose.Types.ObjectId()}` };
   const competing = await Promise.allSettled([service.createOrder(input), service.createOrder(input)]);
-  assert.equal(competing.filter((item) => item.status === 'fulfilled').length, 1);
-  const first = competing.find((item) => item.status === 'fulfilled').value;
+  const successful = competing.filter((item) => item.status === 'fulfilled');
+  const conflicts = competing.filter((item) => item.status === 'rejected');
+  assert.ok(successful.length >= 1, 'at least one concurrent idempotent request must receive the order');
+  assert.ok(conflicts.every(({ reason }) => reason.status === 409
+    && ['PAYMENT_ORDER_RECONCILIATION_REQUIRED', 'PAYMENT_ORDER_IN_PROGRESS', 'PAYMENT_ATTEMPT_EXISTS'].includes(reason.code)),
+  'a request that overlaps order creation may only receive a retryable conflict');
+
+  // A duplicate can reach the service after the winning request has persisted the
+  // provider order and correctly receive the same order. Assert one business
+  // payment/order below, rather than requiring one successful HTTP response.
+  const first = successful[0].value;
+  assert.ok(successful.every(({ value }) => value.payment._id.toString() === first.payment._id.toString()
+    && value.order.id === first.order.id
+    && value.order.amount === first.order.amount
+    && value.order.currency === first.order.currency));
   const duplicate = await service.createOrder(input);
   assert.equal(first.order.amount, 14900);
   assert.equal(duplicate.order.amount, 14900);
