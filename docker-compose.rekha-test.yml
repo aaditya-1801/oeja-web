@@ -19,5 +19,6 @@ services:
     environment:
       MONGO_REKHA_TEST_URI: mongodb://mongo:27017/oeja_rekha_it?replicaSet=rs0
       JWT_SECRET: isolated-rekha-integration-test-secret
+      AUTH_LEGACY_PHONE_COUNTRY_CODE: '91'
       NODE_ENV: test
     command: ["sh", "-lc", "node --version && tar --exclude=node_modules --exclude=.env --exclude=.env.* --exclude='**/.env*' -C /source -cf /tmp/backend-source.tar . && tar -C /tmp/backend -xf /tmp/backend-source.tar && npm ci && npm test && npm run test:integration"]

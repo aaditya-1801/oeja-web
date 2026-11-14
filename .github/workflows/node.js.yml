@@ -33,6 +33,8 @@ jobs:
       run: npm ci
       working-directory: backend
     - name: Run backend unit and service tests
+      env:
+        AUTH_LEGACY_PHONE_COUNTRY_CODE: '91'
       run: npm test
       working-directory: backend
     - name: Install frontend dependencies

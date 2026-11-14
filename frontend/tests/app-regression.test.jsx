@@ -15,6 +15,7 @@ const testAdapter = async (config) => {
 axios.defaults.adapter = testAdapter;
 
 const { default: api } = await import('../src/services/api.js');
+const phoneSession = await import('../src/services/phoneSession.js');
 const askdoc = await import('../src/services/askdoc.service.js');
 const { default: authReducer, logout } = await import('../src/store/slices/authSlice.js');
 const { default: Login } = await import('../src/pages/Auth/Login.jsx');
@@ -75,6 +76,8 @@ describe('frontend security and dependency regressions', () => {
     capturedRequests = [];
     respondToRequest = async (config) => successfulResponse(config);
     localStorage.clear();
+    sessionStorage.clear();
+    phoneSession.forgetPhoneSession();
   });
 
   it('attaches the stored bearer token and preserves API error responses', async () => {
@@ -219,6 +222,54 @@ describe('frontend security and dependency regressions', () => {
     expect(localStorage.getItem('refreshToken')).toBe('new-refresh-token');
     expect(screen.getByTestId('current-path').textContent).toBe('/patient/dashboard');
     expect(localStorage.getItem('token')).toBe('new-session-token');
+  });
+
+  it('completes staff password plus OTP sign-in without persisting the access token', async () => {
+    sessionStorage.setItem('auth:returnTo', '/admin/dashboard?tab=review');
+    const staffRequests = [];
+    respondToRequest = async (config) => {
+      staffRequests.push(config);
+      if (config.url.endsWith('/auth/login')) {
+        throw Object.assign(new Error('staff requires second factor'), {
+          config,
+          response: { status: 403, data: { code: 'STAFF_2FA_REQUIRED', message: 'Staff verification required' }, config },
+        });
+      }
+      if (config.url.endsWith('/auth/phone/staff/login')) {
+        return successfulResponse(config, { challengeToken: 'challenge-token' });
+      }
+      return successfulResponse(config, {
+        accessToken: 'short-lived-staff-access-token',
+        user: { _id: '507f1f77bcf86cd799439301', role: 'Admin', firstName: 'Admin' },
+      });
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/admin/dashboard" element={<p>Admin dashboard</p>} />
+        </Routes>
+        <PathProbe />
+      </MemoryRouter>,
+      { wrapper: ({ children }) => <ProviderWithStore store={makeStore()}>{children}</ProviderWithStore> }
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('name@example.com'), { target: { value: 'admin@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'staff-password' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    expect(await screen.findByText(/verification code was sent/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /verify and sign in/i }));
+
+    expect(await screen.findByText('Admin dashboard')).toBeTruthy();
+    expect(staffRequests.map((request) => request.url)).toEqual([
+      '/auth/login', '/auth/phone/staff/login', '/auth/phone/staff/otp',
+    ]);
+    expect(JSON.parse(staffRequests[2].data)).toEqual({ challengeToken: 'challenge-token', otp: '123456' });
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(sessionStorage.getItem('oeja:phone-session')).toBe('1');
   });
 
   it('shows the existing safe login error message when authentication fails', async () => {

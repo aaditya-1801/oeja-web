@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import { signAccess } from '../../src/modules/auth/crypto.js';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import Hospital from '../../models/Hospital.js';
@@ -63,6 +64,7 @@ let familyToken;
 let adminUser;
 let adminToken;
 let adminPricingBaseUrl;
+let testPhoneSequence = 1000;
 
 const hospitalPayload = () => ({
   name: 'Integration Hospital', address: { line1: '1 Main Road', city: 'Pune', state: 'Maharashtra', pinCode: '411001' },
@@ -78,6 +80,7 @@ before(async () => {
   assert.match(uri, /oeja_rekha_it|oeja_rekha_test/, 'refusing to clear a database that is not explicitly named for Rekha integration tests');
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000 });
   process.env.JWT_SECRET ||= 'isolated-rekha-integration-test-secret';
+  process.env.JWT_ACCESS_SECRET ||= 'isolated-rekha-access-integration-test-secret';
   process.env.REKHA_MEETING_CODE_SECRET ||= 'isolated-rekha-meeting-code-integration-secret-32bytes';
   const topology = await mongoose.connection.db.admin().command({ hello: 1 });
   assert.ok(topology.setName, 'real MongoDB replica-set topology is required for integration tests');
@@ -97,7 +100,7 @@ before(async () => {
   ownerToken = jwt.sign({ id: ownerUser._id.toString(), role: 'Patient' }, process.env.JWT_SECRET);
   familyToken = jwt.sign({ id: familyUser._id.toString(), role: 'Patient' }, process.env.JWT_SECRET);
   adminUser = await User.create({ firstName: 'Admin', lastName: 'Tester', email: 'admin-pricing-it@example.test', password: 'IntegrationPass123!', phone: '9000000003', role: 'Admin' });
-  adminToken = jwt.sign({ id: adminUser._id.toString(), role: 'Admin' }, process.env.JWT_SECRET);
+  adminToken = signAccess({ _id: adminUser._id, role: 'Admin' }, true);
   const app = express();
   app.use(express.json());
   app.use('/api/rekha/helpers', helperRoutes);
@@ -713,7 +716,7 @@ const makeOfferHelper = async ({ verificationStatus = 'Approved', isActive = tru
   const reference = new mongoose.Types.ObjectId().toString();
   const user = await User.create({
     firstName: 'Offer', lastName: reference.slice(-6), email: `offer-${reference}@example.test`,
-    password: 'IntegrationPass123!', phone: `9${reference.slice(-9)}`, role: 'Helper', isActive,
+    password: 'IntegrationPass123!', phone: `900000${String(testPhoneSequence++).padStart(4, '0')}`, role: 'Helper', isActive,
   });
   const helper = await Helper.create({ user: user._id, verificationStatus });
   return { helper, user };

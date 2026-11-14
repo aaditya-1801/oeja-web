@@ -14,6 +14,7 @@ import AuditLog from '../models/AuditLog.js';
 import authRoutes from '../routes/auth.routes.js';
 import uploadRoutes from '../routes/upload.routes.js';
 import medicalRecordRoutes from '../routes/medicalRecord.routes.js';
+import { signAccess } from '../src/modules/auth/crypto.js';
 
 const startServer = async (app) => {
   const server = createServer(app);
@@ -38,6 +39,7 @@ const appendFields = (form, fields) => {
 test('authenticated upload and Doctor/Partner registration routes keep their upload contracts', async (t) => {
   const original = {
     jwtSecret: process.env.JWT_SECRET,
+    accessSecret: process.env.JWT_ACCESS_SECRET,
     refreshSecret: process.env.JWT_REFRESH_SECRET,
     findById: User.findById,
     userFindOne: User.findOne,
@@ -52,6 +54,7 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
     destroy: cloudinary.uploader.destroy,
   };
   process.env.JWT_SECRET = 'cloudinary-upload-integration-test-secret';
+  process.env.JWT_ACCESS_SECRET = 'cloudinary-upload-integration-access-secret';
   process.env.JWT_REFRESH_SECRET = 'cloudinary-upload-integration-refresh-secret';
 
   const cloudinaryCalls = [];
@@ -113,6 +116,8 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
     cloudinary.uploader.destroy = original.destroy;
     if (original.jwtSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = original.jwtSecret;
+    if (original.accessSecret === undefined) delete process.env.JWT_ACCESS_SECRET;
+    else process.env.JWT_ACCESS_SECRET = original.accessSecret;
     if (original.refreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
     else process.env.JWT_REFRESH_SECRET = original.refreshSecret;
   });
@@ -131,9 +136,9 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   assert.equal(unauthed.status, 401);
   assert.equal(cloudinaryCalls.length, 0, 'authorization must run before Cloudinary upload');
 
-  const userId = 'upload-user-1';
-  users.set(userId, { _id: userId, role: 'Volunteer', status: 'Approved' });
-  const token = jwt.sign({ id: userId }, process.env.JWT_SECRET);
+  const userId = '507f1f77bcf86cd799439101';
+  users.set(userId, { _id: userId, role: 'Volunteer', status: 'Approved', isActive: true });
+  const token = signAccess({ _id: userId, role: 'Volunteer' }, true);
   const uploaded = await fetch(`${server.url}/api/upload`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}` },
@@ -152,8 +157,8 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   assert.equal(volunteerRecordUpload.status, 403);
   assert.equal(cloudinaryCalls.length, 1, 'medical record role authorization must run before storage');
 
-  const patientId = 'upload-patient-1';
-  users.set(patientId, { _id: patientId, role: 'Patient', status: 'Approved' });
+  const patientId = '507f1f77bcf86cd799439102';
+  users.set(patientId, { _id: patientId, role: 'Patient', status: 'Approved', isActive: true });
   const patientToken = jwt.sign({ id: patientId }, process.env.JWT_SECRET);
   const medicalRecordUpload = await fetch(`${server.url}/api/medical-records/upload`, {
     method: 'POST',

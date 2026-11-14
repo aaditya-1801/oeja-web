@@ -81,7 +81,7 @@ export const loginUser = async (req, res) => {
 
     if (user && (await user.matchPassword(password))) {
       if (STAFF_ROLES.has(user.role)) {
-        return res.status(403).json({ code: 'STAFF_2FA_REQUIRED', message: 'Use /api/auth/staff/login to complete two-factor authentication' });
+        return res.status(403).json({ code: 'STAFF_2FA_REQUIRED', message: 'Use /api/auth/phone/staff/login to complete two-factor authentication' });
       }
       if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
       if (user.status === 'Rejected') {

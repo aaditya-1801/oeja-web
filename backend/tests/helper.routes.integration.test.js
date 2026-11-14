@@ -8,6 +8,7 @@ import Helper from '../models/Helper.js';
 import AdminAuditEvent from '../models/AdminAuditEvent.js';
 import adminRoutes from '../routes/admin.routes.js';
 import helperRoutes, { approvedHelperDutyAccess } from '../routes/helper.routes.js';
+import { signAccess } from '../src/modules/auth/crypto.js';
 
 const startServer = async (app) => {
   const server = createServer(app);
@@ -20,6 +21,7 @@ const startServer = async (app) => {
 
 test('Helper status remains available while future duty endpoints require approved verification', async (t) => {
   const originalSecret = process.env.JWT_SECRET;
+  const originalAccessSecret = process.env.JWT_ACCESS_SECRET;
   const originalFindById = User.findById;
   const originalFindOne = Helper.findOne;
   process.env.JWT_SECRET = 'phase1-security-test-secret';
@@ -40,6 +42,8 @@ test('Helper status remains available while future duty endpoints require approv
     Helper.findOne = originalFindOne;
     if (originalSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = originalSecret;
+    if (originalAccessSecret === undefined) delete process.env.JWT_ACCESS_SECRET;
+    else process.env.JWT_ACCESS_SECRET = originalAccessSecret;
   });
 
   const app = express();
@@ -50,8 +54,10 @@ test('Helper status remains available while future duty endpoints require approv
   t.after(() => server.close());
 
   for (verificationStatus of ['Pending', 'Rejected']) {
-    const id = `${verificationStatus.toLowerCase()}-helper`;
-    users.set(id, { _id: id, role: 'Helper', status: 'Approved' });
+    const id = verificationStatus === 'Pending'
+      ? '507f1f77bcf86cd799439201'
+      : '507f1f77bcf86cd799439202';
+    users.set(id, { _id: id, role: 'Helper', status: 'Approved', isActive: true });
     const token = jwt.sign({ id }, process.env.JWT_SECRET);
     const headers = { authorization: `Bearer ${token}` };
     const statusResponse = await fetch(`${server.url}/helper/me`, { headers });
@@ -67,8 +73,8 @@ test('Helper status remains available while future duty endpoints require approv
   }
 
   verificationStatus = 'Approved';
-  const approvedId = 'approved-helper';
-  users.set(approvedId, { _id: approvedId, role: 'Helper', status: 'Approved' });
+  const approvedId = '507f1f77bcf86cd799439203';
+  users.set(approvedId, { _id: approvedId, role: 'Helper', status: 'Approved', isActive: true });
   const approvedToken = jwt.sign({ id: approvedId }, process.env.JWT_SECRET);
   const approvedHeaders = { authorization: `Bearer ${approvedToken}` };
   const approvedDuty = await fetch(`${server.url}/helper/duty/ping`, { headers: approvedHeaders });
@@ -79,6 +85,7 @@ test('Helper status remains available while future duty endpoints require approv
 
 test('only Admins reach Helper approval, rejection, and KYC document URL controllers', async (t) => {
   const originalSecret = process.env.JWT_SECRET;
+  const originalAccessSecret = process.env.JWT_ACCESS_SECRET;
   const originalAws = {
     region: process.env.AWS_REGION,
     defaultRegion: process.env.AWS_DEFAULT_REGION,
@@ -89,6 +96,7 @@ test('only Admins reach Helper approval, rejection, and KYC document URL control
   const originalHelperFindById = Helper.findById;
   const originalAuditCreate = AdminAuditEvent.create;
   process.env.JWT_SECRET = 'phase1-admin-test-secret';
+  process.env.JWT_ACCESS_SECRET = 'phase1-admin-access-test-secret';
   delete process.env.AWS_REGION;
   delete process.env.AWS_DEFAULT_REGION;
   delete process.env.REKHA_PRIVATE_BUCKET;
@@ -120,6 +128,8 @@ test('only Admins reach Helper approval, rejection, and KYC document URL control
     AdminAuditEvent.create = originalAuditCreate;
     if (originalSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = originalSecret;
+    if (originalAccessSecret === undefined) delete process.env.JWT_ACCESS_SECRET;
+    else process.env.JWT_ACCESS_SECRET = originalAccessSecret;
     for (const [key, value] of Object.entries(originalAws)) {
       const envKey = key === 'defaultRegion' ? 'AWS_DEFAULT_REGION' : key === 'bucket' ? 'REKHA_PRIVATE_BUCKET' : 'AWS_REGION';
       if (value === undefined) delete process.env[envKey];
@@ -139,10 +149,17 @@ test('only Admins reach Helper approval, rejection, and KYC document URL control
     { method: 'PUT', path: `/admin/rekha-helpers/${helperId}/reject`, body: { reason: 'Document did not verify.' } },
     { method: 'GET', path: `/admin/rekha-helpers/${helperId}/documents/Kyc` },
   ];
+  const roleTestIds = {
+    Helper: '507f1f77bcf86cd799439211',
+    Volunteer: '507f1f77bcf86cd799439212',
+    Patient: '507f1f77bcf86cd799439213',
+  };
   for (const role of ['Helper', 'Volunteer', 'Patient']) {
-    const id = `user-${role.toLowerCase()}`;
-    users.set(id, { _id: id, role, status: 'Approved' });
-    const token = jwt.sign({ id }, process.env.JWT_SECRET);
+    const id = roleTestIds[role];
+    users.set(id, { _id: id, role, status: 'Approved', isActive: true });
+    const token = role === 'Volunteer'
+      ? signAccess({ _id: id, role }, true)
+      : jwt.sign({ id }, process.env.JWT_SECRET);
     for (const entry of adminPaths) {
       const response = await fetch(`${server.url}${entry.path}`, {
         method: entry.method,
@@ -154,9 +171,9 @@ test('only Admins reach Helper approval, rejection, and KYC document URL control
   }
   assert.equal(auditEvents.length, 0, 'unauthorized Admin actions must not create audit events');
 
-  const adminId = 'admin-user';
-  users.set(adminId, { _id: adminId, role: 'Admin', status: 'Approved' });
-  const adminToken = jwt.sign({ id: adminId }, process.env.JWT_SECRET);
+  const adminId = '507f1f77bcf86cd799439214';
+  users.set(adminId, { _id: adminId, role: 'Admin', status: 'Approved', isActive: true });
+  const adminToken = signAccess({ _id: adminId, role: 'Admin' }, true);
   const adminHeaders = { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json', 'x-request-id': 'approve-request-1' };
   const approvedResponse = await fetch(`${server.url}/admin/rekha-helpers/${helperId}/approve`, { method: 'PUT', headers: adminHeaders });
   assert.equal(approvedResponse.status, 200);

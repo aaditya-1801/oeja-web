@@ -17,7 +17,7 @@ const ACCENTS = {
 };
 
 const PatientHome = () => {
-  const { user } = useSelector((state) => state.auth);
+  const { user, token } = useSelector((state) => state.auth);
 
   const [stats, setStats] = useState({
     upcoming: 0,
@@ -62,7 +62,6 @@ const PatientHome = () => {
   useEffect(() => {
     if (!user?._id) return undefined;
 
-    const token = localStorage.getItem('token');
     const socket = createEmergencyStatusSocket(token, user._id);
 
     socket.on('emergency.status', (payload) => {
@@ -82,7 +81,7 @@ const PatientHome = () => {
     return () => {
       socket.disconnect();
     };
-  }, [user?._id]);
+  }, [user?._id, token]);
 
   const statCards = [
     {
@@ -278,7 +277,9 @@ const PatientHome = () => {
               <>
                 {/* Stat Cards Row */}
                 <div className="grid grid-cols-1 gap-5 mt-6 sm:grid-cols-3">
-                  {statCards.map(({ label, value, icon: Icon, to, cta, accent, note }) => {
+                  {statCards.map((card) => {
+                    const { label, value, to, cta, accent, note } = card;
+                    const Icon = card.icon;
                     const a = ACCENTS[accent];
                     return (
                       <div
@@ -327,7 +328,9 @@ const PatientHome = () => {
 
                 {/* Feature Cards Row */}
                 <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-2">
-                  {featureCards.map(({ label, description, icon: Icon, to, cta, accent }) => {
+                  {featureCards.map((card) => {
+                    const { label, description, to, cta, accent } = card;
+                    const Icon = card.icon;
                     const a = ACCENTS[accent];
                     return (
                       <div

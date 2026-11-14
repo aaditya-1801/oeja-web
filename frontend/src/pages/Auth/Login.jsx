@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { setCredentials } from '../../store/slices/authSlice';
+import { setCredentials, setPhoneCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import Footer from '../../components/common/Footer';
 import { Mail, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
@@ -10,16 +10,53 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [staffChallengeToken, setStaffChallengeToken] = useState('');
+  const [staffOtp, setStaffOtp] = useState('');
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
+  const navigateForRole = (user) => {
+    switch (user.role) {
+      case 'Patient': navigate('/patient/dashboard'); break;
+      case 'Doctor': navigate('/doctor/dashboard'); break;
+      case 'Admin': navigate('/admin/dashboard'); break;
+      case 'Partner': navigate('/partner/dashboard'); break;
+      case 'Volunteer': navigate('/volunteer/dashboard'); break;
+      case 'Helper': navigate('/rekha/helper'); break;
+      default: navigate('/');
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (staffChallengeToken && !/^\d{6}$/.test(staffOtp)) {
+      setError('Enter the six-digit verification code.');
+      return;
+    }
     setLoading(true);
     setError('');
+    setNotice('');
     try {
+      if (staffChallengeToken) {
+        const { data } = await api.post('/auth/phone/staff/otp', {
+          challengeToken: staffChallengeToken,
+          otp: staffOtp,
+        });
+        dispatch(setPhoneCredentials(data));
+        setStaffChallengeToken('');
+        const returnTo = sessionStorage.getItem('auth:returnTo');
+        if (returnTo?.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\')) {
+          sessionStorage.removeItem('auth:returnTo');
+          navigate(returnTo, { replace: true });
+          return;
+        }
+        navigateForRole(data.user);
+        return;
+      }
+
       const response = await api.post('/auth/login', formData);
       const token = response.data.token;
       const user = response.data.user ? response.data.user : response.data;
@@ -45,17 +82,20 @@ const Login = () => {
         navigate(returnTo, { replace: true });
         return;
       }
-      switch (user.role) {
-        case 'Patient':   navigate('/patient/dashboard'); break;
-        case 'Doctor':    navigate('/doctor/dashboard'); break;
-        case 'Admin':     navigate('/admin/dashboard'); break;
-        case 'Partner':   navigate('/partner/dashboard'); break;
-        case 'Volunteer': navigate('/volunteer/dashboard'); break;
-        case 'Helper':    navigate('/rekha/helper'); break;
-        default:          navigate('/');
-      }
+      navigateForRole(user);
     } catch (err) {
-      setError(err.response?.data?.message || 'Something went wrong. Please try again.');
+      if (!staffChallengeToken && err.response?.data?.code === 'STAFF_2FA_REQUIRED') {
+        try {
+          const { data } = await api.post('/auth/phone/staff/login', formData);
+          setStaffChallengeToken(data.challengeToken);
+          setStaffOtp('');
+          setNotice('A verification code was sent to the phone number on your staff account.');
+        } catch (challengeError) {
+          setError(challengeError.response?.data?.message || 'Staff sign-in is temporarily unavailable. Please try again.');
+        }
+      } else {
+        setError(err.response?.data?.message || 'Something went wrong. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -157,8 +197,30 @@ const Login = () => {
                   <span style={{ fontSize: '.82rem', color: '#be123c', fontWeight: 500 }}>{error}</span>
                 </div>
               )}
+              {notice && <p role="status" style={{ padding: '12px 16px', background: '#e8f2ff', border: '1.5px solid #a9c8ef', borderRadius: 10, marginBottom: 24, fontSize: '.82rem', color: '#12345f' }}>{notice}</p>}
 
               <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {staffChallengeToken ? (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Staff verification code</label>
+                    <input
+                      name="staffOtp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      maxLength={6}
+                      placeholder="000000"
+                      className="login-input"
+                      value={staffOtp}
+                      onChange={(event) => setStaffOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                    />
+                    <p style={{ fontSize: '.78rem', color: '#7a8fa3', marginTop: 8 }}>Enter the six-digit code sent to your registered staff phone.</p>
+                    <button type="button" onClick={() => { setStaffChallengeToken(''); setStaffOtp(''); setError(''); setNotice(''); }} style={{ marginTop: 8, border: 0, background: 'none', color: '#0047ab', cursor: 'pointer', fontSize: '.8rem', fontWeight: 600 }}>
+                      Use a different account
+                    </button>
+                  </div>
+                ) : <>
                 <div>
                   <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
                   <div style={{ position: 'relative' }}>
@@ -174,9 +236,10 @@ const Login = () => {
                     <input name="password" type="password" required placeholder="••••••••" className="login-input" value={formData.password} onChange={handleChange} />
                   </div>
                 </div>
+                </>}
 
                 <button type="submit" disabled={loading} className="login-submit" style={{ marginTop: 4 }}>
-                  {loading ? <Loader2 size={18} className="spin" /> : <> Sign In <ArrowRight size={16} /> </>}
+                  {loading ? <Loader2 size={18} className="spin" /> : <>{staffChallengeToken ? 'Verify and sign in' : 'Sign in'} <ArrowRight size={16} /></>}
                 </button>
               </form>
 
