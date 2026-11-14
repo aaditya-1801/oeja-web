@@ -4,11 +4,11 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
+  DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 
-import {
-  getSignedUrl,
-} from '@aws-sdk/s3-request-presigner';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export class S3StorageAdapter {
   #client = null;
@@ -53,6 +53,7 @@ export class S3StorageAdapter {
 
   async putUrl(key, contentType, ttl = 300) {
     const { client, bucket } = this.#getConfig();
+
     const command = new PutObjectCommand({
       Bucket: bucket,
       Key: key,
@@ -66,6 +67,7 @@ export class S3StorageAdapter {
 
   async getUrl(key, ttl = 300) {
     const { client, bucket } = this.#getConfig();
+
     const command = new GetObjectCommand({
       Bucket: bucket,
       Key: key,
@@ -74,5 +76,48 @@ export class S3StorageAdapter {
     return getSignedUrl(client, command, {
       expiresIn: ttl,
     });
+  }
+
+  async headObject(key) {
+    const { client, bucket } = this.#getConfig();
+
+    try {
+      const result = await client.send(
+        new HeadObjectCommand({
+          Bucket: bucket,
+          Key: key,
+        })
+      );
+
+      return {
+        exists: true,
+        contentType: result.ContentType,
+        contentLength: result.ContentLength,
+        etag: result.ETag,
+      };
+    } catch (error) {
+      if (
+        error.name === 'NotFound' ||
+        error.name === 'NoSuchKey' ||
+        error.$metadata?.httpStatusCode === 404
+      ) {
+        return null;
+      }
+
+      throw error;
+    }
+  }
+
+  async deleteObject(key) {
+    const { client, bucket } = this.#getConfig();
+
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      })
+    );
+
+    return true;
   }
 }
