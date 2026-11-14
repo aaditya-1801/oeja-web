@@ -28,7 +28,7 @@ services:
     image: mongo:7
     container_name: oeja-mongodb
     ports:
-      - "27017:27017"
+      - "${MONGO_HOST_PORT:-27018}:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -63,8 +63,13 @@ services:
     environment:
       PORT: 5000
       NODE_ENV: development
+      APP_ENV: development
       MONGO_URI: mongodb://mongodb:27017/oejaswasthsetu
       REDIS_URL: redis://redis:6379
+      SMS_DRIVER: ${SMS_DRIVER:-console}
+      OTP_SECRET: ${OTP_SECRET:-dev-otp-secret-replace-in-production-32bytes}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-jwt-access-secret-replace-in-production-32bytes}
+      AUTH_LEGACY_PHONE_COUNTRY_CODE: ${AUTH_LEGACY_PHONE_COUNTRY_CODE:-91}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_BUCKET: oeja-vault
       MINIO_ACCESS_KEY: oeja_admin
