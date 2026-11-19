@@ -14,6 +14,7 @@ import { hashOtp, equalHash, signAccess, verifyAccess, STAFF_ROLES } from '../cr
 import { attachActorFromToken } from '../access.js';
 import { randomOejaId } from '../utils/oejaId.generator.js';
 import { canonicalPhone } from '../phone.js';
+import { SessionService } from '../session.service.js';
 import { loginUser } from '../../../../controllers/auth.controller.js';
 
 process.env.JWT_ACCESS_SECRET = 'test-access-secret-that-is-not-a-production-secret';
@@ -135,15 +136,19 @@ test('phone OTP routes do not replace existing email/password login', async t =>
   assert.deepEqual(await response.json(), { legacy: true });
 });
 
-test('actual legacy login retains patient tokens and redirects staff to 2FA', async t => {
+test('password login issues a managed cookie session and redirects staff to 2FA', async t => {
   let account = { ...user, email: 'patient@example.test', matchPassword: async () => true };
   t.mock.method(User, 'findOne', async () => account);
-  const req = { body: { email: 'patient@example.test', password: 'password' } };
-  const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+  t.mock.method(SessionService.prototype, 'password', async (id, device) => { assert.equal(id, user._id); assert.equal(device.ip, '127.0.0.1'); return sessionResult; });
+  const req = { get: () => 'test browser', ip: '127.0.0.1', body: { email: 'patient@example.test', password: 'password' } };
+  const res = { cookie(name, value, options) { this.cookieOptions = options; this.cookieValue = value; }, statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
   await loginUser(req, res);
   assert.equal(res.statusCode, 200);
-  assert.equal(jwt.verify(res.body.token, process.env.JWT_SECRET).id, user._id);
-  assert.equal(typeof res.body.refreshToken, 'string');
+  assert.equal(verifyAccess(res.body.token).sub, user._id);
+  assert.equal(res.body.refreshToken, undefined);
+  assert.equal(res.cookieValue, sessionResult.refreshToken);
+  assert.equal(res.cookieOptions.httpOnly, true);
+  assert.equal(res.cookieOptions.path, '/api/auth');
   for (const role of STAFF_ROLES) {
     account = { ...account, role };
     await loginUser(req, res);
@@ -206,6 +211,22 @@ test('refresh requires CSRF header, rejects duplicate cookies and clears replay 
   const response = await post('/refresh', {}, headers);
   assert.equal(response.status, 401);
   assert.match(response.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);
+});
+
+test('devices requires authentication and returns only the authenticated user list', async t => {
+  const { post, dependencies } = await harness(t);
+  t.mock.method(User, 'findById', () => ({ select: async () => user }));
+  dependencies.sessions.devices = async id => {
+    assert.equal(String(id), user._id);
+    return [{ familyId: 'test-family' }];
+  };
+  const base = (await post('/login', {})).url;
+  const url = new URL('/api/auth/devices?userId=someone-else', base);
+  assert.equal((await fetch(url)).status, 401);
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${signAccess(user)}` } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual((await response.json()).devices, [{ familyId: 'test-family' }]);
 });
 
 test('lockout is returned with millisecond retryAfter and HTTP seconds', async t => {
@@ -289,4 +310,79 @@ test('MSG91 uses configured template variables and propagates provider failures'
   assert.deepEqual(JSON.parse(request.options.body).recipients, [{ mobiles: '919876543210', code: '123456' }]);
   globalThis.fetch.mock.mockImplementation(async () => ({ ok: false }));
   await assert.rejects(sms.sendOtp(user.phone, '123456'), /SMS provider rejected/);
+});
+
+test('logout-all authenticates the caller and rejects cross-user body parameters', async t => {
+  const { post, dependencies } = await harness(t);
+  let called = false;
+  dependencies.sessions.logoutAll = async id => { called = true; assert.equal(String(id), user._id); };
+  t.mock.method(User, 'findById', () => ({ select: async () => user }));
+  assert.equal((await post('/logout-all', {})).status, 403);
+  assert.equal((await post('/logout-all', {}, { 'X-Requested-With': 'XMLHttpRequest' })).status, 401);
+  assert.equal(called, false);
+  const response = await post('/logout-all', { userId: 'someone-else' }, {
+    'X-Requested-With': 'XMLHttpRequest', Authorization: 'Bearer ' + signAccess(user),
+  });
+  assert.equal(response.status, 204);
+  assert.equal(called, true);
+  assert.match(response.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);
+});
+
+for (const status of ['reconnecting', 'ready']) {
+  test(`session management works with Redis ${status} and unavailable ping`, async t => {
+    const { post, dependencies, errors } = await harness(t);
+    dependencies.redis.status = status;
+    let pings = 0;
+    dependencies.redis.ping = async () => { pings++; throw new Error('Redis unavailable'); };
+    t.mock.method(User, 'findById', () => ({ select: async () => user }));
+    const devices = [{ familyId: 'owned-family', deviceInfo: { ip: '127.0.0.1', userAgent: 'test' } }];
+    dependencies.sessions.devices = async id => { assert.equal(String(id), user._id); return devices; };
+    let revoked = false;
+    dependencies.sessions.logoutAll = async id => { assert.equal(String(id), user._id); revoked = true; };
+    const url = new URL('/api/auth/devices', (await post('/login', {})).url);
+    const headers = { Authorization: `Bearer ${signAccess(user)}`, 'X-Requested-With': 'XMLHttpRequest' };
+    assert.equal((await fetch(url)).status, 401);
+    const response = await fetch(url, { headers });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).devices, devices);
+    assert.equal((await post('/logout-all', {}, { Authorization: headers.Authorization })).status, 403);
+    assert.equal((await post('/logout-all', {}, { 'X-Requested-With': 'XMLHttpRequest' })).status, 401);
+    assert.equal(revoked, false);
+    const logoutResponse = await post('/logout-all', { userId: 'another-user' }, headers);
+    assert.equal(logoutResponse.status, 204);
+    assert.match(logoutResponse.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);
+    assert.equal(revoked, true);
+    const failure = new Error('MongoDB unavailable');
+    dependencies.sessions.devices = dependencies.sessions.logoutAll = async () => { throw failure; };
+    assert.equal((await fetch(url, { headers })).status, 500);
+    assert.equal((await post('/logout-all', {}, headers)).status, 500);
+    assert.deepEqual(errors, [failure, failure]);
+    assert.equal(pings, 0);
+    for (const path of ['/otp/send', '/otp/verify', '/staff/login', '/staff/otp', '/refresh', '/logout']) {
+      assert.equal((await post(path, validBody, headers)).status, 503);
+    }
+  });
+}
+
+test('password login failures never issue a managed session', async t => {
+  let issued = 0;
+  t.mock.method(SessionService.prototype, 'password', async () => { issued++; return sessionResult; });
+  let account = null;
+  t.mock.method(User, 'findOne', async () => account);
+  const req = { body: { email: 'patient@example.test', password: 'wrong' } };
+  const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
+  await loginUser(req, res);
+  assert.equal(res.code, 401);
+  account = { ...user, matchPassword: async () => false };
+  await loginUser(req, res);
+  assert.equal(res.code, 401);
+  for (const state of [{ isActive: false }, { status: 'Pending' }, { status: 'Rejected' }]) {
+    account = { ...user, ...state, matchPassword: async () => true };
+    await loginUser(req, res);
+    assert.ok([401, 403].includes(res.code));
+  }
+  req.body.email = { $ne: null };
+  await loginUser(req, res);
+  assert.equal(res.code, 400);
+  assert.equal(issued, 0);
 });

@@ -13,11 +13,4 @@ const refreshSchema = new mongoose.Schema({
 refreshSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 refreshSchema.index({ userId: 1, state: 1, familyCreatedAt: 1 });
 
-const auditSchema = new mongoose.Schema({
-  event: { type: String, required: true },
-  userId: { type: mongoose.Schema.Types.ObjectId, required: true },
-  familyId: { type: String, required: true },
-}, { timestamps: true });
-
 export const RefreshToken = mongoose.model('AuthRefreshToken', refreshSchema);
-export const AuthAudit = mongoose.model('AuthAudit', auditSchema);

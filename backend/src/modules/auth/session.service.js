@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import User from '../../../models/User.js';
 import Patient from '../../../models/Patient.js';
-import { AuthAudit, RefreshToken } from './models.js';
+import { RefreshToken } from './models.js';
+import AuditLog from '../../../models/AuditLog.js';
 import { AuthError } from './otp.store.js';
 import { opaqueToken, sha256, signAccess, STAFF_ROLES } from './crypto.js';
 import { generateUniqueOejaId } from './utils/oejaId.generator.js';
@@ -41,12 +42,37 @@ async function createFamily(user, deviceInfo, mfa, session) {
 }
 
 export class SessionService {
+  async password(userId, deviceInfo) {
+    const result = await transaction(async session => {
+      const user = await User.findById(userId).session(session);
+      allowed(user, false);
+      if (user.role !== 'Patient') throw new AuthError(401, 'AUTH_INVALID');
+      return { user, ...await createFamily(user, deviceInfo, false, session) };
+    });
+    return { ...result, accessToken: signAccess(result.user) };
+  }
+
+  async devices(userId) {
+    return RefreshToken.find({ userId, state: 'active', expiresAt: { $gt: new Date() } })
+      .select('familyId deviceInfo familyCreatedAt expiresAt -_id').sort({ familyCreatedAt: -1 }).lean();
+  }
+
+  async logoutAll(userId) {
+    await transaction(async session => {
+      const user = await User.findOneAndUpdate({ _id: userId }, { $inc: { authSessionSerial: 1 } }, { new: true, session });
+      allowed(user, true);
+      await RefreshToken.updateMany({ userId }, { $set: { state: 'revoked' } }, { session });
+      await AuditLog.create([{ action: 'LOGOUT_ALL', performedBy: userId, details: 'All refresh families revoked' }], { session });
+    });
+  }
+
   async logout(token) {
     const current = await RefreshToken.findOne({ tokenHash: sha256(token) }).select('userId familyId').lean();
     if (!current) return;
     await transaction(async session => {
       await User.updateOne({ _id: current.userId }, { $inc: { authSessionSerial: 1 } }, { session });
       await RefreshToken.updateMany({ userId: current.userId, familyId: current.familyId }, { $set: { state: 'revoked' } }, { session });
+      await AuditLog.create([{ action: 'LOGOUT', performedBy: current.userId, details: JSON.stringify({ familyId: current.familyId }) }], { session });
     });
   }
 
@@ -101,7 +127,7 @@ export class SessionService {
       // here would abort the transaction and undo the security response.
       if (current.state !== 'active') {
         await RefreshToken.updateMany({ userId: hint.userId }, { $set: { state: 'revoked' } }, { session });
-        await AuthAudit.create([{ event: 'TOKEN_REUSED', userId: hint.userId, familyId: current.familyId }], { session });
+        await AuditLog.create([{ action: 'TOKEN_REUSED', performedBy: hint.userId, details: JSON.stringify({ familyId: current.familyId }) }], { session });
         return { reused: true };
       }
       if (current.expiresAt <= new Date()) return { invalid: true };

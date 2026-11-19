@@ -1,8 +1,21 @@
 # Auth and session foundation
 
+Session-management additions: `GET /api/auth/devices` requires a user Bearer
+token and returns active, unexpired refresh-family metadata without token hashes.
+`POST /api/auth/logout-all` requires that Bearer token plus
+`X-Requested-With: XMLHttpRequest`, revokes the authenticated user's refresh
+families transactionally, clears the refresh cookie, and returns 204.
+Neither endpoint accepts a caller-selected user ID. Existing access JWTs remain
+valid until expiry; legacy stateless tokens are outside the refresh-family system.
+
+New `TOKEN_REUSED`, `LOGOUT`, and `LOGOUT_ALL` events use the existing `AuditLog`
+model (`action`, `performedBy`, `details`) in the revocation transaction. Previously
+written `AuthAudit` records are preserved in their collection; they are not
+automatically migrated or deleted. Medical-record audit behavior is unchanged.
+
 This module adds independent phone OTP and staff 2FA routes. It does not replace
 `POST /api/auth/login`, which remains the existing patient email/password login.
-No existing files are relocated and no frontend components are changed.
+The profile pages include session management, and password login shares the managed session system.
 
 ## Configuration and rollout
 
@@ -94,14 +107,14 @@ failures during a request propagate to the existing Express error handler.
   serialize refresh attempts; there is no replay grace window. Already-issued
   access JWTs remain valid for their remaining 15-minute lifetime. Access checks
   do not require Redis, but still check the MongoDB account's approval/activity.
+- Device listing and logout-all use MongoDB without checking Redis availability.
+  Bearer authentication, account checks, logout-all CSRF protection, transactional
+  revocation and audit writes remain required. MongoDB failures still propagate.
 - Redis outages block admission to new OTP, staff and refresh operations. There
   is no in-memory production fallback. A Redis/database/SMS failure after OTP
   consumption requires requesting a fresh OTP; failures are never silently
   converted into successful sessions.
-- Legacy patient email/password responses are preserved, including their
-  existing token format. Those stateless legacy tokens are not members of the
-  new refresh-family system, and the new `/refresh` endpoint does not accept
-  them. Migrating that separate login flow is outside this change.
+- Patient email/password login now creates the same MongoDB refresh families as phone login, including device metadata and the five-device cap. The response retains a token alias for compatibility, but the refresh token is cookie-only. The frontend uses in-memory access storage and the shared refresh helper. Existing legacy tokens and registration-issued tokens are not retroactively tracked; sign in again to create a managed session. Redis remains required for refresh and single-device logout.
 - No recycled-number recovery policy is invented. This implementation does not
   invalidate or reassign patient records based on 90-day inactivity.
 

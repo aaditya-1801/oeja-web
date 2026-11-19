@@ -7,6 +7,7 @@ import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
 import logger from '../utils/logger.js';
 import { STAFF_ROLES } from '../src/modules/auth/crypto.js';
+import { SessionService, safeUser } from '../src/modules/auth/session.service.js';
 
 // Helper: returns a safe error message for the client.
 // In production we never expose raw error messages which can leak schema/query details.
@@ -74,41 +75,60 @@ export const registerUser = async (req, res) => {
 // @route   POST /api/auth/login
 // @access  Public
 export const loginUser = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    const normalizedEmail = email ? email.toLowerCase().trim() : '';
-    const user = await User.findOne({ email: normalizedEmail });
+    try {
+        const { email, password } = req.body;
+        if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+            return res.status(400).json({ message: 'Email and password are required' });
+        }
+        const normalizedEmail = email ? email.toLowerCase().trim() : '';
+        const user = await User.findOne({ email: normalizedEmail });
 
-    if (user && (await user.matchPassword(password))) {
-      if (STAFF_ROLES.has(user.role)) {
-        return res.status(403).json({ code: 'STAFF_2FA_REQUIRED', message: 'Use /api/auth/staff/login to complete two-factor authentication' });
-      }
-      if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
-      if (user.status === 'Rejected') {
-        return res.status(403).json({ message: 'Account rejected. Contact support.' });
-      }
-      if (user.status === 'Pending') {
-        return res.status(403).json({ message: 'Account pending approval.' });
-      }
-      res.json({
-        _id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        role: user.role,
-        status: user.status,
-        token: generateToken(user._id),
-        refreshToken: generateRefreshToken(user._id),
-      });
-    } else {
-      // Log failed login attempts at warn level for security monitoring.
-      logger.warn('Failed login attempt', { email: normalizedEmail });
-      res.status(401).json({ message: 'Invalid email or password' });
+        if (user && (await user.matchPassword(password))) {
+            if (STAFF_ROLES.has(user.role)) {
+                return res.status(403).json({
+                    code: 'STAFF_2FA_REQUIRED',
+                    message: 'Use /api/auth/staff/login to complete two-factor authentication'
+                });
+            }
+            if (!user.isActive)
+                return res.status(401).json({
+                    message: 'Invalid email or password'
+                });
+
+            if (user.status === 'Rejected') {
+                return res.status(403).json({
+                    message: 'Account rejected. Contact support.'
+                });
+            }
+            if (user.status === 'Pending') {
+                return res.status(403).json({
+                    message: 'Account pending approval.'
+                });
+            }
+
+            const session = await new SessionService().password(user._id, {
+                userAgent: String(req.get('user-agent') || '').slice(0, 512), ip: req.ip,
+            });
+            res.cookie('refreshToken', session.refreshToken, {
+                httpOnly: true, secure: process.env.APP_ENV === 'production', sameSite: 'lax',
+                path: '/api/auth', maxAge: Math.max(0, session.expiresAt.getTime() - Date.now()),
+            });
+
+            res.json({
+                ...safeUser(session.user),
+                user: safeUser(session.user),
+                token: session.accessToken,
+                accessToken: session.accessToken
+            });
+        } else {
+            // Log failed login attempts at warn level for security monitoring.
+            logger.warn('Failed login attempt', { email: normalizedEmail });
+            res.status(401).json({ message: 'Invalid email or password' });
+        }
+    } catch (error) {
+        logger.error('Login error', { email: req.body?.email, error });
+        res.status(500).json({ message: clientMessage(error) });
     }
-  } catch (error) {
-    logger.error('Login error', { email: req.body?.email, error });
-    res.status(500).json({ message: clientMessage(error) });
-  }
 };
 
 // @desc    Register a new doctor with documents

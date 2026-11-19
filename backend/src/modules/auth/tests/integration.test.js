@@ -5,7 +5,8 @@ import mongoose from 'mongoose';
 import Redis from 'ioredis';
 import User from '../../../../models/User.js';
 import Patient from '../../../../models/Patient.js';
-import { AuthAudit, RefreshToken } from '../models.js';
+import { RefreshToken } from '../models.js';
+import AuditLog from '../../../../models/AuditLog.js';
 import { OtpStore, VERIFY_LUA } from '../otp.store.js';
 import { SessionService } from '../session.service.js';
 import { initializeAuthDatabase } from '../index.js';
@@ -117,7 +118,7 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
         assert.equal(next.expiresAt.getTime(), active.expiresAt.getTime());
         await assert.rejects(sessions.refresh(original.refreshToken), error => error.code === 'TOKEN_REUSED');
         assert.equal(await RefreshToken.countDocuments({ userId, state: 'active' }), 0);
-        assert.equal(await AuthAudit.countDocuments({ userId, event: 'TOKEN_REUSED' }), 1);
+        assert.equal(await AuditLog.countDocuments({ performedBy: userId, action: 'TOKEN_REUSED' }), 1);
     });
 
     await t.test('concurrent refresh of one token detects replay and revokes all families', async () => {
@@ -129,6 +130,32 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
         assert.equal(await RefreshToken.countDocuments({ userId: first.user._id, state: 'active' }), 0);
     });
 
+    await t.test('devices and logout are user-scoped and audited', async () => {
+        const first = await sessions.patient('+919000000020', device);
+        const second = await sessions.patient('+919000000020', device);
+        const other = await sessions.patient('+919000000021', device);
+        const list = await sessions.devices(first.user._id);
+        assert.equal(list.length, 2);
+        assert.equal(list[0].tokenHash, undefined);
+        await sessions.logout(first.refreshToken);
+        assert.equal((await sessions.devices(first.user._id)).length, 1);
+        await sessions.logoutAll(first.user._id);
+        assert.equal((await sessions.devices(first.user._id)).length, 0);
+        assert.equal((await sessions.devices(other.user._id)).length, 1);
+        assert.equal(await AuditLog.countDocuments({ performedBy: first.user._id, action: 'LOGOUT_ALL' }), 1);
+        await assert.rejects(sessions.refresh(second.refreshToken), error => error.code === 'TOKEN_REUSED');
+    });
+    await t.test('password and phone sessions share device listing, rotation and logout-all', async () => {
+        const phoneSession = await sessions.patient('+919000000099', device);
+        const passwordSession = await sessions.password(phoneSession.user._id, device);
+        assert.equal((await sessions.devices(phoneSession.user._id)).length, 2);
+        assert.equal(await RefreshToken.countDocuments({ tokenHash: sha256(passwordSession.refreshToken) }), 1);
+        const rotated = await sessions.refresh(passwordSession.refreshToken);
+        await sessions.logoutAll(phoneSession.user._id);
+        assert.equal((await sessions.devices(phoneSession.user._id)).length, 0);
+        await assert.rejects(sessions.refresh(rotated.refreshToken), error => error.code === 'TOKEN_REUSED');
+        await assert.rejects(sessions.refresh(phoneSession.refreshToken), error => error.code === 'TOKEN_REUSED');
+    });
     await t.test('all staff roles are denied patient login and require staff issuance', async () => {
         let number = 10;
         for (const role of STAFF_ROLES) {

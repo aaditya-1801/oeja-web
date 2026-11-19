@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { setCredentials } from '../../store/slices/authSlice';
+import { setPhoneCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import Footer from '../../components/common/Footer';
 import { Mail, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
@@ -37,8 +37,7 @@ const Login = () => {
                 return;
             }
 
-            dispatch(setCredentials({ user, token }));
-            localStorage.setItem('token', token);
+            dispatch(setPhoneCredentials({ user, accessToken: token }));
             switch (user.role) {
                 case 'Patient': navigate('/patient/dashboard'); break;
                 case 'Doctor': navigate('/doctor/dashboard'); break;

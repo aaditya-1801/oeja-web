@@ -1,3 +1,4 @@
+import ActiveSessionsCard from '../../components/common/ActiveSessionsCard';
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
@@ -226,7 +227,7 @@ const PatientProfile = () => {
                   <span>{saving ? 'Saving Records...' : 'Save Medical Profile'}</span>
                 </button>
               </div>
-            </form>
+            </form><ActiveSessionsCard />
           </div>
         </div>
       </div>

@@ -9,7 +9,8 @@ import { canonicalPhone } from './phone.js';
 import { SmsAdapter } from './sms.adapter.js';
 import { OtpStore } from './otp.store.js';
 import { SessionService } from './session.service.js';
-import { RefreshToken, AuthAudit } from './models.js';
+import { RefreshToken } from './models.js';
+import AuditLog from '../../../models/AuditLog.js';
 import { createAuthRouter } from './auth.routes.js';
 
 export function createAuthModule(env = process.env) {
@@ -82,7 +83,7 @@ export async function initializeAuthDatabase() {
 
     await Patient.createIndexes();
     await RefreshToken.createIndexes();
-    await AuthAudit.createCollection();
+    await AuditLog.createCollection();
     // Preserve unique email enforcement while allowing phone-only users. Build
     // the partial unique replacement first, then remove only the old known index.
 
