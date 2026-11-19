@@ -26,6 +26,8 @@ const sessionResult = { user, patient: { user: user._id, oejaId: '0123456789' },
   refreshToken: 'a'.repeat(64), expiresAt: new Date(Date.now() + 86_400_000) };
 
 async function harness(t, overrides = {}) {
+  // Protected route fixtures include the self profile required by hydration.
+  t.mock.method(Patient, 'findOne', async () => ({ user: user._id }));
   const calls = [];
   const dependencies = {
     redis: { status: 'ready', ping: async () => 'PONG', eval: async () => 1,
@@ -118,6 +120,8 @@ test('access JWT lifetime, issuer, audience, algorithm and staff MFA are enforce
 });
 
 test('existing patient tokens still work, but legacy staff tokens cannot bypass MFA', async t => {
+  // Profile hydration now accompanies both legacy and modern account loading.
+  t.mock.method(Patient, 'findOne', async () => ({ user: user._id }));
   let current = user;
   t.mock.method(User, 'findById', () => ({ select: async () => current }));
   const oldToken = jwt.sign({ id: user._id, role: 'user' }, process.env.JWT_SECRET, { expiresIn: '15m' });

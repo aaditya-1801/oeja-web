@@ -77,12 +77,14 @@ export class SessionService {
   }
 
   async patient(phone, deviceInfo) {
+    // Normalize before identity lookup so OTP and password accounts converge.
+    phone = canonicalPhone(phone);
     // A concurrent insert can lose a unique-index race (phone, user or OejaID).
     // Retry the entire aborted transaction, never a write inside a failed one.
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const result = await transaction(async session => {
-          let user = await User.findOne({ authPhone: phone }).session(session);
+          let user = await User.findOne({ $or: [{ authPhone: phone }, { phone }] }).session(session);
           if (user && user.role !== 'Patient') throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
           if (!user) [user] = await User.create([{ phone, role: 'Patient', authMethod: 'phone' }], { session });
           allowed(user, false);
