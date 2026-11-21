@@ -16,7 +16,7 @@ const uploadIntentSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Unique object key 
+    // Unique object key
     fileKey: {
       type: String,
       required: true,
@@ -41,7 +41,7 @@ const uploadIntentSchema = new mongoose.Schema(
       default: 'pending',
     },
 
-    
+
     expiresAt: {
       type: Date,
       required: true,

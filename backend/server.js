@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -7,6 +6,13 @@ import helmet from 'helmet';
 import crypto from 'crypto';
 import http from 'http'; // Required for Socket.io
 import connectDB from './config/db.js';
+import { startPrivateObjectCleanupWorker } from './services/privateObjectCleanup.service.js';
+import { startRekhaBookingExpiryWorker } from './services/rekhaBookingExpiry.service.js';
+import { startHospitalAuditOutboxWorker } from './services/rekhaAdminAuditOutbox.service.js';
+import { processPendingRekhaWebhooks } from './services/rekhaPayment.service.js';
+import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer.service.js';
+import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
+import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
@@ -46,15 +52,29 @@ process.on('unhandledRejection', (reason, promise) => {
   process.exit(1);
 });
 
-// Connect to MongoDB
+// Do not accept requests until MongoDB and the phone-auth persistence setup are ready.
 await connectDB();
 await initializeAuthDatabase();
+startPrivateObjectCleanupWorker();
+startRekhaBookingExpiryWorker();
+startHospitalAuditOutboxWorker();
+startRekhaAssignmentOfferWorker();
+startRekhaRefundWorker();
+const webhookWorker = setInterval(() => processPendingRekhaWebhooks().catch((error) => logger.error('Rekha webhook worker failed', { code: error.code, errorName: error.name })), Number(process.env.REKHA_WEBHOOK_WORKER_INTERVAL_MS) || 5000);
+webhookWorker.unref();
 
 const app = express();
 app.disable('x-powered-by');
 
-// Trust only explicitly configured reverse-proxy IPs/subnets for rate-limit IPs.
-app.set('trust proxy', process.env.TRUST_PROXY || false);
+// Trust only the explicitly configured deployment proxy topology. Numeric
+// values are hop counts; comma-separated values are trusted proxy addresses.
+const rawTrustProxy = process.env.TRUST_PROXY?.trim();
+const trustProxy = !rawTrustProxy
+  ? false
+  : /^\d+$/.test(rawTrustProxy)
+    ? Number(rawTrustProxy)
+    : rawTrustProxy.split(',').map((value) => value.trim()).filter(Boolean);
+app.set('trust proxy', trustProxy);
 
 // ── Security Headers ─────────────────────────────────────────────────────────
 // Helmet sets a collection of HTTP response headers to help protect against
@@ -151,12 +171,17 @@ app.use((req, res, next) => {
   next();
 });
 
+// Razorpay signs the exact byte sequence. Keep this isolated route ahead of the
+// global JSON parser; every existing route retains its normal JSON behavior.
+app.post('/api/rekha/payments/webhook', express.raw({ type: 'application/json', limit: '128kb' }), handleRekhaPaymentWebhook);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // --- ROUTES ---
 // Mount all routes from the Master Router (r0)
-app.use('/api/auth', authModule.router);
+// Phone/OTP endpoints are namespaced so cookie refresh cannot shadow the
+// existing password-session /api/auth/refresh endpoint.
+app.use('/api/auth/phone', authModule.router);
 app.use('/api', appRoutes);
 
 app.get('/', (req, res) => {

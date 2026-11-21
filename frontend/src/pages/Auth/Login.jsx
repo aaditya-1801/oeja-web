@@ -1,63 +1,110 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { setCredentials } from '../../store/slices/authSlice';
+import { setCredentials, setPhoneCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import Footer from '../../components/common/Footer';
 import { Mail, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
 
 const Login = () => {
-    const [formData, setFormData] = useState({ email: '', password: '' });
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-    const navigate = useNavigate();
-    const dispatch = useDispatch();
+  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [staffChallengeToken, setStaffChallengeToken] = useState('');
+  const [staffOtp, setStaffOtp] = useState('');
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
 
-    const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setLoading(true);
-        setError('');
-        try {
-            const response = await api.post('/auth/login', formData);
-            const token = response.data.token;
-            const user = response.data.user ? response.data.user : response.data;
+  const navigateForRole = (user) => {
+    switch (user.role) {
+      case 'Patient': navigate('/patient/dashboard'); break;
+      case 'Doctor': navigate('/doctor/dashboard'); break;
+      case 'Admin': navigate('/admin/dashboard'); break;
+      case 'Partner': navigate('/partner/dashboard'); break;
+      case 'Volunteer': navigate('/volunteer/dashboard'); break;
+      case 'Helper': navigate('/rekha/helper'); break;
+      default: navigate('/');
+    }
+  };
 
-            // Guard: Doctors and Partners must be approved by Admin before dashboard access
-            if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Pending') {
-                setError('Your account is pending Admin approval. You will be notified once your application has been reviewed.');
-                setLoading(false);
-                return;
-            }
-
-            if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Rejected') {
-                setError('Your application has been rejected. Please contact support for more information.');
-                setLoading(false);
-                return;
-            }
-
-            dispatch(setCredentials({ user, token }));
-            localStorage.setItem('token', token);
-            switch (user.role) {
-                case 'Patient': navigate('/patient/dashboard'); break;
-                case 'Doctor': navigate('/doctor/dashboard'); break;
-                case 'Admin': navigate('/admin/dashboard'); break;
-                case 'Partner': navigate('/partner/dashboard'); break;
-                case 'Volunteer': navigate('/volunteer/dashboard'); break;
-                default: navigate('/');
-            }
-        } catch (err) {
-            setError(err.response?.data?.message || 'Something went wrong. Please try again.');
-        } finally {
-            setLoading(false);
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (staffChallengeToken && !/^\d{6}$/.test(staffOtp)) {
+      setError('Enter the six-digit verification code.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      if (staffChallengeToken) {
+        const { data } = await api.post('/auth/phone/staff/otp', {
+          challengeToken: staffChallengeToken,
+          otp: staffOtp,
+        });
+        dispatch(setPhoneCredentials(data));
+        setStaffChallengeToken('');
+        const returnTo = sessionStorage.getItem('auth:returnTo');
+        if (returnTo?.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\')) {
+          sessionStorage.removeItem('auth:returnTo');
+          navigate(returnTo, { replace: true });
+          return;
         }
-    };
+        navigateForRole(data.user);
+        return;
+      }
+
+      const response = await api.post('/auth/login', formData);
+      const token = response.data.token;
+      const user = response.data.user ? response.data.user : response.data;
+
+      // Guard: Doctors and Partners must be approved by Admin before dashboard access
+      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Pending') {
+        setError('Your account is pending Admin approval. You will be notified once your application has been reviewed.');
+        setLoading(false);
+        return;
+      }
+
+      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Rejected') {
+        setError('Your application has been rejected. Please contact support for more information.');
+        setLoading(false);
+        return;
+      }
+
+      dispatch(setCredentials({ user, token, refreshToken: response.data.refreshToken }));
+      localStorage.setItem('token', token);
+      const returnTo = sessionStorage.getItem('auth:returnTo');
+      if (returnTo?.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\')) {
+        sessionStorage.removeItem('auth:returnTo');
+        navigate(returnTo, { replace: true });
+        return;
+      }
+      navigateForRole(user);
+    } catch (err) {
+      if (!staffChallengeToken && err.response?.data?.code === 'STAFF_2FA_REQUIRED') {
+        try {
+          const { data } = await api.post('/auth/phone/staff/login', formData);
+          setStaffChallengeToken(data.challengeToken);
+          setStaffOtp('');
+          setNotice('A verification code was sent to the phone number on your staff account.');
+        } catch (challengeError) {
+          setError(challengeError.response?.data?.message || 'Staff sign-in is temporarily unavailable. Please try again.');
+        }
+      } else {
+        setError(err.response?.data?.message || 'Something went wrong. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
 
-    return (
-        <>
-            <style>{`
+  return (
+    <>
+      <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;700&display=swap');
         .login-wrap * { box-sizing: border-box; }
         .login-input {
@@ -117,78 +164,104 @@ const Login = () => {
         .spin { animation: spin .8s linear infinite; }
       `}</style>
 
-            <div className="login-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div className="login-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
 
-                {/* Back to Home — top right */}
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 32px', height: 64 }}>
-                    <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
-                        <ChevronLeft size={15} /> Back to Home
-                    </Link>
+        {/* Back to Home — top right */}
+<div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 32px', height: 64 }}>
+  <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
+    <ChevronLeft size={15} /> Back to Home
+  </Link>
+</div>
+
+        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '100px 24px 40px', position: 'relative' }}>
+          <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
+
+          <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 440 }}>
+            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '48px 44px' }}>
+
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 36 }}>
+                <div style={{ marginBottom: 20 }}>
+                  <img src="/logo.png" alt="OejaSwasthsetu Logo" style={{ width: 64, height: 64, objectFit: 'contain' }} />
+                </div>
+                <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2.2rem', fontWeight: 600, color: '#07112e', letterSpacing: '-.02em', margin: '0 0 6px', lineHeight: 1 }}>
+                  Welcome Back
+                </h1>
+                <p style={{ fontSize: '.85rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
+                  Sign in to your OejaSwasthsetu account
+                </p>
+              </div>
+
+              {error && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', background: '#fff1f2', border: '1.5px solid #fecdd3', borderRadius: 10, marginBottom: 24 }}>
+                  <AlertCircle size={16} color="#e11d48" style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: '.82rem', color: '#be123c', fontWeight: 500 }}>{error}</span>
+                </div>
+              )}
+              {notice && <p role="status" style={{ padding: '12px 16px', background: '#e8f2ff', border: '1.5px solid #a9c8ef', borderRadius: 10, marginBottom: 24, fontSize: '.82rem', color: '#12345f' }}>{notice}</p>}
+
+              <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {staffChallengeToken ? (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Staff verification code</label>
+                    <input
+                      name="staffOtp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      maxLength={6}
+                      placeholder="000000"
+                      className="login-input"
+                      value={staffOtp}
+                      onChange={(event) => setStaffOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                    />
+                    <p style={{ fontSize: '.78rem', color: '#7a8fa3', marginTop: 8 }}>Enter the six-digit code sent to your registered staff phone.</p>
+                    <button type="button" onClick={() => { setStaffChallengeToken(''); setStaffOtp(''); setError(''); setNotice(''); }} style={{ marginTop: 8, border: 0, background: 'none', color: '#0047ab', cursor: 'pointer', fontSize: '.8rem', fontWeight: 600 }}>
+                      Use a different account
+                    </button>
+                  </div>
+                ) : <>
+                <div>
+                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
+                  <div style={{ position: 'relative' }}>
+                    <Mail size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
+                    <input name="email" type="email" required placeholder="name@example.com" className="login-input" value={formData.email} onChange={handleChange} />
+                  </div>
                 </div>
 
-                <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '100px 24px 40px', position: 'relative' }}>
-                    <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
+                <div>
+                  <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Password</label>
+                  <div style={{ position: 'relative' }}>
+                    <Lock size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
+                    <input name="password" type="password" required placeholder="••••••••" className="login-input" value={formData.password} onChange={handleChange} />
+                  </div>
+                </div>
+                </>}
 
-                    <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 440 }}>
-                        <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '48px 44px' }}>
+                <button type="submit" disabled={loading} className="login-submit" style={{ marginTop: 4 }}>
+                  {loading ? <Loader2 size={18} className="spin" /> : <>{staffChallengeToken ? 'Verify and sign in' : 'Sign in'} <ArrowRight size={16} /></>}
+                </button>
+              </form>
 
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 36 }}>
-                                <div style={{ marginBottom: 20 }}>
-                                    <img src="/logo.png" alt="OejaSwasthsetu Logo" style={{ width: 64, height: 64, objectFit: 'contain' }} />
-                                </div>
-                                <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2.2rem', fontWeight: 600, color: '#07112e', letterSpacing: '-.02em', margin: '0 0 6px', lineHeight: 1 }}>
-                                    Welcome Back
-                                </h1>
-                                <p style={{ fontSize: '.85rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
-                                    Sign in to your OejaSwasthsetu account
-                                </p>
-                            </div>
+              <Link to="/login/phone" style={{ display: 'block', marginTop: 16, color: '#0047ab', fontSize: '.84rem', fontWeight: 600, textAlign: 'center' }}>
+                Sign in with a phone number
+              </Link>
 
-                            {error && (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', background: '#fff1f2', border: '1.5px solid #fecdd3', borderRadius: 10, marginBottom: 24 }}>
-                                    <AlertCircle size={16} color="#e11d48" style={{ flexShrink: 0 }} />
-                                    <span style={{ fontSize: '.82rem', color: '#be123c', fontWeight: 500 }}>{error}</span>
-                                </div>
-                            )}
+              <div style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid #edf2f7', textAlign: 'center' }}>
+                <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
+                  New to OejaSwasthsetu?{' '}
+                  <Link to="/register" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>Create account</Link>
+                </p>
+              </div>
 
-                            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
-                                    <div style={{ position: 'relative' }}>
-                                        <Mail size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
-                                        <input name="email" type="email" required placeholder="name@example.com" className="login-input" value={formData.email} onChange={handleChange} />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Password</label>
-                                    <div style={{ position: 'relative' }}>
-                                        <Lock size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
-                                        <input name="password" type="password" required placeholder="••••••••" className="login-input" value={formData.password} onChange={handleChange} />
-                                    </div>
-                                </div>
-
-                                <button type="submit" disabled={loading} className="login-submit" style={{ marginTop: 4 }}>
-                                    {loading ? <Loader2 size={18} className="spin" /> : <> Sign In <ArrowRight size={16} /> </>}
-                                </button>
-                            </form>
-
-                            <div style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid #edf2f7', textAlign: 'center' }}>
-                                <Link to="/login/phone" style={{ display: 'block', marginBottom: 16, color: '#0047ab', fontSize: '.84rem', fontWeight: 600 }}>Sign in with a phone number</Link>
-                                <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
-                                    New to OejaSwasthsetu?{' '}
-                                    <Link to="/register" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>Create account</Link>
-                                </p>
-                            </div>
-
-                        </div>
-                    </div>
-                </main>
-
-                <Footer />
             </div>
-        </>
-    );
+          </div>
+        </main>
+
+        <Footer />
+      </div>
+    </>
+  );
 };
 
 export default Login;

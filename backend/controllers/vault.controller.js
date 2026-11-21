@@ -465,7 +465,3 @@ export const deleteRecord = async (req, res) => {
     });
   }
 };
-
-
-
-

@@ -32,7 +32,7 @@ const userSchema = new mongoose.Schema(
     },
     role: { 
       type: String, 
-      enum: ['Patient', 'Doctor', 'Partner', 'Volunteer', 'Admin'], 
+      enum: ['Patient', 'Doctor', 'Partner', 'Volunteer', 'Helper', 'Admin'],
       required: true 
     },
     phone: { 
@@ -49,7 +49,9 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ['Pending', 'Approved', 'Rejected'],
       default: function() {
-        // Doctors and Partners require manual admin approval. Everyone else is approved instantly.
+        // Doctors and Partners require manual admin approval. Helpers need to
+        // sign in to complete/monitor verification, so their Rekha approval is
+        // tracked on the Helper profile rather than blocking the User account.
         return (this.role === 'Partner' || this.role === 'Doctor') ? 'Pending' : 'Approved';
       }
     },

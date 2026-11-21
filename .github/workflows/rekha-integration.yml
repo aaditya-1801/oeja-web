@@ -1,0 +1,22 @@
+name: Rekha MongoDB integration
+
+on:
+  pull_request:
+  push:
+    branches: [dev, feature/oeja-rekha]
+
+jobs:
+  mongo-replica-set:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run real MongoDB replica-set integration tests
+        env:
+          REKHA_TEST_NODE_IMAGE: node:${{ matrix.node-version }}
+        run: docker compose -f docker-compose.rekha-test.yml up --build --abort-on-container-exit --exit-code-from integration-tests
+      - name: Remove test containers and data
+        if: always()
+        run: docker compose -f docker-compose.rekha-test.yml down --volumes --remove-orphans

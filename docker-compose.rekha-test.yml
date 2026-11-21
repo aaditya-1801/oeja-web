@@ -1,0 +1,24 @@
+name: oeja-rekha-it
+services:
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }\""]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  integration-tests:
+    image: ${REKHA_TEST_NODE_IMAGE:-node:22}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    working_dir: /tmp/backend
+    volumes:
+      - ./backend:/source:ro
+    environment:
+      MONGO_REKHA_TEST_URI: mongodb://mongo:27017/oeja_rekha_it?replicaSet=rs0
+      JWT_SECRET: isolated-rekha-integration-test-secret
+      AUTH_LEGACY_PHONE_COUNTRY_CODE: '91'
+      NODE_ENV: test
+    command: ["sh", "-lc", "node --version && tar --exclude=node_modules --exclude=.env --exclude=.env.* --exclude='**/.env*' -C /source -cf /tmp/backend-source.tar . && tar -C /tmp/backend -xf /tmp/backend-source.tar && npm ci && npm test && npm run test:integration"]

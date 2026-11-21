@@ -1,16 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { io } from 'socket.io-client';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
+import { createEmergencyStatusSocket } from '../../services/emergencyStatusSocket';
 import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain, HeartPulse, ShieldAlert, Activity, Sparkles } from 'lucide-react';
 import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
-
-const buildSocketBaseUrl = () => {
-  const apiBase = import.meta.env.VITE_API_URL || '/api';
-  return apiBase.replace(/\/api\/?$/, '');
-};
 
 // Recolored to match the shared blue palette used across Doctor / Partner dashboards
 const ACCENTS = {
@@ -67,13 +62,7 @@ const PatientHome = () => {
   useEffect(() => {
     if (!user?._id) return undefined;
 
-    const socket = io(buildSocketBaseUrl(), {
-      transports: ['websocket', 'polling'],
-      auth: { token },
-    });
-    socket.on('connect', () => {
-      socket.emit('join', user._id);
-    });
+    const socket = createEmergencyStatusSocket(token, user._id);
 
     socket.on('emergency.status', (payload) => {
       if (!payload?.status) return;
@@ -288,7 +277,9 @@ const PatientHome = () => {
               <>
                 {/* Stat Cards Row */}
                 <div className="grid grid-cols-1 gap-5 mt-6 sm:grid-cols-3">
-                  {statCards.map(({ label, value, icon: Icon, to, cta, accent, note }) => {
+                  {statCards.map((card) => {
+                    const { label, value, to, cta, accent, note } = card;
+                    const Icon = card.icon;
                     const a = ACCENTS[accent];
                     return (
                       <div
@@ -336,8 +327,10 @@ const PatientHome = () => {
                 </div>
 
                 {/* Feature Cards Row */}
-                <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-3">
-                  {featureCards.map(({ label, description, icon: Icon, to, cta, accent }) => {
+                <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-2">
+                  {featureCards.map((card) => {
+                    const { label, description, to, cta, accent } = card;
+                    const Icon = card.icon;
                     const a = ACCENTS[accent];
                     return (
                       <div
