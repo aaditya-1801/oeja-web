@@ -18,6 +18,7 @@ import PatientProfile from '../pages/PatientDashboard/PatientProfile';
 import PatientRecords from '../pages/PatientDashboard/PatientRecords'; 
 import ChatWithBot from '../pages/PatientDashboard/ChatWithBot';
 import AiAnalysis from '../pages/PatientDashboard/AiAnalysis';
+import PatientVault from '../pages/PatientDashboard/PatientVault';
 
 // Doctor Pages
 import DoctorHome from '../pages/DoctorDashboard/DoctorHome';
@@ -74,6 +75,10 @@ const AppRoutes = () => {
       {/* 2. Protected Routes */}
       
       <Route element={<PrivateRoute />}>
+        {/* OejaScan routes remain available to authenticated users. */}
+        <Route path="/scan" element={<ScanIntakePage />} />
+        <Route path="/scan/:id" element={<ScanCaseHubPage />} />
+        <Route path="/scan/:id/report" element={<ScanReportPage />} />
       
         {/* Patient Only */}
         <Route element={<RoleRoute allowedRoles={['Patient']} />}>
@@ -84,12 +89,10 @@ const AppRoutes = () => {
           <Route path="/patient/records" element={<PatientRecords />} />
           <Route path="/patient/chat" element={<ChatWithBot />} />
           <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
+          <Route path="/patient/vault" element={<PatientVault />} />
           <Route path="/patient/rekha/book" element={<RekhaBookingPage />} />
           <Route path="/patient/rekha/bookings" element={<RekhaBookingsPage />} />
           <Route path="/patient/rekha/bookings/:bookingId" element={<RekhaBookingDetailsPage />} />
-          <Route path="/scan" element={<ScanIntakePage />} />
-          <Route path="/scan/:id" element={<ScanCaseHubPage />} />
-          <Route path="/scan/:id/report" element={<ScanReportPage />} />
           
         </Route>
 
