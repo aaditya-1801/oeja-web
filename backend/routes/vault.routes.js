@@ -2,6 +2,7 @@ import express from "express";
 
 import { protect } from "../middleware/auth.middleware.js";
 import { authorizeRoles } from "../middleware/role.middleware.js";
+import { createShareLink } from "../controllers/vaultShare.controller.js";
 
 import {
   createUploadUrl,
@@ -21,7 +22,7 @@ import {
 
 const router = express.Router();
 
-// Task 3: patient-controlled, scoped and time-limited doctor access
+//  patient-controlled, scoped and time-limited doctor access
 router.post(
   "/access-requests",
   protect,
@@ -79,6 +80,15 @@ router.get(
   authorizeRoles("Patient"),
   downloadRecord,
 );
+
+// 4 : patient creates a secure link for selected Vault records
+router.post(
+  "/share-links",
+  protect,
+  authorizeRoles("Patient"),
+  createShareLink,
+);
+
 
 router.delete("/records/:id", protect, authorizeRoles("Patient"), deleteRecord);
 

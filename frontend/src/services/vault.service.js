@@ -34,3 +34,48 @@ export const getDoctorVaultPatients = async () =>
   (await api.get("/vault/doctor/patients")).data;
 export const getDoctorPatientVaultRecords = async (patientId) =>
   (await api.get(`/vault/patients/${patientId}/records`)).data;
+
+
+// Task 4: Secure ShareLink operations
+
+// Patient creates a secure share link
+export const createVaultShareLink = async ({
+  recordIds,
+  expiresInHours,
+  maxOpens,
+}) =>
+  (
+    await api.post("/vault/share-links", {
+      recordIds,
+      expiresInHours,
+      maxOpens,
+    })
+  ).data;
+
+// Receiver requests OTP
+export const sendVaultShareOtp = async (token, phone) =>
+  (
+    await api.post(`/share/${encodeURIComponent(token)}/otp`, {
+      phone,
+    })
+  ).data;
+
+// Receiver verifies OTP
+export const verifyVaultShareOtp = async (token, phone, otp) =>
+  (
+    await api.post(`/share/${encodeURIComponent(token)}/verify`, {
+      phone,
+      otp,
+    })
+  ).data;
+
+// Receiver fetches shared records
+export const getSharedVaultRecords = async (token, shareSession) =>
+  (
+    await api.get(`/share/${encodeURIComponent(token)}/records`, {
+      headers: {
+        Authorization: `Bearer ${shareSession}`,
+      },
+    })
+  ).data;
+

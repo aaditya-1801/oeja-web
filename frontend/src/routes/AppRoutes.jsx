@@ -1,4 +1,3 @@
-
 import { Routes, Route, Navigate } from "react-router-dom";
 import PrivateRoute from "./PrivateRoute";
 import RoleRoute from "./RoleRoute";
@@ -60,6 +59,8 @@ import ScanReportPage from "../pages/OejaScan/ScanReportPage";
 import RadiologyPortalPage from "../pages/OejaScan/RadiologyPortalPage";
 import AdminOejaScanPage from "../pages/OejaScan/AdminOejaScanPage";
 
+import SharedVault from "../pages/Share/SharedVault";
+
 const AppRoutes = () => {
   return (
     <Routes>
@@ -68,6 +69,9 @@ const AppRoutes = () => {
       <Route path="/team" element={<TeamPage />} />
       <Route path="/careers" element={<CareersPage />} />
       <Route path="/research" element={<ResearchPage />} />
+
+      {/* Public Secure Vault Sharing */}
+      <Route path="/s/:token" element={<SharedVault />} />
 
       {/* Authentication */}
       <Route path="/login" element={<Login />} />
@@ -88,7 +92,10 @@ const AppRoutes = () => {
         {/* Patient Routes */}
         <Route element={<RoleRoute allowedRoles={["Patient"]} />}>
           <Route path="/patient/dashboard" element={<PatientHome />} />
-          <Route path="/patient/appointments/book" element={<BookAppointment />} />
+          <Route
+            path="/patient/appointments/book"
+            element={<BookAppointment />}
+          />
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
           <Route path="/patient/records" element={<PatientRecords />} />
@@ -99,8 +106,14 @@ const AppRoutes = () => {
 
           {/* Rekha */}
           <Route path="/patient/rekha/book" element={<RekhaBookingPage />} />
-          <Route path="/patient/rekha/bookings" element={<RekhaBookingsPage />} />
-          <Route path="/patient/rekha/bookings/:bookingId" element={<RekhaBookingDetailsPage />} />
+          <Route
+            path="/patient/rekha/bookings"
+            element={<RekhaBookingsPage />}
+          />
+          <Route
+            path="/patient/rekha/bookings/:bookingId"
+            element={<RekhaBookingDetailsPage />}
+          />
         </Route>
 
         {/* Doctor Routes */}
@@ -109,7 +122,10 @@ const AppRoutes = () => {
           <Route path="/doctor/schedule" element={<DoctorSchedule />} />
           <Route path="/doctor/patients" element={<MyPatients />} />
           <Route path="/doctor/profile" element={<DoctorProfile />} />
-          <Route path="/doctor/vault/:patientId" element={<DoctorVaultRecords />} />
+          <Route
+            path="/doctor/vault/:patientId"
+            element={<DoctorVaultRecords />}
+          />
         </Route>
 
         {/* Admin Routes */}
@@ -118,15 +134,24 @@ const AppRoutes = () => {
           <Route path="/admin/doctors" element={<AdminDoctorVerification />} />
           <Route path="/admin/oejascan" element={<AdminOejaScanPage />} />
           <Route path="/admin/rekha-helpers" element={<AdminHelperReview />} />
-          <Route path="/admin/rekha-hospitals" element={<AdminRekhaHospitals />} />
-          <Route path="/admin/rekha-bookings" element={<AdminRekhaBookings />} />
+          <Route
+            path="/admin/rekha-hospitals"
+            element={<AdminRekhaHospitals />}
+          />
+          <Route
+            path="/admin/rekha-bookings"
+            element={<AdminRekhaBookings />}
+          />
           <Route path="/admin/rekha-refunds" element={<AdminRekhaRefunds />} />
         </Route>
 
         {/* Partner Routes */}
         <Route element={<RoleRoute allowedRoles={["Partner"]} />}>
           <Route path="/partner/dashboard" element={<PartnerHome />} />
-          <Route path="/partner/dashboard/manage" element={<ManageServices />} />
+          <Route
+            path="/partner/dashboard/manage"
+            element={<ManageServices />}
+          />
         </Route>
 
         {/* Volunteer Routes */}
