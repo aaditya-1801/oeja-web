@@ -1,8 +1,8 @@
 # Auth and session foundation
 
 This module adds independent phone OTP and staff 2FA routes. It does not replace
-`POST /api/auth/login`, which remains the existing patient email/password login.
-No existing files are relocated and no frontend components are changed.
+`POST /api/auth/login`, which remains the existing email/password login. Phone
+sessions use a separate namespaced `/api/auth/phone` endpoint and frontend flow.
 
 ## Configuration and rollout
 
@@ -42,15 +42,15 @@ the default does not trust client-supplied forwarding headers.
 
 All request bodies are JSON. Access JWTs are returned as `accessToken` and should
 be kept in client memory and sent as `Authorization: Bearer ...`. Refresh tokens
-are returned only as the `refreshToken` HTTP-only cookie, scoped to `/api/auth`.
+are returned only as the `refreshToken` HTTP-only cookie, scoped to `/api/auth/phone`.
 
 | POST route | Body | Success |
 | --- | --- | --- |
-| `/api/auth/otp/send` | `{ "phone": "+919876543210" }` | Generic success message |
-| `/api/auth/otp/verify` | `{ "phone": "+919876543210", "otp": "123456" }` | `user`, `patient`, `accessToken`, refresh cookie |
-| `/api/auth/staff/login` | `{ "email": "staff@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` |
-| `/api/auth/staff/otp` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
-| `/api/auth/refresh` | `{}` | `user`, `accessToken`, replacement refresh cookie |
+| `/api/auth/phone/otp/send` | `{ "phone": "+919876543210" }` | Generic success message |
+| `/api/auth/phone/otp/verify` | `{ "phone": "+919876543210", "otp": "123456" }` | `user`, `patient`, `accessToken`, refresh cookie |
+| `/api/auth/phone/staff/login` | `{ "email": "staff@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` |
+| `/api/auth/phone/staff/otp` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
+| `/api/auth/phone/refresh` | `{}` | `user`, `accessToken`, replacement refresh cookie |
 
 Refresh requires `X-Requested-With: XMLHttpRequest` and the cookie. Browsers must
 send credentials; production CORS must allow only trusted origins. The cookie

@@ -3,6 +3,10 @@ Healthcare platform
 
 > A digital health platform connecting patients, doctors, and healthcare partners.
 
+## Runtime support
+
+Node.js 22 is the minimum supported version. Node.js 24 is the local development default; production should use Node.js 24 or 26. Node.js 18 and 20 are no longer supported. CI tests Node.js 22, 24, and 26.
+
 ---
 
 ## 🏗️ Repository Structure

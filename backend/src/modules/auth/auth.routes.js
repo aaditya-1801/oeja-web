@@ -9,7 +9,7 @@ import { canonicalPhone } from './phone.js';
 const deviceInfo = req => ({ userAgent: String(req.get('user-agent') || '').slice(0, 512), ip: req.ip });
 const validate = (condition, message) => { if (!condition) throw new AuthError(400, 'VALIDATION_ERROR', message); };
 const validPhone = phone => typeof phone === 'string' && PHONE.test(phone);
-const cookieOptions = () => ({ httpOnly: true, secure: process.env.APP_ENV === 'production', sameSite: 'lax', path: '/api/auth' });
+const cookieOptions = () => ({ httpOnly: true, secure: process.env.APP_ENV === 'production', sameSite: 'lax', path: '/api/auth/phone' });
 
 export function readRefreshCookie(header) {
   if (typeof header !== 'string') return null;

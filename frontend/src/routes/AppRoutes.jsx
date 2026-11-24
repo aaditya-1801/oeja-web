@@ -9,6 +9,7 @@ import PhoneLogin from "../pages/Auth/PhoneLogin";
 import Register from "../pages/Auth/Register";
 import DoctorRegister from "../pages/Auth/DoctorRegister";
 import PartnerRegister from "../pages/Auth/PartnerRegister";
+import HelperRegister from "../pages/Auth/HelperRegister";
 import AskDocPage from "../pages/AskDoc/AskDocPage";
 
 // Patient Pages
@@ -21,6 +22,9 @@ import ChatWithBot from "../pages/PatientDashboard/ChatWithBot";
 import AiAnalysis from "../pages/PatientDashboard/AiAnalysis";
 import PatientVault from "../pages/PatientDashboard/PatientVault";
 import VaultAccess from "../pages/PatientDashboard/VaultAccess";
+import RekhaBookingPage from "../pages/PatientDashboard/RekhaBookingPage";
+import RekhaBookingsPage from "../pages/PatientDashboard/RekhaBookingsPage";
+import RekhaBookingDetailsPage from "../pages/PatientDashboard/RekhaBookingDetailsPage";
 
 // Doctor Pages
 import DoctorHome from "../pages/DoctorDashboard/DoctorHome";
@@ -29,14 +33,19 @@ import MyPatients from "../pages/DoctorDashboard/MyPatients";
 import DoctorProfile from "../pages/DoctorDashboard/DoctorProfile";
 import DoctorVaultRecords from "../pages/DoctorDashboard/DoctorVaultRecords";
 
-// Partner Pages
+// Partner and Volunteer Pages
 import PartnerHome from "../pages/PartnerDashboard/PartnerHome";
 import ManageServices from "../pages/PartnerDashboard/ManageServices";
 import VolunteerHome from "../pages/VolunteerDashboard/VolunteerHome";
+import HelperHome from "../pages/HelperDashboard/HelperHome";
 
 // Admin Pages
 import AdminHome from "../pages/AdminDashboard/AdminHome";
 import AdminDoctorVerification from "../pages/AdminDashboard/AdminDoctorVerification";
+import AdminHelperReview from "../pages/AdminDashboard/AdminHelperReview";
+import AdminRekhaHospitals from "../pages/AdminDashboard/AdminRekhaHospitals";
+import AdminRekhaBookings from "../pages/AdminDashboard/AdminRekhaBookings";
+import AdminRekhaRefunds from "../pages/AdminDashboard/AdminRekhaRefunds";
 
 // Home Pages
 import LandingPage from "../pages/Home/LandingPage";
@@ -66,11 +75,11 @@ const AppRoutes = () => {
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
       <Route path="/register-partner" element={<PartnerRegister />} />
+      <Route path="/register-helper" element={<HelperRegister />} />
       <Route path="/askdoc" element={<AskDocPage />} />
 
       {/* Protected Routes */}
       <Route element={<PrivateRoute />}>
-        
         {/* OejaScan */}
         <Route path="/scan" element={<ScanIntakePage />} />
         <Route path="/scan/:id" element={<ScanCaseHubPage />} />
@@ -79,21 +88,19 @@ const AppRoutes = () => {
         {/* Patient Routes */}
         <Route element={<RoleRoute allowedRoles={["Patient"]} />}>
           <Route path="/patient/dashboard" element={<PatientHome />} />
-
-          <Route
-            path="/patient/appointments/book"
-            element={<BookAppointment />}
-          />
-
+          <Route path="/patient/appointments/book" element={<BookAppointment />} />
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
           <Route path="/patient/records" element={<PatientRecords />} />
           <Route path="/patient/chat" element={<ChatWithBot />} />
           <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
-
-          {/* Patient Vault */}
           <Route path="/patient/vault" element={<PatientVault />} />
           <Route path="/patient/vault/access" element={<VaultAccess />} />
+
+          {/* Rekha */}
+          <Route path="/patient/rekha/book" element={<RekhaBookingPage />} />
+          <Route path="/patient/rekha/bookings" element={<RekhaBookingsPage />} />
+          <Route path="/patient/rekha/bookings/:bookingId" element={<RekhaBookingDetailsPage />} />
         </Route>
 
         {/* Doctor Routes */}
@@ -101,38 +108,35 @@ const AppRoutes = () => {
           <Route path="/doctor/dashboard" element={<DoctorHome />} />
           <Route path="/doctor/schedule" element={<DoctorSchedule />} />
           <Route path="/doctor/patients" element={<MyPatients />} />
-
-          {/* Doctor Vault */}
-          <Route
-            path="/doctor/vault/:patientId"
-            element={<DoctorVaultRecords />}
-          />
-
           <Route path="/doctor/profile" element={<DoctorProfile />} />
+          <Route path="/doctor/vault/:patientId" element={<DoctorVaultRecords />} />
         </Route>
 
         {/* Admin Routes */}
         <Route element={<RoleRoute allowedRoles={["Admin"]} />}>
           <Route path="/admin/dashboard" element={<AdminHome />} />
-          <Route
-            path="/admin/doctors"
-            element={<AdminDoctorVerification />}
-          />
+          <Route path="/admin/doctors" element={<AdminDoctorVerification />} />
           <Route path="/admin/oejascan" element={<AdminOejaScanPage />} />
+          <Route path="/admin/rekha-helpers" element={<AdminHelperReview />} />
+          <Route path="/admin/rekha-hospitals" element={<AdminRekhaHospitals />} />
+          <Route path="/admin/rekha-bookings" element={<AdminRekhaBookings />} />
+          <Route path="/admin/rekha-refunds" element={<AdminRekhaRefunds />} />
         </Route>
 
         {/* Partner Routes */}
         <Route element={<RoleRoute allowedRoles={["Partner"]} />}>
           <Route path="/partner/dashboard" element={<PartnerHome />} />
-          <Route
-            path="/partner/dashboard/manage"
-            element={<ManageServices />}
-          />
+          <Route path="/partner/dashboard/manage" element={<ManageServices />} />
         </Route>
 
         {/* Volunteer Routes */}
         <Route element={<RoleRoute allowedRoles={["Volunteer"]} />}>
           <Route path="/volunteer/dashboard" element={<VolunteerHome />} />
+        </Route>
+
+        {/* Helper Routes */}
+        <Route element={<RoleRoute allowedRoles={["Helper"]} />}>
+          <Route path="/rekha/helper" element={<HelperHome />} />
         </Route>
 
         {/* Radiology Routes */}

@@ -40,7 +40,10 @@ const Navbar = () => {
         location.pathname.startsWith('/doctor') ||
         location.pathname.startsWith('/admin') ||
         location.pathname.startsWith('/partner') ||
-        location.pathname.startsWith('/volunteer');
+        location.pathname.startsWith('/volunteer') ||
+        location.pathname.startsWith('/rekha') ||
+        location.pathname.startsWith('/scan') ||
+        location.pathname.startsWith('/radiology');
 
     useEffect(() => {
         const onScroll = () => setScrolled(window.scrollY > 10);
@@ -92,6 +95,7 @@ const Navbar = () => {
             case 'Doctor': return '/doctor/dashboard';
             case 'Admin': return '/admin/dashboard';
             case 'Partner': return '/partner/dashboard';
+            case 'Helper': return '/rekha/helper';
             default: return '/';
         }
     };

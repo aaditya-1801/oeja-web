@@ -36,7 +36,7 @@ export function refreshPhoneSession() {
   refreshPromise = exclusive(async () => {
     if (started !== epoch || !hasPhoneSession()) throw new Error('Session changed');
     try {
-      const { data } = await client.post('/auth/refresh', {}, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const { data } = await client.post('/auth/phone/refresh', {}, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       if (started !== epoch) throw new Error('Session changed');
       if (!data.accessToken || !data.user?._id) throw new Error('Invalid session response');
       onRefresh(data);
@@ -55,6 +55,6 @@ export function refreshPhoneSession() {
 export async function endPhoneSession() {
   if (!hasPhoneSession()) return;
   // Serialize with rotation, including other tabs using the same cookie.
-  await exclusive(() => client.post('/auth/logout', {}, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }));
+  await exclusive(() => client.post('/auth/phone/logout', {}, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }));
   forgetPhoneSession();
 }
