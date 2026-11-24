@@ -28,6 +28,7 @@ const Navbar = () => {
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
     const notificationRef = useRef(null);
+    const navRef = useRef(null);
 
     const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
     const isHomePage = location.pathname === '/';
@@ -75,9 +76,30 @@ const Navbar = () => {
         const handler = (e) => {
             if (notificationRef.current && !notificationRef.current.contains(e.target))
                 setShowNotifications(false);
+            if (isMobileMenuOpen && navRef.current && !navRef.current.contains(e.target))
+                setIsMobileMenuOpen(false);
         };
         document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
+        document.addEventListener('touchstart', handler);
+        return () => {
+            document.removeEventListener('mousedown', handler);
+            document.removeEventListener('touchstart', handler);
+        };
+    }, [isMobileMenuOpen]);
+
+    useEffect(() => {
+        setIsMobileMenuOpen(false);
+    }, [location.pathname]);
+
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setIsMobileMenuOpen(false);
+                setShowNotifications(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
     const handleLogout = async () => {
@@ -176,7 +198,7 @@ const Navbar = () => {
         .oeja-mobile-link:hover { color: #0047ab !important; }
       `}</style>
 
-            <nav style={{
+            <nav ref={navRef} style={{
                 position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200,
                 background: '#ffffff',
                 borderBottom: scrolled ? '1px solid #dce8f5' : '1px solid #e8f0f8',
@@ -191,13 +213,14 @@ const Navbar = () => {
                 }}>
 
                     <div
-                        style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', minWidth: 320 }}
+                        className="min-w-0 md:min-w-[320px]"
+                        style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', flexShrink: 0 }}
                         onClick={() => handleNavClick('')}
                     >
                         <OejaLogo />
                         <span style={{
                             fontFamily: "'Cormorant Garamond', serif",
-                            fontSize: '2.1rem',
+                            fontSize: 'clamp(1.5rem, 4vw, 2.1rem)',
                             fontWeight: 800,
                             color: '#0047ab',
                             letterSpacing: '-0.03em',
@@ -411,39 +434,39 @@ const Navbar = () => {
                         )}
                     </div>
 
-                    <button
-                        className="md:hidden"
-                        onClick={() => setIsMobileMenuOpen(v => !v)}
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1a2e4a', padding: 4 }}
-                    >
-                        {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
-                    </button>
-
                     {!isDashboardRoute && !isAuthenticated && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Link to="/register" style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                height: '44px',
-                                minWidth: '210px',
-                                padding: '0 18px',
-                                background: '#0047ab',
-                                color: '#fff',
-                                borderRadius: 10,
-                                textDecoration: 'none',
-                                fontFamily: "'DM Sans', sans-serif",
-                                fontSize: '0.76rem',
-                                fontWeight: 700,
-                                letterSpacing: '0.12em',
-                                textTransform: 'uppercase',
-                                boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
-                            }}>
+                            <Link
+                                to="/careers"
+                                className="hidden sm:inline-flex"
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    height: '44px',
+                                    minWidth: '200px',
+                                    padding: '0 18px',
+                                    background: '#0047ab',
+                                    color: '#fff',
+                                    borderRadius: 10,
+                                    textDecoration: 'none',
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.76rem',
+                                    fontWeight: 700,
+                                    letterSpacing: '0.12em',
+                                    textTransform: 'uppercase',
+                                    boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
+                                    transition: 'background 0.2s',
+                                }}
+                            >
                                 Connect with us
                             </Link>
 
                             <button
-                                aria-label="Open menu"
+                                type="button"
+                                aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                                aria-expanded={isMobileMenuOpen}
+                                onClick={() => setIsMobileMenuOpen(v => !v)}
                                 style={{
                                     width: '46px',
                                     height: '44px',
@@ -456,20 +479,55 @@ const Navbar = () => {
                                     cursor: 'pointer',
                                     color: '#12345f',
                                     padding: 0,
+                                    flexShrink: 0,
+                                    transition: 'all 0.2s',
                                 }}
                             >
-                                <Menu size={20} />
+                                {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
                             </button>
                         </div>
+                    )}
+
+                    {(isDashboardRoute || isAuthenticated) && (
+                        <button
+                            type="button"
+                            className="md:hidden"
+                            aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                            aria-expanded={isMobileMenuOpen}
+                            onClick={() => setIsMobileMenuOpen(v => !v)}
+                            style={{
+                                width: '46px',
+                                height: '44px',
+                                background: '#fff',
+                                border: '1px solid rgba(16,38,95,0.2)',
+                                borderRadius: 10,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                color: '#12345f',
+                                padding: 0,
+                                flexShrink: 0,
+                                transition: 'all 0.2s',
+                            }}
+                        >
+                            {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+                        </button>
                     )}
                 </div>
 
                 {/* ── MOBILE MENU ── */}
                 {isMobileMenuOpen && (
                     <div style={{
-                        background: '#fff', borderTop: '1px solid #dce8f5',
+                        background: '#fff',
+                        borderTop: '1px solid #dce8f5',
                         padding: '16px 24px 24px',
-                        display: 'flex', flexDirection: 'column', gap: 16,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 16,
+                        maxHeight: 'calc(100vh - 78px)',
+                        overflowY: 'auto',
+                        boxShadow: '0 16px 36px rgba(0,71,171,0.12)',
                     }}>
                         {!isAuthenticated ? (
                             <>
@@ -485,12 +543,57 @@ const Navbar = () => {
                                     <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488' }}>AskDoc</Link>
                                 )}
                                 <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle }}>Sign In</Link>
-                                <Link to="/register" onClick={() => setIsMobileMenuOpen(false)} style={{
-                                    fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
-                                    letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
-                                    background: '#0047ab', padding: '10px 20px', borderRadius: 4,
-                                    textDecoration: 'none', textAlign: 'center',
-                                }}>Register</Link>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
+                                    <Link
+                                        to="/careers"
+                                        onClick={() => setIsMobileMenuOpen(false)}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            height: '42px',
+                                            padding: '0 18px',
+                                            background: '#0047ab',
+                                            color: '#fff',
+                                            borderRadius: 8,
+                                            textDecoration: 'none',
+                                            fontFamily: "'DM Sans', sans-serif",
+                                            fontSize: '0.76rem',
+                                            fontWeight: 700,
+                                            letterSpacing: '0.12em',
+                                            textTransform: 'uppercase',
+                                            boxShadow: '0 6px 16px rgba(0,71,171,0.18)',
+                                            transition: 'background 0.2s',
+                                        }}
+                                    >
+                                        Connect with us
+                                    </Link>
+                                    <Link
+                                        to="/register"
+                                        onClick={() => setIsMobileMenuOpen(false)}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            height: '42px',
+                                            padding: '0 18px',
+                                            fontFamily: "'DM Sans', sans-serif",
+                                            fontSize: '0.74rem',
+                                            fontWeight: 700,
+                                            letterSpacing: '0.1em',
+                                            textTransform: 'uppercase',
+                                            color: '#0047ab',
+                                            background: 'rgba(0,71,171,0.06)',
+                                            border: '1.5px solid rgba(0,71,171,0.25)',
+                                            borderRadius: 8,
+                                            textDecoration: 'none',
+                                            textAlign: 'center',
+                                            transition: 'background 0.2s',
+                                        }}
+                                    >
+                                        Register
+                                    </Link>
+                                </div>
                             </>
                         ) : (
                             <>
@@ -525,6 +628,24 @@ const Navbar = () => {
                     </div>
                 )}
             </nav>
+
+            {/* Backdrop overlay for drawer */}
+            {isMobileMenuOpen && (
+                <div
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    style={{
+                        position: 'fixed',
+                        top: 78,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        background: 'rgba(7, 17, 46, 0.35)',
+                        backdropFilter: 'blur(2px)',
+                        zIndex: 195,
+                    }}
+                    aria-hidden="true"
+                />
+            )}
         </>
     );
 };

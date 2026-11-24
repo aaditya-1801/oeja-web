@@ -61,7 +61,8 @@ const AppRoutes = () => {
       {/* 1. Public Routes */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/team" element={<TeamPage />} />
-      <Route path="/careers" element={<CareersPage />} />   
+      <Route path="/careers" element={<CareersPage />} />
+      <Route path="/career" element={<Navigate to="/careers" replace />} />   
       <Route path="/research" element={<ResearchPage />} /> 
       <Route path="/login" element={<Login />} /> 
       <Route path="/login/phone" element={<PhoneLogin />} />
