@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
 import { User, Search, Phone, Mail, FileText, X, Activity, Droplets, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
@@ -97,6 +98,7 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
 };
 
 const MyPatients = () => {
+  const navigate = useNavigate();
   const [patients, setPatients] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
@@ -134,8 +136,12 @@ const MyPatients = () => {
   const handleRequestAccess = async (patientId) => {
     setRequestingId(patientId);
     try {
-      await api.post('/medical-records/request-access', { patientId });
-      alert('Access request sent to patient successfully!');
+      const daysInput = window.prompt('For how many days do you need access? (1-365)', '30');
+      if (daysInput === null) return;
+      const days = Number(daysInput);
+      if (!Number.isInteger(days) || days < 1 || days > 365) { alert('Enter a whole number between 1 and 365.'); return; }
+      await api.post('/vault/access-requests', { patientId, scope: ['Report', 'Prescription', 'Lab', 'Discharge', 'Bill', 'Photo'], days });
+      alert('Scoped Vault access request sent to patient.');
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to send request';
       alert(msg);
@@ -239,6 +245,13 @@ const MyPatients = () => {
                       </button>
                     </div>
 
+                    <button
+                      onClick={() => navigate(`/doctor/vault/${patient._id}`)}
+                      className="flex w-full items-center justify-center border border-[#cfe0f3] bg-white py-2.5 text-[10px] font-bold uppercase tracking-wider text-[#0047ab] hover:bg-[#e8f2ff]"
+                      style={{ borderRadius: 6 }}
+                    >
+                      <ShieldCheck className="mr-2 h-4 w-4" /> Open Approved Vault
+                    </button>
                     <button
                       onClick={() => handleRequestAccess(patient._id)}
                       disabled={requestingId === patient._id}
