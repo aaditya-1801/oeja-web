@@ -17,6 +17,7 @@ import chatRoutes from './chat.routes.js';
 import emergencyRoutes from './emergency.routes.js';
 import volunteerRoutes from './volunteer.routes.js';
 import aiAnalysisRoutes from './aiAnalysis.routes.js';
+import familyRoutes from './family.routes.js';
 
 import vaultRoutes from './vault.routes.js'; 
 
@@ -31,6 +32,9 @@ const router = express.Router();
 router.use('/auth', authRoutes);
 router.use('/patients', patientRoutes);
 router.use('/doctors', doctorRoutes);
+
+// Managed family profiles, linked adults and profile claiming (Phase 5 + 6)
+router.use('/family', familyRoutes);
 
 // Clinical & Operational Routes
 router.use('/appointments', appointmentRoutes);
