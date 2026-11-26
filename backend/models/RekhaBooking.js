@@ -20,18 +20,20 @@ const priceComponentSchema = new mongoose.Schema({
     required: true,
     immutable: true,
   },
-  label: { type: String, trim: true, maxlength: 120, default: '', immutable: true },
-  amountPaise: { type: Number, required: true, min: 0, validate: Number.isSafeInteger, immutable: true },
+  label: { type: String, trim: true, maxlength: 120, immutable: true },
+  amountPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
 }, { _id: false });
+
+const optionalSafeInt = (value) => value == null || Number.isSafeInteger(value);
 
 const priceSnapshotSchema = new mongoose.Schema({
   pricingConfigVersion: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
-  pricingModel: { type: String, enum: ['package', 'hourly_v2'], default: 'package', immutable: true },
+  pricingModel: { type: String, enum: ['package', 'hourly_v2'], immutable: true },
   components: { type: [priceComponentSchema], required: true, immutable: true },
   totalAmountPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
-  estimatedFullTotalPaise: { type: Number, min: 1, validate: Number.isSafeInteger, default: null, immutable: true },
-  upfrontHoursCharged: { type: Number, min: 0, default: null, immutable: true },
-  tripProtectionFeePaise: { type: Number, min: 0, validate: Number.isSafeInteger, default: 0, immutable: true },
+  estimatedFullTotalPaise: { type: Number, min: 1, validate: optionalSafeInt, immutable: true },
+  upfrontHoursCharged: { type: Number, min: 0, immutable: true },
+  tripProtectionFeePaise: { type: Number, min: 0, validate: optionalSafeInt, immutable: true },
   currency: { type: String, enum: ['INR'], required: true, default: 'INR', immutable: true },
   refundPolicyVersion: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
 }, { _id: false, strict: 'throw' });

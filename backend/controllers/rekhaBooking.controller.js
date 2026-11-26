@@ -114,7 +114,8 @@ export const createRekhaBooking = async (req, res) => {
 
     const serviceType = req.body.serviceType || 'hospital_visit';
     const bookingMode = req.body.bookingMode || 'scheduled';
-    const isHourly = req.body.duration === 'hourly' || Number.isFinite(Number(req.body.expectedHours));
+    const isHourly = req.body.duration === 'hourly'
+      || (req.body.expectedHours != null && req.body.expectedHours !== '' && Number.isFinite(Number(req.body.expectedHours)));
 
     // Blueprint Slide 7 & 9: Report collection requires family's signed authorisation & ID in app
     if (serviceType === 'report_pickup') {

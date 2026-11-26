@@ -12,6 +12,9 @@ import { toPublicWorkerCard } from '../controllers/helper.controller.js';
 import { activateTripCover, deactivateTripCover } from '../services/rekhaInsurance.service.js';
 import { createRekhaBookingSchema } from '../validations/rekhaBooking.validation.js';
 import { calculatePolicyRefundAmountPaise } from '../services/rekhaRefund.service.js';
+import RekhaBooking from '../models/RekhaBooking.js';
+import PricingConfig from '../models/PricingConfig.js';
+import mongoose from 'mongoose';
 
 // ── Blueprint Slide 5: Pricing, Grace Minutes & Worked Examples ─────────────
 
@@ -232,4 +235,48 @@ test('Blueprint Slide 6 & 11: Refund policy supports cancellation_before_lock (1
   });
   assert.equal(fakeQr.percentage, 100);
   assert.equal(fakeQr.amountPaise, 24000);
+});
+
+test('Regression: RekhaBooking validates legacy package priceSnapshot cleanly with exact deepEqual shape', async () => {
+  const doc = new RekhaBooking({
+    patient: new mongoose.Types.ObjectId(),
+    bookedBy: new mongoose.Types.ObjectId(),
+    hospital: new mongoose.Types.ObjectId(),
+    department: 'Cardiology',
+    date: '2026-12-05',
+    slotStart: '09:00',
+    slotOffsetMinutes: 330,
+    durationCode: 'half_day',
+    durationMinutes: 30,
+    priceSnapshot: {
+      pricingConfigVersion: 2,
+      components: [{ code: 'REKHA_HALF', amountPaise: 15001 }],
+      totalAmountPaise: 15001,
+      currency: 'INR',
+      refundPolicyVersion: 1,
+    },
+  });
+  await doc.validate();
+  assert.deepEqual(doc.toObject().priceSnapshot, {
+    pricingConfigVersion: 2,
+    components: [{ code: 'REKHA_HALF', amountPaise: 15001 }],
+    totalAmountPaise: 15001,
+    currency: 'INR',
+    refundPolicyVersion: 1,
+  });
+
+  const cfg = new PricingConfig({
+    version: 1,
+    pricesPaise: { REKHA_HALF: 14900, REKHA_FULL: 24900, REKHA_EXTRA_30: 4000 },
+    currency: 'INR',
+    refundPolicy: {
+      version: 1,
+      cancellationAtLeastSixHoursPercent: 100,
+      cancellationInsideSixHoursPercent: 50,
+      helperNoShowPercent: 100,
+      paidUnfulfilledPercent: 100,
+    },
+    requestId: 'schema-regression-check',
+  });
+  await cfg.validate();
 });
