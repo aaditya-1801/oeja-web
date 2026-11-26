@@ -1,13 +1,13 @@
 import express from 'express';
-import { 
-  getPendingApprovals, 
+import {
+  getPendingApprovals,
   approvePartner,
   rejectPartner,
   getPendingDoctors,
   getPendingDoctorDetails,
   approveDoctor,
   rejectDoctor,
-  getApprovedDoctors
+  getApprovedDoctors,
 } from '../controllers/admin.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -18,14 +18,28 @@ import {
   getHelperForReview,
   listHelpersForReview,
   rejectHelper,
+  updateHelperApprovedServices,
+  updateHelperHeroBadge,
 } from '../controllers/adminHelper.controller.js';
-import { helperRejectionSchema } from '../validations/helper.validation.js';
+import { helperHeroSchema, helperRejectionSchema } from '../validations/helper.validation.js';
 import { createHospital, listHospitalsForAdmin, updateHospital } from '../controllers/hospital.controller.js';
 import { createHospitalSchema, updateHospitalSchema } from '../validations/hospital.validation.js';
 import { requireRekhaIndexes } from '../middleware/rekhaReadiness.middleware.js';
 import rekhaPricingRoutes from './rekhaPricing.routes.js';
 import { listAdminRekhaBookings } from '../controllers/adminRekhaBooking.controller.js';
 import { listAdminRekhaRefunds } from '../controllers/adminRekhaRefund.controller.js';
+import {
+  createAdminWorkerPayout,
+  getAdminRekhaLiveDesk,
+  handleAdminEmergencyUpdate,
+  listAdminInsuranceClaims,
+  listAdminRekhaComplaints,
+  listAdminRekhaEmergencies,
+  listAdminWorkerPayouts,
+  markAdminWorkerPayoutPaid,
+  resolveAdminRekhaComplaint,
+  updateAdminInsuranceClaim,
+} from '../controllers/rekhaOperations.controller.js';
 import { requirePaymentInfrastructureReady } from '../middleware/paymentReadiness.middleware.js';
 
 const router = express.Router();
@@ -42,7 +56,7 @@ const requireActiveAdmin = (req, res, next) => {
 // ============================================
 router.get('/pending-approvals', getPendingApprovals);
 router.put('/approve-partner/:id', approvePartner);
-router.put('/reject-partner/:id', rejectPartner); // <-- NEW
+router.put('/reject-partner/:id', rejectPartner);
 
 // ============================================
 // DOCTOR VERIFICATION ROUTES
@@ -54,13 +68,29 @@ router.put('/reject-doctor/:doctorId', rejectDoctor);
 router.get('/doctors/approved', getApprovedDoctors);
 
 // ============================================
-// REKHA HELPER VERIFICATION ROUTES
+// REKHA HELPER VERIFICATION, SERVICES & HERO BADGES
 // ============================================
 router.get('/rekha-helpers', listHelpersForReview);
 router.get('/rekha-helpers/:helperId', getHelperForReview);
 router.get('/rekha-helpers/:helperId/documents/:documentType', getHelperDocumentReadUrl);
 router.put('/rekha-helpers/:helperId/approve', approveHelper);
+router.put('/rekha-helpers/:helperId/services', updateHelperApprovedServices);
+router.put('/rekha-helpers/:helperId/hero', validateRequest(helperHeroSchema), updateHelperHeroBadge);
 router.put('/rekha-helpers/:helperId/reject', validateRequest(helperRejectionSchema), rejectHelper);
+
+// ============================================
+// REKHA OPS & SAFETY DESK (Live Trips, Emergencies, Complaints, Claims, Payouts)
+// ============================================
+router.get('/rekha-live-desk', requireActiveAdmin, getAdminRekhaLiveDesk);
+router.get('/rekha-emergencies', requireActiveAdmin, listAdminRekhaEmergencies);
+router.put('/rekha-emergencies/:incidentId', requireActiveAdmin, handleAdminEmergencyUpdate);
+router.get('/rekha-complaints', requireActiveAdmin, listAdminRekhaComplaints);
+router.put('/rekha-complaints/:complaintId', requireActiveAdmin, resolveAdminRekhaComplaint);
+router.get('/rekha-insurance-claims', requireActiveAdmin, listAdminInsuranceClaims);
+router.put('/rekha-insurance-claims/:claimId', requireActiveAdmin, updateAdminInsuranceClaim);
+router.get('/rekha-payouts', requireActiveAdmin, listAdminWorkerPayouts);
+router.post('/rekha-payouts', requireActiveAdmin, createAdminWorkerPayout);
+router.put('/rekha-payouts/:payoutId/paid', requireActiveAdmin, markAdminWorkerPayoutPaid);
 
 // Rekha hospital operations are separate from Partner organization approval.
 router.get('/rekha-hospitals', requireActiveAdmin, requireRekhaIndexes, listHospitalsForAdmin);

@@ -7,7 +7,20 @@ import { setCredentials } from '../../store/slices/authSlice';
 import { registerHelper } from '../../services/helper.service';
 
 const HelperRegister = () => {
-  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', phone: '' });
+  const [form, setForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    phone: '',
+    gender: 'Female',
+    locality: '',
+    city: '',
+    privateAddress: '',
+    languages: 'Hindi, English',
+    skills: 'Elderly care, Wheelchair help, OPD queues',
+  });
+  const [requestedServices, setRequestedServices] = useState(['hospital_visit', 'report_pickup']);
   const [kycDocument, setKycDocument] = useState(null);
   const [policeDocument, setPoliceDocument] = useState(null);
   const [error, setError] = useState('');
@@ -16,6 +29,9 @@ const HelperRegister = () => {
   const dispatch = useDispatch();
 
   const handleChange = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  const toggleService = (code) => {
+    setRequestedServices((cur) => cur.includes(code) ? cur.filter((item) => item !== code) : [...cur, code]);
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -27,6 +43,7 @@ const HelperRegister = () => {
 
     const payload = new FormData();
     Object.entries(form).forEach(([key, value]) => payload.append(key, value));
+    payload.append('requestedServices', requestedServices.join(','));
     payload.append('kycDocument', kycDocument);
     payload.append('policeVerificationDocument', policeDocument);
 
@@ -54,8 +71,8 @@ const HelperRegister = () => {
             <div className="rounded-2xl bg-[#e8f2ff] p-3 text-[#0047ab]"><ShieldCheck /></div>
             <div>
               <p className="text-xs font-bold uppercase tracking-[.16em] text-[#14a397]">OejaRekha</p>
-              <h1 className="mt-1 text-3xl font-bold text-[#07112e]">Apply as a Helper</h1>
-              <p className="mt-2 text-sm text-slate-500">Your application will be reviewed by an Admin before you can receive jobs.</p>
+              <h1 className="mt-1 text-3xl font-bold text-[#07112e]">Join as a Rekha Worker</h1>
+              <p className="mt-2 text-sm text-slate-500">Flexible gig work · ₹0 money risk (never pay out of pocket) · Insured on every active trip · Home address &amp; phone kept private.</p>
             </div>
           </div>
 
@@ -66,7 +83,38 @@ const HelperRegister = () => {
               <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">First name<input className={inputClass} name="firstName" required maxLength={100} value={form.firstName} onChange={handleChange} /></label>
               <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Last name<input className={inputClass} name="lastName" required maxLength={100} value={form.lastName} onChange={handleChange} /></label>
               <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Email<input className={inputClass} type="email" name="email" required maxLength={254} value={form.email} onChange={handleChange} /></label>
-              <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Phone (10 digits)<input className={inputClass} type="tel" name="phone" required pattern="[0-9]{10}" value={form.phone} onChange={handleChange} /></label>
+              <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Phone (10 digits · masked)<input className={inputClass} type="tel" name="phone" required pattern="[0-9]{10}" value={form.phone} onChange={handleChange} /></label>
+              <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Gender
+                <select className={inputClass} name="gender" value={form.gender} onChange={handleChange}>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+              <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Public locality (e.g. Lajpat Nagar)<input className={inputClass} name="locality" maxLength={120} value={form.locality} onChange={handleChange} placeholder="Shown to families" /></label>
+              <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">City<input className={inputClass} name="city" maxLength={100} value={form.city} onChange={handleChange} placeholder="e.g. Delhi" /></label>
+              <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Languages (comma separated)<input className={inputClass} name="languages" value={form.languages} onChange={handleChange} /></label>
+            </div>
+            <label className="block space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Private home address (never shown to families)
+              <input className={inputClass} name="privateAddress" maxLength={300} value={form.privateAddress} onChange={handleChange} placeholder="Kept strictly private with Oeja Ops" />
+            </label>
+            <label className="block space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Good at (skills shown on your card)
+              <input className={inputClass} name="skills" value={form.skills} onChange={handleChange} />
+            </label>
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Services to request (Ops approves each service)</p>
+              <div className="flex flex-wrap gap-3 text-sm">
+                {[
+                  { code: 'hospital_visit', label: 'Core hospital visit' },
+                  { code: 'report_pickup', label: 'Report collection & drop' },
+                  { code: 'park_walk', label: 'Park walk add-on' },
+                ].map((svc) => (
+                  <label key={svc.code} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2">
+                    <input type="checkbox" checked={requestedServices.includes(svc.code)} onChange={() => toggleService(svc.code)} />
+                    {svc.label}
+                  </label>
+                ))}
+              </div>
             </div>
             <label className="block space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Password<input className={inputClass} type="password" name="password" required minLength={8} maxLength={128} value={form.password} onChange={handleChange} autoComplete="new-password" /></label>
             <div className="grid gap-4 sm:grid-cols-2">

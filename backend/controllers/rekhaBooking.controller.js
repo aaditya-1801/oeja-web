@@ -1,4 +1,5 @@
 import Patient from '../models/Patient.js';
+import Helper from '../models/Helper.js';
 import { getAuthorizedPatientIds } from '../services/patientFamilyAccess.service.js';
 import Hospital from '../models/Hospital.js';
 import RekhaBooking from '../models/RekhaBooking.js';
@@ -8,31 +9,77 @@ import { validateDate } from '../validations/rekhaBooking.validation.js';
 import logger from '../utils/logger.js';
 import mongoose from 'mongoose';
 import crypto from 'node:crypto';
-import { createBookingPriceSnapshot } from '../services/rekhaPricing.service.js';
+import {
+  createBookingPriceSnapshot,
+  createHourlyBookingPriceSnapshot,
+  getCurrentPricingConfig,
+  getEffectiveHourlyConfig,
+} from '../services/rekhaPricing.service.js';
 import { getAuthorizedPatientMeetingCode } from '../services/rekhaVisit.service.js';
 import { cancelRekhaBookingWithRefundDetermination } from '../services/rekhaRefund.service.js';
+import { toPublicWorkerCard } from './helper.controller.js';
 
 const errorMessage = (error) => process.env.NODE_ENV === 'production' ? 'Internal Server Error' : error.message;
+
 const publicBooking = (booking) => {
   const result = booking?.toObject ? booking.toObject() : { ...booking };
-  for (const key of ['idempotencyKey', 'requestFingerprint', 'reservationLeaseUntil', 'reservedSlotKeys', 'capacityReservationState', 'reservationFailureCode', 'meetingCode', 'meetingCodeHash', 'meetingCodeEncrypted', 'meetingCodeAttempts', 'meetingCodeLockedAt', 'meetingCodeVerifiedAt']) delete result[key];
+  for (const key of [
+    'idempotencyKey', 'requestFingerprint', 'reservationLeaseUntil', 'reservedSlotKeys',
+    'capacityReservationState', 'reservationFailureCode', 'meetingCode', 'meetingCodeHash',
+    'meetingCodeEncrypted', 'meetingCodeAttempts', 'meetingCodeLockedAt', 'meetingCodeVerifiedAt',
+    'paymentOrderReference', 'balancePaymentOrderReference',
+  ]) delete result[key];
   if (result.helper?.user) {
-    result.helper = { name: `${result.helper.user.firstName || ''} ${result.helper.user.lastName || ''}`.trim(), assignmentStatus: 'assigned' };
+    result.helper = {
+      ...toPublicWorkerCard(result.helper),
+      assignmentStatus: 'assigned',
+    };
   } else if (result.helper) {
     result.helper = { assignmentStatus: 'assigned' };
   }
+  if (result.selectedHelper?.user) {
+    result.selectedHelper = toPublicWorkerCard(result.selectedHelper);
+  }
   return result;
 };
+
 const localDate = (timeZone, now = new Date()) => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map(({ type, value }) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
+
+const computeAge = (dob) => {
+  if (!dob) return null;
+  const parsed = new Date(dob);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  const diff = Date.now() - parsed.getTime();
+  return Math.max(0, Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000)));
+};
+
 export const listBookablePatients = async (req, res) => {
   try {
     const ids = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canBook' });
-    const patients = await Patient.find({ _id: { $in: ids } }).populate('user', 'firstName lastName').select('user').lean();
-    res.json({ patients: patients.map((patient) => ({ _id: patient._id, name: `${patient.user?.firstName || ''} ${patient.user?.lastName || ''}`.trim() || 'Patient' })) });
-  } catch (error) { logger.error('listBookablePatients failed', { userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
+    const patients = await Patient.find({ _id: { $in: ids } })
+      .populate('user', 'firstName lastName phone')
+      .select('user dateOfBirth mobilityNeeds languagePreference healthNotes emergencyContact smsUpdatesPhone abhaAddress')
+      .lean();
+    res.json({
+      patients: patients.map((patient) => ({
+        _id: patient._id,
+        name: `${patient.user?.firstName || ''} ${patient.user?.lastName || ''}`.trim() || 'Patient',
+        age: computeAge(patient.dateOfBirth),
+        mobilityNeeds: patient.mobilityNeeds || '',
+        languagePreference: patient.languagePreference || '',
+        healthNotes: patient.healthNotes || '',
+        emergencyContact: patient.emergencyContact || null,
+        smsUpdatesPhone: patient.smsUpdatesPhone || patient.user?.phone || '',
+        abhaAddress: patient.abhaAddress || '',
+      })),
+    });
+  } catch (error) {
+    logger.error('listBookablePatients failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: errorMessage(error) });
+  }
 };
 
 export const getRekhaSlots = async (req, res) => {
@@ -60,15 +107,58 @@ export const createRekhaBooking = async (req, res) => {
   let requestFingerprint;
   try {
     const canBookPatientIds = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canBook' });
-    const patient = await Patient.findOne({ _id: { $eq: req.body.patientId, $in: canBookPatientIds } }).select('_id');
+    const patient = await Patient.findOne({ _id: { $eq: req.body.patientId, $in: canBookPatientIds } })
+      .populate('user', 'phone')
+      .lean();
     if (!patient) return res.status(404).json({ message: 'Patient record not found.' });
+
+    const serviceType = req.body.serviceType || 'hospital_visit';
+    const bookingMode = req.body.bookingMode || 'scheduled';
+    const isHourly = req.body.duration === 'hourly' || Number.isFinite(Number(req.body.expectedHours));
+
+    // Blueprint Slide 7 & 9: Report collection requires family's signed authorisation & ID in app
+    if (serviceType === 'report_pickup') {
+      const auth = req.body.reportAuthorization || {};
+      if (!auth.signedAuthUrl && !auth.signedAuthNote) {
+        return res.status(400).json({ message: 'Report pickup requires family signed authorisation and ID uploaded in the app.' });
+      }
+    }
+
+    // Blueprint Slide 2 & 9: Verify Booker-chosen worker if specified
+    let selectedHelper = null;
+    if (req.body.selectedHelperId) {
+      selectedHelper = await Helper.findOne({
+        _id: req.body.selectedHelperId,
+        verificationStatus: 'Approved',
+      }).lean();
+      if (!selectedHelper) {
+        return res.status(400).json({ message: 'Selected Rekha worker is not verified or unavailable.' });
+      }
+      if (selectedHelper.breakUntil && new Date(selectedHelper.breakUntil) > new Date()) {
+        return res.status(409).json({ message: 'Selected Rekha worker is on a mandatory 5-hour rest break. Please choose another worker.' });
+      }
+      if (selectedHelper.approvedServices?.length > 0 && !selectedHelper.approvedServices.includes(serviceType)) {
+        return res.status(400).json({ message: 'Selected Rekha worker is not approved for this service type.' });
+      }
+    }
+
     const key = req.idempotencyKey;
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({
-      patientId: req.body.patientId, hospitalId: req.body.hospitalId, department: req.body.department,
-      date: req.body.date, slotStart: req.body.slotStart, offsetMinutes: req.body.offsetMinutes ?? null,
-      duration: req.body.duration, notes: req.body.notes || '',
+      patientId: req.body.patientId,
+      hospitalId: req.body.hospitalId || null,
+      department: req.body.department || 'General OPD',
+      date: req.body.date,
+      slotStart: req.body.slotStart,
+      offsetMinutes: req.body.offsetMinutes ?? null,
+      duration: req.body.duration,
+      expectedHours: req.body.expectedHours ?? null,
+      serviceType,
+      bookingMode,
+      selectedHelperId: req.body.selectedHelperId || null,
+      notes: req.body.notes || '',
     })).digest('hex');
     requestFingerprint = fingerprint;
+
     const existing = await RekhaBooking.findOne({ bookedBy: req.user._id, idempotencyKey: key }).select('+idempotencyKey +requestFingerprint');
     if (existing) {
       if (existing.requestFingerprint !== fingerprint) return res.status(409).json({ message: 'Idempotency-Key was already used with a different booking request.' });
@@ -76,9 +166,92 @@ export const createRekhaBooking = async (req, res) => {
       return res.status(existing.capacityReservationState === 'held' ? 200 : 202).json({ booking: publicBooking(existing), retryAfterMs: existing.capacityReservationState === 'reserving' ? 1000 : undefined });
     }
 
-    // The hospital document is the serialization fence shared with Admin
-    // configuration changes. The lock is written before booking creation and
-    // released only after the booking reaches held or compensated state.
+    const patientSnapshot = {
+      age: computeAge(patient.dateOfBirth),
+      mobilityNeeds: patient.mobilityNeeds || '',
+      languagePreference: patient.languagePreference || '',
+      healthNotes: patient.healthNotes || '',
+      emergencyContact: {
+        name: patient.emergencyContact?.name || '',
+        phone: patient.emergencyContact?.phone || '',
+      },
+      smsUpdatesPhone: patient.smsUpdatesPhone || patient.user?.phone || '',
+    };
+
+    // ── Blueprint Hourly Booking Flow (Supports hospital_visit, report_pickup, park_walk, addons) ──
+    if (isHourly) {
+      if (!validateDate(req.body.date)) return res.status(400).json({ message: 'Invalid booking date.' });
+      let hospital = null;
+      if (req.body.hospitalId) {
+        hospital = await Hospital.findOne({ _id: req.body.hospitalId, rekhaEnabled: true }).lean();
+        if (!hospital) return res.status(404).json({ message: 'Hospital not found.' });
+      }
+      const offsetMinutes = Number.isInteger(req.body.offsetMinutes) ? req.body.offsetMinutes : 330;
+      const [year, month, day] = req.body.date.split('-').map(Number);
+      const [hour, minute] = req.body.slotStart.split(':').map(Number);
+      const startAt = new Date(Date.UTC(year, month - 1, day, hour, minute) - offsetMinutes * 60_000);
+      const expectedHours = Number(req.body.expectedHours);
+
+      const { snapshot: priceSnapshot, quote } = await createHourlyBookingPriceSnapshot({
+        startAt,
+        expectedHours,
+        offsetMinutes,
+        serviceType,
+        addons: req.body.addons || [],
+      });
+
+      const currentConfig = await getCurrentPricingConfig().catch(() => null);
+      const hc = getEffectiveHourlyConfig(currentConfig);
+      const lockTimeAt = bookingMode === 'instant'
+        ? new Date()
+        : req.body.lockTimeAt
+          ? new Date(req.body.lockTimeAt)
+          : new Date(startAt.getTime() - hc.defaultLockLeadMinutes * 60_000);
+
+      const expiresAt = new Date(Date.now() + REKHA_BOOKING_HOLD_MS);
+      booking = await RekhaBooking.create({
+        patient: patient._id,
+        bookedBy: req.user._id,
+        hospital: hospital?._id || null,
+        department: req.body.department || 'General OPD',
+        date: req.body.date,
+        slotStart: req.body.slotStart,
+        slotOffsetMinutes: offsetMinutes,
+        durationCode: 'hourly',
+        durationMinutes: Math.round(expectedHours * 60),
+        expectedHours,
+        serviceType,
+        bookingMode,
+        lockTimeAt,
+        pickupAddress: req.body.pickupAddress || {},
+        dropAddress: req.body.dropAddress || {},
+        preferredTravelMode: req.body.preferredTravelMode || '',
+        patientSnapshot,
+        selectedHelper: selectedHelper?._id || null,
+        addons: quote.addons || [],
+        reportAuthorization: serviceType === 'report_pickup' ? {
+          signedAuthNote: req.body.reportAuthorization?.signedAuthNote || '',
+          signedAuthUrl: req.body.reportAuthorization?.signedAuthUrl || '',
+          idDocUrl: req.body.reportAuthorization?.idDocUrl || '',
+          uploadedAt: new Date(),
+        } : undefined,
+        notes: req.body.notes || '',
+        priceSnapshot,
+        insurance: {
+          coverStatus: 'inactive',
+          tripProtectionFeePaise: priceSnapshot.tripProtectionFeePaise || 0,
+        },
+        status: 'pending_payment',
+        expiresAt,
+        idempotencyKey: key,
+        requestFingerprint: fingerprint,
+        capacityReservationState: 'held',
+      });
+
+      return res.status(201).json({ booking: publicBooking(booking), quote });
+    }
+
+    // ── Legacy Hospital Slot-Bound Package Booking Flow (Preserved for Phase 2/3 Compatibility) ──
     reservationLockId = new mongoose.Types.ObjectId();
     reservationHospitalId = new mongoose.Types.ObjectId(req.body.hospitalId);
     let hospital = await Hospital.findOneAndUpdate(
@@ -113,7 +286,14 @@ export const createRekhaBooking = async (req, res) => {
       patient: patient._id, bookedBy: req.user._id, hospital: hospital._id,
       department: req.body.department, date: req.body.date, slotStart: req.body.slotStart,
       slotOffsetMinutes: selectedSlot.offsetMinutes,
-      durationCode: duration.code, durationMinutes: duration.minutes, notes: req.body.notes || '',
+      durationCode: duration.code, durationMinutes: duration.minutes,
+      expectedHours: Math.max(1, Math.round(duration.minutes / 60)),
+      serviceType, bookingMode,
+      selectedHelper: selectedHelper?._id || null,
+      pickupAddress: req.body.pickupAddress || {},
+      dropAddress: req.body.dropAddress || {},
+      patientSnapshot,
+      notes: req.body.notes || '',
       priceSnapshot,
       status: 'pending_payment', expiresAt: null,
       idempotencyKey: key, requestFingerprint: fingerprint,
@@ -141,7 +321,7 @@ export const createRekhaBooking = async (req, res) => {
     await Hospital.updateOne({ _id: hospital._id }, { $pull: { bookingReservations: { bookingId: reservationLockId } } });
     res.status(201).json({ booking: publicBooking(booking) });
   } catch (error) {
-    if (booking) {
+    if (booking && booking.capacityReservationState === 'reserving') {
       try {
         const compensating = await RekhaBooking.findOneAndUpdate(
           { _id: booking._id, status: 'pending_payment', capacityReservationState: 'reserving' },
@@ -172,8 +352,13 @@ export const createRekhaBooking = async (req, res) => {
 export const listMyRekhaBookings = async (req, res) => {
   try {
     const canTrackPatientIds = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canTrack' });
-    const bookings = await RekhaBooking.find({ patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } }).select('-meetingCode -paymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode').populate('hospital', 'name address location timeZone gates').populate({ path: 'helper', select: 'user', populate: { path: 'user', select: 'firstName lastName' } }).sort({ createdAt: -1 }).lean();
-    res.json({ bookings });
+    const bookings = await RekhaBooking.find({ patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } })
+      .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode')
+      .populate('hospital', 'name address location timeZone gates')
+      .populate({ path: 'helper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
+      .populate({ path: 'selectedHelper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
+      .sort({ createdAt: -1 }).lean();
+    res.json({ bookings: bookings.map(publicBooking) });
   } catch (error) { logger.error('listMyRekhaBookings failed', { userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
 };
 
@@ -181,7 +366,12 @@ export const getMyRekhaBooking = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Booking not found.' });
     const canTrackPatientIds = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canTrack' });
-    const booking = await RekhaBooking.findOne({ _id: req.params.bookingId, patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } }).select('-meetingCode -paymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode').populate('hospital', 'name address location timeZone gates').populate({ path: 'helper', select: 'user', populate: { path: 'user', select: 'firstName lastName' } }).lean();
+    const booking = await RekhaBooking.findOne({ _id: req.params.bookingId, patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } })
+      .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode')
+      .populate('hospital', 'name address location timeZone gates')
+      .populate({ path: 'helper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
+      .populate({ path: 'selectedHelper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
+      .lean();
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
     res.json({ booking: publicBooking(booking) });
   } catch (error) { logger.error('getMyRekhaBooking failed', { bookingId: req.params.bookingId, userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
@@ -203,6 +393,17 @@ export const cancelMyRekhaBooking = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Active booking not found.' });
     const authorizedPatientIdsForCancellation = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canBook' });
+    const existing = await RekhaBooking.findOne({ _id: req.params.bookingId, patient: { $in: authorizedPatientIdsForCancellation } }).lean();
+    if (!existing) return res.status(404).json({ message: 'Active booking not found.' });
+
+    // Blueprint Slide 6 & 11: Instant booking has NO cancellation after booking/accepting
+    if (existing.bookingMode === 'instant' && existing.status === 'confirmed') {
+      return res.status(409).json({
+        code: 'INSTANT_BOOKING_NO_CANCEL',
+        message: 'Instant bookings cannot be cancelled after confirmation. Contact Ops for an emergency exception.',
+      });
+    }
+
     const booking = await cancelRekhaBookingWithRefundDetermination({
       bookingId: req.params.bookingId,
       patientIds: authorizedPatientIdsForCancellation,
@@ -210,13 +411,13 @@ export const cancelMyRekhaBooking = async (req, res) => {
     });
     if (!booking) return res.status(404).json({ message: 'Active booking not found.' });
     if (booking.reservationLeaseUntil && booking.reservationLeaseUntil > new Date()) {
-      // A reservation command may still be completing. Keep the releasing state
-      // and lease for the recovery worker to compensate after its bounded window.
       return res.status(202).json({ message: 'Cancellation accepted; reserved capacity is being released.', booking: publicBooking(booking) });
     }
-    await releaseSlotKeys({ hospitalId: booking.hospital, date: booking.date, keys: booking.reservedSlotKeys, bookingId: booking._id });
+    if (booking.hospital && booking.reservedSlotKeys?.length) {
+      await releaseSlotKeys({ hospitalId: booking.hospital, date: booking.date, keys: booking.reservedSlotKeys, bookingId: booking._id });
+      await Hospital.updateOne({ _id: booking.hospital }, { $pull: { bookingReservations: { bookingId: booking._id } } });
+    }
     await RekhaBooking.updateOne({ _id: booking._id, status: 'cancelled', capacityReservationState: 'releasing' }, { $set: { capacityReservationState: 'released' } });
-    await Hospital.updateOne({ _id: booking.hospital }, { $pull: { bookingReservations: { bookingId: booking._id } } });
     res.json({ booking: publicBooking(booking) });
   } catch (error) { logger.error('cancelMyRekhaBooking failed', { bookingId: req.params.bookingId, userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
 };

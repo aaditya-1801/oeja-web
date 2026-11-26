@@ -16,6 +16,10 @@ import logger from '../utils/logger.js';
 const REFUND_PERCENT_BY_REASON = Object.freeze({
   cancellation_early: 'cancellationAtLeastSixHoursPercent',
   cancellation_late: 'cancellationInsideSixHoursPercent',
+  cancellation_before_lock: 'scheduledBeforeLockPercent',
+  cancellation_after_lock: 'scheduledAfterLockPenaltyPercent',
+  ops_emergency_waiver: 'fakeQrRefundFirstPercent',
+  fake_qr_refund_first: 'fakeQrRefundFirstPercent',
   helper_no_show: 'helperNoShowPercent',
   paid_unfulfilled: 'paidUnfulfilledPercent',
 });
@@ -51,13 +55,15 @@ export const calculatePolicyRefundAmountPaise = ({ capturedAmountPaise, booking,
   if (!policyField || !REFUND_REASONS.includes(operation.reason)) {
     throw Object.assign(new Error('Refund reason is not supported by the captured policy.'), { code: 'REFUND_REASON_INVALID' });
   }
-  const percentage = pricingConfig.refundPolicy[policyField];
+  const percentage = pricingConfig.refundPolicy[policyField] ?? (
+    ['cancellation_before_lock', 'ops_emergency_waiver', 'fake_qr_refund_first'].includes(operation.reason) ? 100 : 50
+  );
   if (![50, 100].includes(percentage)) throw Object.assign(new Error('Refund policy percentage is unsupported.'), { code: 'REFUND_POLICY_INVALID' });
   const expected = percentage === 100 ? capturedAmountPaise : Math.floor(capturedAmountPaise / 2);
   if (!positivePaise(expected) || operation.amountPaise !== expected) {
     throw Object.assign(new Error('Refund amount does not match the immutable policy calculation.'), { code: 'REFUND_AMOUNT_POLICY_MISMATCH' });
   }
-  if (['helper_no_show', 'paid_unfulfilled'].includes(operation.reason) && !operation.determinationAuditEventId) {
+  if (['helper_no_show', 'paid_unfulfilled', 'ops_emergency_waiver', 'fake_qr_refund_first'].includes(operation.reason) && !operation.determinationAuditEventId) {
     throw Object.assign(new Error('Operational refunds require a durable determination audit.'), { code: 'REFUND_DETERMINATION_MISSING' });
   }
   return { amountPaise: expected, percentage };
@@ -128,11 +134,17 @@ export const createRekhaRefundService = ({
         if (!dateParts || !timeParts || !Number.isInteger(booking.slotOffsetMinutes)) {
           throw Object.assign(new Error('Hospital-local appointment offset is required to determine cancellation policy.'), { code: 'REFUND_CANCELLATION_TIME_INVALID' });
         }
-        const startsAtMs = Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]), Number(timeParts[1]), Number(timeParts[2])) - (booking.slotOffsetMinutes * 60_000);
-        const hoursBeforeVisit = (startsAtMs - now().getTime()) / 3_600_000;
-        const reason = hoursBeforeVisit >= 6 ? 'cancellation_early' : 'cancellation_late';
+        let reason;
+        if (booking.lockTimeAt instanceof Date || typeof booking.lockTimeAt === 'string') {
+          const lockMs = new Date(booking.lockTimeAt).getTime();
+          reason = now().getTime() < lockMs ? 'cancellation_before_lock' : 'cancellation_after_lock';
+        } else {
+          const startsAtMs = Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]), Number(timeParts[1]), Number(timeParts[2])) - (booking.slotOffsetMinutes * 60_000);
+          const hoursBeforeVisit = (startsAtMs - now().getTime()) / 3_600_000;
+          reason = hoursBeforeVisit >= 6 ? 'cancellation_early' : 'cancellation_late';
+        }
         const policyField = REFUND_PERCENT_BY_REASON[reason];
-        const percentage = pricingConfig.refundPolicy[policyField];
+        const percentage = pricingConfig.refundPolicy[policyField] ?? (reason === 'cancellation_before_lock' ? 100 : 50);
         if (!positivePaise(payment.capturedAmountPaise) || ![50, 100].includes(percentage)) {
           throw Object.assign(new Error('Captured amount or cancellation policy is invalid.'), { code: 'REFUND_POLICY_INVALID' });
         }

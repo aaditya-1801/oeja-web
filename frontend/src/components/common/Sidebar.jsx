@@ -39,6 +39,8 @@ const Sidebar = () => {
 
   const adminLinks = [
     { name: 'Admin Dashboard', path: '/admin/dashboard', icon: Home },
+    { name: 'Rekha Ops & Safety', path: '/admin/rekha-ops', icon: Award },
+    { name: 'Verify Rekha Helpers', path: '/admin/rekha-helpers', icon: Users },
     { name: 'Manage Rekha Hospitals', path: '/admin/rekha-hospitals', icon: Building2 },
     { name: 'Rekha Bookings', path: '/admin/rekha-bookings', icon: Calendar },
     { name: 'Rekha Refunds', path: '/admin/rekha-refunds', icon: FileText },

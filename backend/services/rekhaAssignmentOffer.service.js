@@ -111,8 +111,27 @@ export const createRekhaAssignmentOfferService = ({
     }
 
     const excluded = previousOffers.map(({ helper }) => helper);
-    const candidates = await activeHelperIds(excluded, session);
-    const nextHelper = candidates[0];
+    const excludedSet = new Set(excluded.map((id) => id.toString()));
+    let nextHelper = null;
+    // Blueprint Slide 2 & 10: If Booker chose a specific worker, offer to them first!
+    if (booking.selectedHelper && !excludedSet.has(booking.selectedHelper.toString())) {
+      const preferred = await helperModel.findOne({
+        _id: booking.selectedHelper,
+        verificationStatus: 'Approved',
+      }).select('_id user').session(session).lean();
+      if (preferred) {
+        const activeUser = await userModel.findOne({
+          _id: preferred.user,
+          role: 'Helper',
+          isActive: { $ne: false },
+        }).select('_id').session(session).lean();
+        if (activeUser) nextHelper = preferred;
+      }
+    }
+    if (!nextHelper) {
+      const candidates = await activeHelperIds(excluded, session);
+      nextHelper = candidates[0];
+    }
     if (!nextHelper) {
       await queueForRetry(booking, session, at);
       return { offered: false, waitingForEligibleHelper: true };
@@ -209,7 +228,7 @@ export const createRekhaAssignmentOfferService = ({
     if (accepted.modifiedCount !== 1) throw assignmentConflict('Another request changed this offer first.');
     const assigned = await bookingModel.updateOne({
       _id: booking._id, helper: helperId, status: 'confirmed', assignmentState: 'offered', activeAssignmentOffer: offer._id,
-    }, { $set: { assignmentState: 'assigned', activeAssignmentOffer: null, assignmentNextActionAt: null } }, { session });
+    }, { $set: { assignmentState: 'assigned', workerAcceptedAt: acceptedAt, activeAssignmentOffer: null, assignmentNextActionAt: null } }, { session });
     if (assigned.modifiedCount !== 1) throw assignmentConflict('Booking assignment state could not be finalized.');
     return { alreadyAssigned: false, offerId: offer._id };
   });
