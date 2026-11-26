@@ -46,6 +46,7 @@ import AdminHelperReview from '../pages/AdminDashboard/AdminHelperReview';
 import AdminRekhaHospitals from '../pages/AdminDashboard/AdminRekhaHospitals';
 import AdminRekhaBookings from '../pages/AdminDashboard/AdminRekhaBookings';
 import AdminRekhaRefunds from '../pages/AdminDashboard/AdminRekhaRefunds';
+import AdminRekhaOpsDesk from '../pages/AdminDashboard/AdminRekhaOpsDesk';
 import RekhaBookingPage from '../pages/PatientDashboard/RekhaBookingPage';
 import RekhaBookingsPage from '../pages/PatientDashboard/RekhaBookingsPage';
 import RekhaBookingDetailsPage from '../pages/PatientDashboard/RekhaBookingDetailsPage';
@@ -113,6 +114,7 @@ const AppRoutes = () => {
           <Route path="/admin/rekha-hospitals" element={<AdminRekhaHospitals />} />
           <Route path="/admin/rekha-bookings" element={<AdminRekhaBookings />} />
           <Route path="/admin/rekha-refunds" element={<AdminRekhaRefunds />} />
+          <Route path="/admin/rekha-ops" element={<AdminRekhaOpsDesk />} />
         </Route>
 
         {/* Partner Only */}

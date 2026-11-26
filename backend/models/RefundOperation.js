@@ -17,7 +17,21 @@ const schema = new mongoose.Schema({
   amountPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
   currency: { type: String, enum: ['INR'], required: true, default: 'INR', immutable: true },
   policyVersion: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
-  reason: { type: String, enum: ['cancellation_early', 'cancellation_late', 'helper_no_show', 'paid_unfulfilled'], required: true, immutable: true },
+  reason: {
+    type: String,
+    enum: [
+      'cancellation_early',
+      'cancellation_late',
+      'cancellation_before_lock',
+      'cancellation_after_lock',
+      'ops_emergency_waiver',
+      'fake_qr_refund_first',
+      'helper_no_show',
+      'paid_unfulfilled',
+    ],
+    required: true,
+    immutable: true,
+  },
   determinationAuditEventId: { type: mongoose.Schema.Types.ObjectId, default: null, immutable: true },
   state: { type: String, enum: ['queued', 'submitting', 'provider_pending', 'unknown_reconcile', 'succeeded', 'failed'], required: true, default: 'queued' },
   attempts: { type: Number, min: 0, validate: Number.isSafeInteger, default: 0 },
@@ -35,8 +49,8 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false, strict: 'throw', autoIndex: false });
 
 schema.pre('validate', function requireDeterminationAudit(next) {
-  if (['helper_no_show', 'paid_unfulfilled'].includes(this.reason) && !this.determinationAuditEventId) {
-    return next(new Error('No-show and unfulfilled refunds require an audited operational determination.'));
+  if (['helper_no_show', 'paid_unfulfilled', 'ops_emergency_waiver', 'fake_qr_refund_first'].includes(this.reason) && !this.determinationAuditEventId) {
+    return next(new Error('No-show, unfulfilled, waiver, and Fake QR refunds require an audited operational determination.'));
   }
   next();
 });

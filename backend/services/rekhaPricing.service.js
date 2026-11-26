@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import PricingConfig from '../models/PricingConfig.js';
 import PricingConfigState from '../models/PricingConfigState.js';
 import PricingAuditEvent from '../models/PricingAuditEvent.js';
+import { REKHA_DEFAULT_HOURLY_CONFIG } from '../constants/rekha.js';
 
 export const INITIAL_REKHA_PRICES_PAISE = Object.freeze({
   REKHA_HALF: 14900,
@@ -15,9 +16,235 @@ export const REKHA_REFUND_POLICY_V1 = Object.freeze({
   cancellationInsideSixHoursPercent: 50,
   helperNoShowPercent: 100,
   paidUnfulfilledPercent: 100,
+  scheduledBeforeLockPercent: 100,
+  scheduledAfterLockPenaltyPercent: 50,
+  fakeQrRefundFirstPercent: 100,
 });
 
 const COMPONENT_BY_DURATION = Object.freeze({ half_day: 'REKHA_HALF', full_day: 'REKHA_FULL' });
+
+export const getEffectiveHourlyConfig = (config = null) => ({
+  ...REKHA_DEFAULT_HOURLY_CONFIG,
+  ...(config?.hourlyConfig || {}),
+  addonPricesPaise: {
+    ...REKHA_DEFAULT_HOURLY_CONFIG.addonPricesPaise,
+    ...(config?.hourlyConfig?.addonPricesPaise || {}),
+  },
+});
+
+export const isNightLocalHour = (hour, nightStartHour = 20, nightEndHour = 6) => {
+  if (nightStartHour === nightEndHour) return false;
+  if (nightStartHour > nightEndHour) {
+    return hour >= nightStartHour || hour < nightEndHour;
+  }
+  return hour >= nightStartHour && hour < nightEndHour;
+};
+
+export const splitDayNightMinutes = ({
+  startAt,
+  durationMinutes,
+  offsetMinutes = 330,
+  nightStartHour = 20,
+  nightEndHour = 6,
+}) => {
+  const startMs = startAt instanceof Date ? startAt.getTime() : Date.parse(startAt);
+  const totalMinutes = Math.max(0, Math.round(durationMinutes));
+  if (!Number.isFinite(startMs) || totalMinutes === 0) {
+    return { dayMinutes: totalMinutes, nightMinutes: 0 };
+  }
+  let dayMinutes = 0;
+  let nightMinutes = 0;
+  for (let i = 0; i < totalMinutes; i += 1) {
+    const localMs = startMs + (i + offsetMinutes) * 60_000;
+    const localHour = new Date(localMs).getUTCHours();
+    if (isNightLocalHour(localHour, nightStartHour, nightEndHour)) nightMinutes += 1;
+    else dayMinutes += 1;
+  }
+  return { dayMinutes, nightMinutes };
+};
+
+export const getGraceMinutesForHours = (bookedHours, hc = REKHA_DEFAULT_HOURLY_CONFIG) => {
+  if (bookedHours <= 2) return hc.graceMinutesUpToTwoHours;
+  if (bookedHours <= 6) return hc.graceMinutesTwoToSixHours;
+  return hc.graceMinutesOverSixHours;
+};
+
+const computeSplitAmountPaise = ({ dayMinutes, nightMinutes, dayRatePaise, nightRatePaise }) => (
+  Math.round((dayMinutes * dayRatePaise) / 60) + Math.round((nightMinutes * nightRatePaise) / 60)
+);
+
+export const calculateHourlyQuote = ({
+  startAt,
+  expectedHours,
+  offsetMinutes = 330,
+  serviceType = 'hospital_visit',
+  addons = [],
+  config = null,
+}) => {
+  const hc = getEffectiveHourlyConfig(config);
+  const hours = Number(expectedHours);
+  if (!Number.isFinite(hours) || hours < 1 || hours > 24) {
+    throw Object.assign(new Error('Expected hours must be between 1 and 24.'), { code: 'REKHA_INVALID_HOURS' });
+  }
+  const overThree = hours > hc.prepayThresholdHours;
+  const dayRatePaise = overThree ? hc.overThreeHoursDayPaise : hc.upToThreeHoursDayPaise;
+  const nightRatePaise = overThree ? hc.overThreeHoursNightPaise : hc.upToThreeHoursNightPaise;
+
+  const fullMinutes = Math.round(hours * 60);
+  const fullSplit = splitDayNightMinutes({
+    startAt,
+    durationMinutes: fullMinutes,
+    offsetMinutes,
+    nightStartHour: hc.nightStartHour,
+    nightEndHour: hc.nightEndHour,
+  });
+
+  const upfrontHours = overThree ? hc.prepayHoursOverThreshold : hours;
+  const upfrontMinutes = Math.round(upfrontHours * 60);
+  const upfrontSplit = splitDayNightMinutes({
+    startAt,
+    durationMinutes: upfrontMinutes,
+    offsetMinutes,
+    nightStartHour: hc.nightStartHour,
+    nightEndHour: hc.nightEndHour,
+  });
+
+  const estimatedServiceFeePaise = computeSplitAmountPaise({
+    ...fullSplit,
+    dayRatePaise,
+    nightRatePaise,
+  });
+  const upfrontServiceFeePaise = computeSplitAmountPaise({
+    ...upfrontSplit,
+    dayRatePaise,
+    nightRatePaise,
+  });
+
+  const resolvedAddons = (Array.isArray(addons) ? addons : []).map((code) => {
+    const amountPaise = hc.addonPricesPaise?.[code] ?? 0;
+    return { code, label: code.replaceAll('_', ' '), amountPaise };
+  });
+  if (serviceType === 'report_pickup' && !resolvedAddons.some((item) => item.code === 'report_pickup')) {
+    const fee = hc.addonPricesPaise?.report_pickup ?? 0;
+    if (fee > 0) resolvedAddons.push({ code: 'report_pickup', label: 'Report Collection & Drop', amountPaise: fee });
+  }
+  const addonsPaise = resolvedAddons.reduce((sum, item) => sum + item.amountPaise, 0);
+  const tripProtectionFeePaise = hc.tripProtectionFeePaise;
+
+  const upfrontTotalPaise = upfrontServiceFeePaise + addonsPaise + tripProtectionFeePaise;
+  const estimatedFullTotalPaise = estimatedServiceFeePaise + addonsPaise + tripProtectionFeePaise;
+
+  return {
+    currency: 'INR',
+    expectedHours: hours,
+    tier: overThree ? 'over_3_hours' : 'up_to_3_hours',
+    dayRatePaise,
+    nightRatePaise,
+    graceMinutes: getGraceMinutesForHours(hours, hc),
+    extraBlockMinutes: hc.extraBlockMinutes,
+    nightStartHour: hc.nightStartHour,
+    nightEndHour: hc.nightEndHour,
+    fullSplit,
+    upfrontHours,
+    upfrontSplit,
+    upfrontServiceFeePaise,
+    estimatedServiceFeePaise,
+    addons: resolvedAddons,
+    addonsPaise,
+    tripProtectionFeePaise,
+    upfrontTotalPaise,
+    estimatedFullTotalPaise,
+    platformFeeBps: hc.platformFeeBps,
+  };
+};
+
+export const calculateFinalTripBill = ({
+  bookedHours,
+  startedAt,
+  endedAt,
+  offsetMinutes = 330,
+  addons = [],
+  upfrontPaidPaise = 0,
+  includeTripProtectionFee = true,
+  config = null,
+}) => {
+  const hc = getEffectiveHourlyConfig(config);
+  const hours = Number(bookedHours);
+  const startMs = startedAt instanceof Date ? startedAt.getTime() : Date.parse(startedAt);
+  const endMs = endedAt instanceof Date ? endedAt.getTime() : Date.parse(endedAt);
+  if (!Number.isFinite(hours) || hours <= 0 || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    throw Object.assign(new Error('Invalid trip timestamps or booked hours for billing.'), { code: 'REKHA_BILLING_INVALID' });
+  }
+
+  const bookedMinutes = Math.round(hours * 60);
+  const actualMinutes = Math.max(1, Math.ceil((endMs - startMs) / 60_000));
+  const graceMinutesApplied = getGraceMinutesForHours(hours, hc);
+  const blockSize = hc.extraBlockMinutes || 30;
+
+  let extraHalfHourBlocks = 0;
+  let billableMinutes = bookedMinutes;
+  if (actualMinutes > bookedMinutes + graceMinutesApplied) {
+    const excessMinutes = actualMinutes - (bookedMinutes + graceMinutesApplied);
+    extraHalfHourBlocks = Math.ceil(excessMinutes / blockSize);
+    billableMinutes = bookedMinutes + (extraHalfHourBlocks * blockSize);
+  }
+
+  const effectiveHoursForTier = Math.max(hours, billableMinutes / 60);
+  const overThree = effectiveHoursForTier > hc.prepayThresholdHours;
+  const dayRatePaise = overThree ? hc.overThreeHoursDayPaise : hc.upToThreeHoursDayPaise;
+  const nightRatePaise = overThree ? hc.overThreeHoursNightPaise : hc.upToThreeHoursNightPaise;
+
+  const { dayMinutes, nightMinutes } = splitDayNightMinutes({
+    startAt: new Date(startMs),
+    durationMinutes: billableMinutes,
+    offsetMinutes,
+    nightStartHour: hc.nightStartHour,
+    nightEndHour: hc.nightEndHour,
+  });
+
+  const serviceFeePaise = computeSplitAmountPaise({
+    dayMinutes,
+    nightMinutes,
+    dayRatePaise,
+    nightRatePaise,
+  });
+
+  const addonsPaise = (Array.isArray(addons) ? addons : []).reduce((sum, item) => sum + (item.amountPaise || 0), 0);
+  const tripProtectionFeePaise = includeTripProtectionFee ? hc.tripProtectionFeePaise : 0;
+  const totalAmountPaise = serviceFeePaise + addonsPaise + tripProtectionFeePaise;
+
+  const paid = Math.max(0, Math.round(upfrontPaidPaise));
+  const balanceDuePaise = Math.max(0, totalAmountPaise - paid);
+  const refundDuePaise = Math.max(0, paid - totalAmountPaise);
+
+  // Trip Protection Fee is NEVER taken from the worker's pay.
+  const workerGrossPaise = serviceFeePaise + addonsPaise;
+  const platformFeePaise = Math.round((workerGrossPaise * hc.platformFeeBps) / 10_000);
+  const workerNetPaise = Math.max(0, workerGrossPaise - platformFeePaise);
+
+  return {
+    bookedHours: hours,
+    actualMinutes,
+    graceMinutesApplied,
+    extraHalfHourBlocks,
+    billableMinutes,
+    dayMinutes,
+    nightMinutes,
+    dayRatePaise,
+    nightRatePaise,
+    serviceFeePaise,
+    addonsPaise,
+    tripProtectionFeePaise,
+    totalAmountPaise,
+    upfrontPaidPaise: paid,
+    balanceDuePaise,
+    refundDuePaise,
+    balancePaymentStatus: balanceDuePaise > 0 ? 'pending' : 'not_required',
+    platformFeePaise,
+    workerGrossPaise,
+    workerNetPaise,
+  };
+};
 
 export const getCurrentPricingConfig = async ({ ConfigModel = PricingConfig, StateModel = PricingConfigState } = {}) => {
   const state = await StateModel.findById('rekha-pricing').lean();
@@ -33,6 +260,7 @@ export const toPublicPricing = (config) => ({
     REKHA_FULL: { amountPaise: config.pricesPaise.REKHA_FULL, availableForBooking: true },
     REKHA_EXTRA_30: { amountPaise: config.pricesPaise.REKHA_EXTRA_30, availableForBooking: false },
   },
+  hourly: getEffectiveHourlyConfig(config),
   refundPolicyVersion: config.refundPolicy.version,
 });
 
@@ -51,6 +279,65 @@ export const createBookingPriceSnapshot = async (durationCode, { getCurrent = ge
     totalAmountPaise: amountPaise,
     currency: 'INR',
     refundPolicyVersion: config.refundPolicy.version,
+  };
+};
+
+export const createHourlyBookingPriceSnapshot = async ({
+  startAt,
+  expectedHours,
+  offsetMinutes = 330,
+  serviceType = 'hospital_visit',
+  addons = [],
+  getCurrent = getCurrentPricingConfig,
+}) => {
+  const config = await getCurrent();
+  const effectiveConfig = config || {
+    version: 1,
+    hourlyConfig: REKHA_DEFAULT_HOURLY_CONFIG,
+    refundPolicy: REKHA_REFUND_POLICY_V1,
+  };
+  const quote = calculateHourlyQuote({
+    startAt,
+    expectedHours,
+    offsetMinutes,
+    serviceType,
+    addons,
+    config: effectiveConfig,
+  });
+  const components = [
+    {
+      code: 'REKHA_HOURLY_UPFRONT',
+      label: `Rekha Care (${quote.upfrontHours}h upfront @ ${quote.tier === 'over_3_hours' ? '₹80/₹100' : '₹100/₹125'}/hr)`,
+      amountPaise: quote.upfrontServiceFeePaise,
+    },
+  ];
+  if (quote.addonsPaise > 0) {
+    components.push({
+      code: 'REKHA_ADDON',
+      label: quote.addons.map((item) => item.label).join(', '),
+      amountPaise: quote.addonsPaise,
+    });
+  }
+  if (quote.tripProtectionFeePaise > 0) {
+    components.push({
+      code: 'REKHA_TRIP_PROTECTION',
+      label: 'Trip Protection Fee (Accident + Liability Cover)',
+      amountPaise: quote.tripProtectionFeePaise,
+    });
+  }
+  return {
+    snapshot: {
+      pricingConfigVersion: effectiveConfig.version,
+      pricingModel: 'hourly_v2',
+      components,
+      totalAmountPaise: quote.upfrontTotalPaise,
+      estimatedFullTotalPaise: quote.estimatedFullTotalPaise,
+      upfrontHoursCharged: quote.upfrontHours,
+      tripProtectionFeePaise: quote.tripProtectionFeePaise,
+      currency: 'INR',
+      refundPolicyVersion: effectiveConfig.refundPolicy?.version || 1,
+    },
+    quote,
   };
 };
 
@@ -80,6 +367,7 @@ export const initializePricingDefaults = async ({
   const config = {
     version: 1,
     pricesPaise: INITIAL_REKHA_PRICES_PAISE,
+    hourlyConfig: { ...REKHA_DEFAULT_HOURLY_CONFIG },
     currency: 'INR',
     refundPolicy: REKHA_REFUND_POLICY_V1,
     createdBy: null,
@@ -97,6 +385,7 @@ export const initializePricingDefaults = async ({
 export const publishPricingVersion = async ({
   expectedVersion,
   pricesPaise,
+  hourlyConfig,
   helperCommission,
   adminActorId,
   requestId,
@@ -115,14 +404,24 @@ export const publishPricingVersion = async ({
       }
       const previous = await ConfigModel.findOne({ version: state.currentVersion }).session(session).lean();
       if (!previous) throw new Error('Current pricing configuration is missing.');
-      const changedComponents = Object.keys(pricesPaise).filter((key) => pricesPaise[key] !== previous.pricesPaise[key]);
+      const nextPrices = pricesPaise || previous.pricesPaise;
+      const changedComponents = Object.keys(nextPrices).filter((key) => nextPrices[key] !== previous.pricesPaise[key]);
+      const prevHourly = getEffectiveHourlyConfig(previous);
+      const nextHourly = hourlyConfig ? { ...prevHourly, ...hourlyConfig, addonPricesPaise: { ...prevHourly.addonPricesPaise, ...(hourlyConfig.addonPricesPaise || {}) } } : prevHourly;
+      if (hourlyConfig && JSON.stringify(nextHourly) !== JSON.stringify(prevHourly)) changedComponents.push('HOURLY_CONFIG');
       const nextCommission = helperCommission === undefined ? (previous.helperCommission || null) : helperCommission;
       if (JSON.stringify(nextCommission) !== JSON.stringify(previous.helperCommission || null)) changedComponents.push('HELPER_COMMISSION');
       if (!changedComponents.length) throw Object.assign(new Error('At least one pricing component must change.'), { code: 'PRICING_NO_CHANGE' });
       const version = state.currentVersion + 1;
       const next = {
-        version, pricesPaise, currency: 'INR', refundPolicy: previous.refundPolicy, helperCommission: nextCommission,
-        createdBy: adminActorId, requestId,
+        version,
+        pricesPaise: nextPrices,
+        hourlyConfig: nextHourly,
+        currency: 'INR',
+        refundPolicy: previous.refundPolicy,
+        helperCommission: nextCommission,
+        createdBy: adminActorId,
+        requestId,
       };
       const [created] = await ConfigModel.create([next], { session });
       await AuditModel.create([{

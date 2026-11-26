@@ -1,8 +1,20 @@
 import mongoose from 'mongoose';
 
 const componentSchema = new mongoose.Schema({
-  code: { type: String, enum: ['REKHA_HALF', 'REKHA_FULL'], required: true, immutable: true },
-  amountPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
+  code: {
+    type: String,
+    enum: [
+      'REKHA_HALF',
+      'REKHA_FULL',
+      'REKHA_HOURLY_UPFRONT',
+      'REKHA_HOURLY_BALANCE',
+      'REKHA_ADDON',
+      'REKHA_TRIP_PROTECTION',
+    ],
+    required: true,
+    immutable: true,
+  },
+  amountPaise: { type: Number, required: true, min: 0, validate: Number.isSafeInteger, immutable: true },
 }, { _id: false, strict: 'throw' });
 
 const providerReference = (maxLength) => ({
@@ -25,6 +37,7 @@ const rejectBlankProviderReferences = function rejectBlankProviderReferences(nex
 const schema = new mongoose.Schema({
   booking: { type: mongoose.Schema.Types.ObjectId, ref: 'RekhaBooking', required: true, immutable: true },
   bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
+  paymentStage: { type: String, enum: ['upfront', 'balance'], default: 'upfront', immutable: true },
   attempt: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
   idempotencyKey: { type: String, required: true, maxlength: 128, immutable: true },
   amountPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
@@ -41,8 +54,6 @@ const schema = new mongoose.Schema({
   state: { type: String, enum: ['order_pending', 'order_created', 'authorized', 'captured', 'failed', 'refund_pending', 'partially_refunded', 'refunded', 'reconciliation_required'], required: true, default: 'order_pending' },
   capturedAmountPaise: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
   refundedAmountPaise: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
-  // Amount reserved by queued/in-flight provider refunds. Updated transactionally
-  // to fence concurrent refund operations on this payment.
   refundReservedAmountPaise: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
   capturedAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false, strict: 'throw', autoIndex: false });

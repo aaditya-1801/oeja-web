@@ -1,6 +1,13 @@
 import PricingConfig from '../models/PricingConfig.js';
 import { getAuditRequestId } from '../services/adminAuditEvent.service.js';
-import { getCurrentPricingConfig, publishPricingVersion, toAdminPricing, toPublicPricing } from '../services/rekhaPricing.service.js';
+import {
+  calculateHourlyQuote,
+  getCurrentPricingConfig,
+  publishPricingVersion,
+  toAdminPricing,
+  toPublicPricing,
+} from '../services/rekhaPricing.service.js';
+import { REKHA_DEFAULT_HOURLY_CONFIG } from '../constants/rekha.js';
 import logger from '../utils/logger.js';
 
 const clientError = (error) => process.env.NODE_ENV === 'production' ? 'Internal Server Error' : error.message;
@@ -8,10 +15,47 @@ const clientError = (error) => process.env.NODE_ENV === 'production' ? 'Internal
 export const getPublicRekhaPricing = async (_req, res) => {
   try {
     const current = await getCurrentPricingConfig();
-    if (!current) return res.status(503).json({ message: 'Rekha pricing is not configured.' });
+    if (!current) {
+      return res.json({
+        pricing: {
+          version: 1,
+          currency: 'INR',
+          hourly: REKHA_DEFAULT_HOURLY_CONFIG,
+          components: {
+            REKHA_HALF: { amountPaise: 14900, availableForBooking: true },
+            REKHA_FULL: { amountPaise: 24900, availableForBooking: true },
+            REKHA_EXTRA_30: { amountPaise: 4000, availableForBooking: false },
+          },
+          refundPolicyVersion: 1,
+        },
+      });
+    }
     res.json({ pricing: toPublicPricing(current) });
   } catch (error) {
     logger.error('getPublicRekhaPricing failed', { error });
+    res.status(500).json({ message: clientError(error) });
+  }
+};
+
+export const estimateRekhaBookingPrice = async (req, res) => {
+  try {
+    const { date, slotStart, offsetMinutes = 330, expectedHours, serviceType = 'hospital_visit', addons = [] } = req.body;
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = slotStart.split(':').map(Number);
+    const startAt = new Date(Date.UTC(year, month - 1, day, hour, minute) - offsetMinutes * 60_000);
+    const current = await getCurrentPricingConfig().catch(() => null);
+    const quote = calculateHourlyQuote({
+      startAt,
+      expectedHours,
+      offsetMinutes,
+      serviceType,
+      addons,
+      config: current,
+    });
+    res.json({ estimate: quote });
+  } catch (error) {
+    if (error.code === 'REKHA_INVALID_HOURS') return res.status(400).json({ message: error.message });
+    logger.error('estimateRekhaBookingPrice failed', { error });
     res.status(500).json({ message: clientError(error) });
   }
 };
@@ -47,6 +91,7 @@ export const publishRekhaPricing = async (req, res) => {
     const config = await publishPricingVersion({
       expectedVersion: req.body.expectedVersion,
       pricesPaise: req.body.pricesPaise,
+      hourlyConfig: req.body.hourlyConfig,
       helperCommission: req.body.helperCommission,
       adminActorId: req.user._id,
       requestId,
