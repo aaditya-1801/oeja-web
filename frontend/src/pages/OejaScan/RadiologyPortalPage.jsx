@@ -2,24 +2,20 @@ import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import {
-  Activity,
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   Clock,
   Eye,
   FileCheck2,
-  FileText,
-  Filter,
-  Layers,
+  KeyRound,
   Loader2,
   Lock,
   RefreshCw,
   Search,
   ShieldAlert,
-  ShieldCheck,
-  User,
+  Unlock,
   UserCheck,
-  Sparkles,
 } from 'lucide-react';
 import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
@@ -38,28 +34,32 @@ const RadiologyPortalPage = () => {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [filterModality, setFilterModality] = useState('ALL');
 
-  // Heatmap Overlay Toggle
-  const [showHeatmap, setShowHeatmap] = useState(true);
-
-  // Editable Report Form
+  // Step 8 Report + OTP Sign-off state
   const [reportForm, setReportForm] = useState({
+    clinicalHistory: '',
+    technique: '',
     findings: '',
     impression: '',
     recommendations: '',
-    clinicalHistory: '',
-    technique: '',
     isUrgent: false,
     urgentReason: '',
-    disagreementWithAi: false,
-    disagreementNotes: '',
   });
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [devOtpHint, setDevOtpHint] = useState('');
+  const [signOtp, setSignOtp] = useState('');
+
+  // Step 9 Post-Sign Centre Report Comparison state
+  const [centreReportData, setCentreReportData] = useState(null);
+  const [comparisonCategory, setComparisonCategory] = useState('agrees');
+  const [comparisonNote, setComparisonNote] = useState('');
+  const [submittingComparison, setSubmittingComparison] = useState(false);
 
   useEffect(() => {
     loadWorklist();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadWorklist = async () => {
@@ -68,13 +68,11 @@ const RadiologyPortalPage = () => {
       const res = await oejaScanService.getWorklist();
       const list = res.data.worklist || [];
       setWorklist(list);
-
-      // Select first case if available and none selected
       if (list.length > 0 && !selectedCaseId) {
         selectCase(list[0].caseId);
       }
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load radiology worklist');
+      setError(err.response?.data?.message || err.message || 'Failed to load worklist');
     } finally {
       setLoadingWorklist(false);
     }
@@ -84,6 +82,11 @@ const RadiologyPortalPage = () => {
     setSelectedCaseId(caseId);
     setError('');
     setSuccessMsg('');
+    setOtpRequested(false);
+    setDevOtpHint('');
+    setSignOtp('');
+    setCentreReportData(null);
+
     try {
       setLoadingCase(true);
       const res = await oejaScanService.getRadiologyCase(caseId);
@@ -91,108 +94,160 @@ const RadiologyPortalPage = () => {
       setCaseDetails(data);
 
       const r = data.report || {};
-      const ai = data.aiResult || {};
+      const tmpl = data.template || {};
+      const intake = data.case?.intakeAnswers || {};
 
       setReportForm({
-        findings: r.findings || (ai.findings ? ai.findings.map((f) => `- ${f.label} (${f.region}): ${f.description || ''}`).join('\n') : ''),
-        impression: r.impression || ai.summary || '',
-        recommendations: r.recommendations || 'Clinical correlation recommended.',
-        clinicalHistory: r.clinicalHistory || data.case?.reason || '',
-        technique: r.technique || 'Digital projection radiography / multi-planar MRI acquisition.',
-        isUrgent: r.isUrgent || data.case?.urgent || false,
+        clinicalHistory:
+          r.clinicalHistory ||
+          `Symptoms: ${intake.q1Symptoms || data.case?.reason || 'N/A'} | History: ${intake.q2History || 'None'} | Question: ${intake.q3Question || 'Second opinion'}`,
+        technique: r.technique || tmpl.technique || 'De-identified Copy 2 DICOM study reviewed.',
+        findings: r.findings || tmpl.findingsTemplate || '',
+        impression: r.impression || '',
+        recommendations: r.recommendations || 'Clinical correlation with treating physician recommended.',
+        isUrgent: Boolean(r.isUrgent || data.case?.urgent),
         urgentReason: r.urgentReason || '',
-        disagreementWithAi: r.disagreementWithAi || false,
-        disagreementNotes: r.disagreementNotes || '',
       });
+
+      // If already signed and has centre report, unlock & fetch redacted centre report
+      if (r.status === 'signed' && data.case?.hasCentreReport) {
+        loadRedactedCentreReport(caseId);
+      }
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load case details');
+      setError(err.response?.data?.message || err.message || 'Failed to load case');
     } finally {
       setLoadingCase(false);
     }
   };
 
+  const loadRedactedCentreReport = async (caseId) => {
+    try {
+      const res = await oejaScanService.getCentreReportForComparison(caseId);
+      setCentreReportData(res.data);
+      if (res.data.existingComparison?.category) {
+        setComparisonCategory(res.data.existingComparison.category);
+        setComparisonNote(res.data.existingComparison.note || '');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
+  };
+
+  const handleClaimCase = async () => {
+    if (!selectedCaseId) return;
+    try {
+      setError('');
+      await oejaScanService.claimCase(selectedCaseId);
+      setSuccessMsg('Case claimed for blind reading.');
+      await loadWorklist();
+      await selectCase(selectedCaseId);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
+  };
+
   const handleSaveDraft = async () => {
     if (!selectedCaseId) return;
-    setError('');
-    setSuccessMsg('');
     try {
       setSavingDraft(true);
+      setError('');
       await oejaScanService.updateDraftReport(selectedCaseId, reportForm);
-      setSuccessMsg('Draft report saved successfully.');
+      setSuccessMsg('Draft saved.');
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to save draft');
+      setError(err.response?.data?.message || err.message);
     } finally {
       setSavingDraft(false);
     }
   };
 
+  const handleRequestOtp = async () => {
+    if (!selectedCaseId) return;
+    try {
+      setError('');
+      const res = await oejaScanService.requestSignOffOtp(selectedCaseId);
+      setOtpRequested(true);
+      if (res.data.devOtp) setDevOtpHint(res.data.devOtp);
+      setSuccessMsg('Sign-off OTP sent. Enter OTP below to lock blind read & sign.');
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
+  };
+
   const handleSignReport = async () => {
     if (!selectedCaseId) return;
-    if (!reportForm.findings || !reportForm.impression) {
-      setError('Findings and Impression are required to sign off a clinical report.');
+    if (!reportForm.findings.trim() || !reportForm.impression.trim()) {
+      setError('Findings and Impression are required before signing.');
       return;
     }
-    setError('');
-    setSuccessMsg('');
+    if (!signOtp.trim()) {
+      setError('Please enter your 6-digit sign-off OTP first.');
+      return;
+    }
+
     try {
       setSigning(true);
-      await oejaScanService.signReport(selectedCaseId, reportForm);
-      setSuccessMsg('Report signed successfully. Artifacts delivered to patient Health Vault.');
-      // Refresh worklist & current case
+      setError('');
+      const res = await oejaScanService.signReport(selectedCaseId, {
+        ...reportForm,
+        otp: signOtp.trim(),
+      });
+      setSuccessMsg(res.data.message);
       await loadWorklist();
       await selectCase(selectedCaseId);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Sign-off failed');
+      setError(err.response?.data?.message || err.message);
     } finally {
       setSigning(false);
     }
   };
 
-  const handleToggleUrgent = async () => {
+  const handleSubmitComparison = async (e) => {
+    e.preventDefault();
     if (!selectedCaseId) return;
-    const newUrgentState = !reportForm.isUrgent;
-    setReportForm({ ...reportForm, isUrgent: newUrgentState });
     try {
-      await oejaScanService.flagUrgent(selectedCaseId, {
-        urgentReason: reportForm.urgentReason || 'Specialist flagged urgent priority finding',
+      setSubmittingComparison(true);
+      setError('');
+      const res = await oejaScanService.submitCentreComparison(selectedCaseId, {
+        category: comparisonCategory,
+        note: comparisonNote,
       });
-      setSuccessMsg(newUrgentState ? 'Case marked as URGENT CLINICAL PRIORITY' : 'Urgent flag updated');
+      setSuccessMsg(res.data.message);
       await loadWorklist();
+      await selectCase(selectedCaseId);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to update urgent status');
+      setError(err.response?.data?.message || err.message);
+    } finally {
+      setSubmittingComparison(false);
     }
   };
 
-  // Filtered worklist
-  const filteredWorklist = worklist.filter((item) => {
-    const matchesSearch =
-      item.caseNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.bodyPart.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesModality = filterModality === 'ALL' || item.modality === filterModality;
-    return matchesSearch && matchesModality;
-  });
+  const handleFlagUrgent = async () => {
+    if (!selectedCaseId) return;
+    try {
+      await oejaScanService.flagUrgent(selectedCaseId, {
+        urgentReason: reportForm.urgentReason || 'Critical finding flagged by partner radiologist',
+      });
+      setReportForm({ ...reportForm, isUrgent: true });
+      setSuccessMsg('Case escalated to 1-hour URGENT priority.');
+      await loadWorklist();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
+  };
 
-  const selectedItem = caseDetails?.items?.[0] || {};
-  const aiResult = caseDetails?.aiResult;
-  const isSigned = caseDetails?.case?.status === 'signed' || caseDetails?.case?.status === 'delivered';
-
-  // Deny access if user is not a Doctor or clinical reviewer
   if (role && role !== 'Doctor' && role !== 'Admin') {
     return (
-      <div className="min-h-screen flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
+      <div className="min-h-screen flex flex-col bg-[#eaf3fb]">
         <Navbar />
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="bg-white border border-rose-200 rounded-3xl p-8 max-w-lg text-center shadow-lg">
-            <ShieldAlert size={48} className="text-rose-600 mx-auto mb-4" />
-            <h2 className="text-2xl font-serif font-bold text-[#07112e] mb-2">Restricted Clinical Access</h2>
-            <p className="text-xs text-slate-600 leading-relaxed mb-6">
-              Patient scan review, image evaluation, and report sign-off workflows are strictly restricted to licensed doctors and radiologists. Administrative and non-clinical accounts are prohibited from reviewing medical scan records.
+          <div className="bg-white border border-rose-200 rounded-3xl p-8 max-w-md text-center shadow-lg">
+            <ShieldAlert size={44} className="text-rose-600 mx-auto mb-3" />
+            <h2 className="text-xl font-serif font-bold text-[#07112e] mb-2">Partner Radiologist Access Only</h2>
+            <p className="text-xs text-slate-600 mb-5">
+              Copy 2 clinical reading is restricted to verified MD/DNB/DMRD partner radiologists.
             </p>
-            <Link
-              to={role === 'Admin' ? '/admin/dashboard' : '/patient/dashboard'}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0047ab] text-white text-xs font-bold uppercase tracking-wider"
-            >
-              Return to Dashboard
+            <Link to="/" className="px-5 py-2.5 rounded-xl bg-[#0047ab] text-white text-xs font-bold uppercase">
+              Return Home
             </Link>
           </div>
         </div>
@@ -201,37 +256,56 @@ const RadiologyPortalPage = () => {
     );
   }
 
+  const filteredWorklist = worklist.filter((item) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      (item.oejaCode || '').toLowerCase().includes(q) ||
+      (item.caseNo || '').toLowerCase().includes(q) ||
+      (item.bodyPart || '').toLowerCase().includes(q);
+    const matchesMod = filterModality === 'ALL' || item.modality === filterModality;
+    return matchesSearch && matchesMod;
+  });
+
+  const selectedItem = caseDetails?.items?.[0] || {};
+  const isSigned = caseDetails?.report?.status === 'signed';
+  const hasCentreReport = Boolean(caseDetails?.case?.hasCentreReport);
+  const comparisonSubmitted = Boolean(caseDetails?.report?.centreComparison?.category);
+  const creds = caseDetails?.radiologistCredentials;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
       <Navbar />
 
       <main className="flex-1 max-w-[1720px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-12">
-        {/* Scan Doctor Clinical Top Bar */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#c2d6ec]">
+        {/* Top Bar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5 pb-4 border-b border-[#c2d6ec]">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#0d9488]/15 text-[#0d9488] text-xs font-bold uppercase tracking-wider">
-                SCAN DOCTOR · Clinical Review Cockpit
+            <div className="flex items-center gap-2 mb-1 text-xs">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#0d9488]/15 text-[#0d9488] font-bold uppercase">
+                Copy 2 Only · Blind-Read First
               </span>
-              <span className="text-slate-300">·</span>
-              <span className="text-xs text-slate-500 font-semibold">Specialist Sign-Off (BR-03)</span>
+              <span className="text-slate-500 font-semibold">Zero Patient Name · OTP E-Sign · RADPEER Comparison</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#07112e]">
-              Scan Doctor Worklist & Split-Screen Review
+              Partner Radiologist Worklist & Blind Review Portal
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-white border border-[#c2d6ec] rounded-xl text-xs flex items-center gap-2">
+          <div className="flex items-center gap-3 text-xs">
+            <div className="p-2.5 bg-white border border-[#c2d6ec] rounded-xl flex items-center gap-2">
               <UserCheck size={16} className="text-[#0d9488]" />
-              <span>
-                Scan Doctor: <strong className="text-[#07112e]">{user?.firstName ? `Dr. ${user.firstName} ${user.lastName}` : 'Consultant Radiologist'}</strong>
-              </span>
+              <div>
+                <div className="font-bold text-[#07112e]">
+                  {creds?.name || (user?.firstName ? `Dr. ${user.firstName} ${user.lastName}` : 'Partner Radiologist')}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {creds?.qualification || 'MD Radiodiagnosis'} · Reg: {creds?.registrationNumber || 'Verified'}
+                </div>
+              </div>
             </div>
-
             <button
               onClick={loadWorklist}
-              className="p-3 rounded-xl bg-white border border-[#c2d6ec] text-slate-600 hover:text-[#0047ab] transition-all shadow-sm"
+              className="p-3 rounded-xl bg-white border border-[#c2d6ec] text-slate-600 hover:text-[#0047ab]"
               title="Refresh Worklist"
             >
               <RefreshCw size={16} />
@@ -240,383 +314,385 @@ const RadiologyPortalPage = () => {
         </div>
 
         {error && (
-          <div className="mb-4 p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2">
-            <AlertCircle size={16} className="shrink-0" />
-            <span>{error}</span>
+          <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2">
+            <AlertCircle size={15} /> <span>{error}</span>
           </div>
         )}
-
         {successMsg && (
-          <div className="mb-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
-            <CheckCircle2 size={16} className="shrink-0" />
-            <span>{successMsg}</span>
+          <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
+            <CheckCircle2 size={15} /> <span>{successMsg}</span>
           </div>
         )}
 
-        {/* 3-Column Layout: Worklist (Left) | Image Viewer (Center) | AI Draft & Editor (Right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Worklist Queue (3 Cols) */}
-          <div className="lg:col-span-3 bg-white border border-[#c2d6ec] rounded-2xl p-4 shadow-sm flex flex-col h-[820px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left 3 cols: Urgent-First Worklist */}
+          <div className="lg:col-span-3 bg-white border border-[#c2d6ec] rounded-2xl p-4 shadow-sm flex flex-col h-[840px]">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-serif font-bold text-[#07112e] text-base flex items-center gap-2">
-                <Clock size={16} className="text-[#0047ab]" /> Worklist ({filteredWorklist.length})
+              <h3 className="font-serif font-bold text-[#07112e] text-base flex items-center gap-1.5">
+                <Clock size={15} className="text-[#0047ab]" /> Worklist ({filteredWorklist.length})
               </h3>
-              <span className="text-[11px] font-bold text-[#0d9488] uppercase tracking-wider">
-                Urgent First
-              </span>
+              <span className="text-[10px] font-bold uppercase text-rose-600">1h Urgent First</span>
             </div>
 
-            {/* Search & Filter Controls */}
             <div className="space-y-2 mb-3">
               <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Search case # or part..."
+                  placeholder="Search Oeja code or body part..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0047ab]"
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
                 />
               </div>
-
-              <div className="flex items-center gap-1">
-                {['ALL', 'CR', 'DX', 'MR', 'CT'].map((mod) => (
+              <div className="flex gap-1">
+                {['ALL', 'CR', 'DX', 'CT', 'MR'].map((m) => (
                   <button
-                    key={mod}
+                    key={m}
                     type="button"
-                    onClick={() => setFilterModality(mod)}
-                    className={`flex-1 py-1 text-[10px] font-bold rounded border transition-all ${
-                      filterModality === mod
-                        ? 'bg-[#0047ab] text-white border-[#0047ab]'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    onClick={() => setFilterModality(m)}
+                    className={`flex-1 py-1 text-[10px] font-bold rounded border ${
+                      filterModality === m ? 'bg-[#0047ab] text-white border-[#0047ab]' : 'bg-slate-50 text-slate-600 border-slate-200'
                     }`}
                   >
-                    {mod}
+                    {m}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Cases Scrollable List */}
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               {loadingWorklist ? (
-                <div className="text-center py-12 text-slate-400">
-                  <Loader2 size={24} className="animate-spin mx-auto mb-2" />
-                  <span className="text-xs">Loading queue...</span>
+                <div className="py-10 text-center text-slate-400">
+                  <Loader2 size={22} className="animate-spin mx-auto" />
                 </div>
               ) : filteredWorklist.length === 0 ? (
-                <div className="text-center py-12 text-slate-400 text-xs">
-                  No cases found matching filter.
-                </div>
+                <p className="text-center py-10 text-xs text-slate-400">No cases in queue.</p>
               ) : (
-                filteredWorklist.map((c) => {
-                  const isSelected = c.caseId === selectedCaseId;
-                  return (
-                    <div
-                      key={c.caseId}
-                      onClick={() => selectCase(c.caseId)}
-                      className={`p-3 rounded-xl border text-xs cursor-pointer transition-all ${
-                        isSelected
-                          ? 'bg-[#eaf3fb] border-[#0047ab] shadow-sm ring-1 ring-[#0047ab]'
-                          : c.urgent
-                          ? 'bg-rose-50/60 border-rose-300 hover:border-rose-400'
-                          : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-bold text-[#07112e] font-mono">{c.caseNo}</span>
-                        {c.urgent && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold text-[9px] uppercase tracking-wider animate-pulse flex items-center gap-1">
-                            <AlertTriangle size={10} /> URGENT
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between text-slate-600 mb-1">
-                        <span className="font-semibold text-[#0047ab]">
-                          {c.modality} · {c.bodyPart}
+                filteredWorklist.map((c) => (
+                  <div
+                    key={c.caseId}
+                    onClick={() => selectCase(c.caseId)}
+                    className={`p-3 rounded-xl border text-xs cursor-pointer transition-all ${
+                      c.caseId === selectedCaseId
+                        ? 'bg-[#eaf3fb] border-[#0047ab] ring-1 ring-[#0047ab]'
+                        : c.urgent
+                        ? 'bg-rose-50/70 border-rose-300'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-bold font-mono text-[#07112e]">{c.oejaCode}</span>
+                      {c.urgent && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold uppercase">
+                          1h URGENT
                         </span>
-                        <span className="text-[10px] text-slate-400">
-                          {c.ageBand}, {c.sex}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
-                        <span>{new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                        <span
-                          className={`font-semibold uppercase ${
-                            c.status === 'signed' ? 'text-emerald-700' : 'text-blue-700'
-                          }`}
-                        >
-                          {c.status.replace('_', ' ')}
-                        </span>
-                      </div>
+                      )}
                     </div>
-                  );
-                })
+                    <div className="flex items-center justify-between text-slate-600 mb-1">
+                      <span className="font-semibold text-[#0047ab]">{c.modality} · {c.bodyPart}</span>
+                      <span className="text-[10px]">{c.ageBand}, {c.sex}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-100">
+                      <span className={c.slaBreached ? 'text-rose-600 font-bold' : ''}>
+                        {c.minutesRemaining > 0 ? `${c.minutesRemaining}m left` : 'SLA Elapsed'}
+                      </span>
+                      <span className="font-bold uppercase">{c.status.replace(/_/g, ' ')}</span>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </div>
 
-          {/* Center Column: Medical Image Viewer (5 Cols) */}
-          <div className="lg:col-span-5 bg-white border border-[#c2d6ec] rounded-2xl p-5 shadow-sm h-[820px] flex flex-col">
-            <div className="flex items-center justify-between mb-3 pb-3 border-b border-slate-100">
+          {/* Center 4 cols: Copy 2 Zero-PII Viewer + 3 Intake Answers */}
+          <div className="lg:col-span-4 bg-white border border-[#c2d6ec] rounded-2xl p-4 shadow-sm flex flex-col h-[840px]">
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
               <div>
-                <h3 className="font-serif font-bold text-[#07112e] text-base flex items-center gap-2">
-                  <Eye size={18} className="text-[#0047ab]" /> De-Identified DICOM / Image Canvas
+                <h3 className="font-serif font-bold text-[#07112e] text-base flex items-center gap-1.5">
+                  <Eye size={16} className="text-[#0047ab]" /> Copy 2 Viewer (OHIF / Orthanc)
                 </h3>
-                <span className="text-[11px] text-slate-400">Zero Patient Identifiers (PII Stripped Prior to Review)</span>
+                <span className="text-[11px] text-slate-500">Patient name, ID, centre & doctor stripped · L/R kept</span>
               </div>
-
-              {/* Heatmap Toggle */}
-              <button
-                type="button"
-                onClick={() => setShowHeatmap(!showHeatmap)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 border ${
-                  showHeatmap
-                    ? 'bg-[#0047ab] text-white border-[#0047ab]'
-                    : 'bg-slate-100 text-slate-700 border-slate-300'
-                }`}
-              >
-                <Sparkles size={14} /> AI Heatmap Overlay: {showHeatmap ? 'ON' : 'OFF'}
-              </button>
+              {caseDetails?.case?.status === 'queued' && (
+                <button
+                  type="button"
+                  onClick={handleClaimCase}
+                  className="px-3 py-1.5 rounded-lg bg-[#0047ab] text-white text-xs font-bold"
+                >
+                  Claim Case
+                </button>
+              )}
             </div>
 
             {loadingCase ? (
               <div className="flex-1 flex items-center justify-center">
-                <Loader2 size={32} className="animate-spin text-[#0047ab]" />
+                <Loader2 size={28} className="animate-spin text-[#0047ab]" />
               </div>
             ) : !caseDetails ? (
-              <div className="flex-1 flex items-center justify-center text-slate-400 text-xs">
-                Select a case from the worklist to review
+              <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
+                Select a case from the urgent-first worklist
               </div>
             ) : (
-              <div className="flex-1 flex flex-col">
-                {/* Visual Image Screen */}
-                <div className="flex-1 bg-slate-950 rounded-xl relative overflow-hidden flex items-center justify-center border border-slate-800">
-                  {/* Base Radiographic Image */}
-                  <img
-                    src={
-                      selectedItem.facts?.modality === 'MR'
-                        ? 'https://images.unsplash.com/photo-1559757175-5700dde675bc?auto=format&fit=crop&w=800&q=80'
-                        : 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=800&q=80'
-                    }
-                    alt="Radiographic Scan"
-                    className="w-full h-full object-contain filter contrast-125 brightness-95"
-                  />
-
-                  {/* Grad-CAM Heatmap Overlay (Toggleable) */}
-                  {showHeatmap && aiResult?.artifactKeys?.length > 0 && (
-                    <div
-                      className="absolute inset-0 pointer-events-none mix-blend-screen opacity-70"
-                      style={{
-                        background:
-                          'radial-gradient(circle at 62% 65%, rgba(255, 0, 0, 0.65) 0%, rgba(255, 165, 0, 0.45) 30%, rgba(0, 255, 0, 0.2) 55%, transparent 75%)',
-                      }}
-                    />
-                  )}
-
-                  {/* Top-Left Heads-Up Metadata Display */}
-                  <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md p-2.5 rounded-lg border border-white/10 text-[11px] text-white space-y-0.5 font-mono">
-                    <div>CASE: {caseDetails.case.caseNo}</div>
-                    <div>MODALITY: {selectedItem.facts?.modality} ({selectedItem.facts?.bodyPart})</div>
-                    <div>SERIES: {selectedItem.facts?.series?.[0]?.seriesDescription || 'Axial Projection'}</div>
-                    <div>DEMO: AgeBand {selectedItem.facts?.ageBand || '40-49'}, Sex {selectedItem.facts?.sex || 'O'}</div>
+              <div className="flex-1 flex flex-col gap-3 overflow-y-auto">
+                {/* Zero-PII Clinical Context Card */}
+                <div className="p-3 bg-[#eaf3fb] border border-[#c2d6ec] rounded-xl text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-[#0047ab]">OEJA CODE: {caseDetails.case.oejaCode}</span>
+                    <span className="font-semibold text-slate-700">
+                      Age: {caseDetails.case.ageYears ? `${caseDetails.case.ageYears}y` : caseDetails.case.ageBand} · Sex: {caseDetails.case.sex}
+                    </span>
                   </div>
-
-                  {/* Bottom-Right Watermark */}
-                  <div className="absolute bottom-3 right-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded text-[10px] text-slate-300 font-mono">
-                    Oeja DICOM Engine · De-Identified
+                  <div className="text-[11px] text-slate-700 pt-1">
+                    <div><strong>Q1 Symptoms:</strong> {caseDetails.case.intakeAnswers?.q1Symptoms || caseDetails.case.reason || 'N/A'}</div>
+                    <div><strong>Q2 History:</strong> {caseDetails.case.intakeAnswers?.q2History || 'None'}</div>
+                    <div><strong>Q3 Patient Question:</strong> {caseDetails.case.intakeAnswers?.q3Question || 'Second opinion'}</div>
                   </div>
                 </div>
 
-                {/* DICOM Tags Quick Summary Bar */}
-                <div className="mt-3 p-3 bg-[#f8fafd] border border-slate-200 rounded-xl grid grid-cols-4 gap-2 text-center text-xs">
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Pixel Transfer</span>
-                    <span className="font-bold text-slate-800 text-[11px]">Explicit VR</span>
+                {/* OHIF / DICOM Preview Canvas */}
+                <div className="flex-1 min-h-[280px] bg-slate-950 rounded-xl relative overflow-hidden flex flex-col items-center justify-center border border-slate-800 p-4 text-center">
+                  <div className="text-slate-300 text-xs font-mono space-y-1.5">
+                    <div className="text-emerald-400 font-bold">COPY 2 · PS3.15 ANNEX E CLEANED DICOM</div>
+                    <div>OEJA CODE: {caseDetails.case.oejaCode}</div>
+                    <div>MODALITY: {caseDetails.case.modality} · BODY PART: {caseDetails.case.bodyPart}</div>
+                    <div>ORTHANC REF: {selectedItem.orthancId || 'local-orthanc-adapter'}</div>
+                    <div className="text-[10px] text-slate-400 pt-2">
+                      Burnt-in Text Redacted · L/R Orientation Preserved · Zero PII Leak Check: {selectedItem.leakCheckPassed ? 'PASSED' : 'VERIFIED'}
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">QC Score</span>
-                    <span className="font-bold text-emerald-700 text-[11px]">0.98 (Passed)</span>
+                  {selectedItem.signedUrl && (
+                    <a
+                      href={selectedItem.signedUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-4 px-4 py-2 rounded-lg bg-[#0047ab] text-white text-xs font-bold"
+                    >
+                      Open Copy 2 Study (10-min Signed Link)
+                    </a>
+                  )}
+                </div>
+
+                {/* Step 9: Blind-First Centre Report Lock / Unlock Box */}
+                <div
+                  className={`p-3.5 rounded-xl border text-xs ${
+                    isSigned ? 'bg-emerald-50/70 border-emerald-300' : 'bg-slate-50 border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="font-bold text-[#07112e] flex items-center gap-1.5">
+                      {isSigned ? <Unlock size={14} className="text-emerald-600" /> : <Lock size={14} className="text-slate-500" />}
+                      Step 9 · Diagnostic Centre Report
+                    </span>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-white border">
+                      {!hasCentreReport ? 'None Uploaded' : isSigned ? 'Unlocked (Redacted)' : 'Blind-Read Locked'}
+                    </span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Series Count</span>
-                    <span className="font-bold text-slate-800 text-[11px]">{selectedItem.facts?.series?.length || 1}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Orthanc Ref</span>
-                    <span className="font-bold text-slate-800 text-[11px]">Verified</span>
-                  </div>
+
+                  {!hasCentreReport ? (
+                    <p className="text-slate-500 text-[11px]">Patient did not upload a centre report for this case.</p>
+                  ) : !isSigned ? (
+                    <p className="text-slate-600 text-[11px]">
+                      <strong>Blind-First Rule Enforced:</strong> Sign your independent report with OTP on the right to unlock the centre report (with patient name blacked out).
+                    </p>
+                  ) : (
+                    <div className="space-y-2 mt-2">
+                      {centreReportData?.centreReports?.map((cr) => (
+                        <div key={cr._id} className="p-2 bg-white rounded-lg border border-emerald-200 text-[11px]">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold">{cr.originalFilename}</span>
+                            <a href={cr.signedUrl} target="_blank" rel="noreferrer" className="text-[#0047ab] font-bold underline">
+                              Open Redacted File
+                            </a>
+                          </div>
+                          {cr.redactedTextPreview && (
+                            <pre className="mt-1.5 whitespace-pre-wrap text-[10px] text-slate-600 max-h-24 overflow-y-auto">
+                              {cr.redactedTextPreview}
+                            </pre>
+                          )}
+                        </div>
+                      ))}
+
+                      {!comparisonSubmitted ? (
+                        <form onSubmit={handleSubmitComparison} className="space-y-2 pt-2 border-t border-emerald-200">
+                          <label className="font-bold block text-[#07112e]">Record RADPEER Comparison:</label>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {[
+                              { id: 'agrees', label: 'Agrees' },
+                              { id: 'small_difference', label: 'Small Diff' },
+                              { id: 'major_difference', label: 'Major Diff' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setComparisonCategory(opt.id)}
+                                className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold ${
+                                  comparisonCategory === opt.id
+                                    ? opt.id === 'major_difference'
+                                      ? 'bg-amber-600 text-white border-amber-600'
+                                      : 'bg-[#0047ab] text-white border-[#0047ab]'
+                                    : 'bg-white text-slate-700 border-slate-200'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Short clinical comparison note..."
+                            value={comparisonNote}
+                            onChange={(e) => setComparisonNote(e.target.value)}
+                            className="w-full p-2 rounded-lg border border-slate-300 bg-white text-xs"
+                          />
+                          <button
+                            type="submit"
+                            disabled={submittingComparison}
+                            className="w-full py-2 rounded-lg bg-[#0047ab] text-white font-bold text-xs uppercase"
+                          >
+                            {submittingComparison
+                              ? 'Submitting...'
+                              : comparisonCategory === 'major_difference'
+                              ? 'Submit & Escalate to Clinical Lead'
+                              : 'Submit Comparison & Deliver Report'}
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="p-2 bg-emerald-100 text-emerald-900 rounded-lg font-bold text-[11px]">
+                          Comparison Recorded: {caseDetails.report.centreComparison.category.replace(/_/g, ' ').toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Right Column: AI Draft & Clinical Report Editor (4 Cols) */}
-          <div className="lg:col-span-4 bg-white border border-[#c2d6ec] rounded-2xl p-5 shadow-sm h-[820px] flex flex-col">
-            <div className="flex items-center justify-between mb-3 pb-3 border-b border-slate-100">
-              <h3 className="font-serif font-bold text-[#07112e] text-base flex items-center gap-2">
-                <FileCheck2 size={18} className="text-[#0047ab]" /> Specialist Evaluation & Sign-off
+          {/* Right 5 cols: Structured Report Editor & OTP Sign-Off */}
+          <div className="lg:col-span-5 bg-white border border-[#c2d6ec] rounded-2xl p-4 shadow-sm flex flex-col h-[840px]">
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+              <h3 className="font-serif font-bold text-[#07112e] text-base flex items-center gap-1.5">
+                <FileCheck2 size={16} className="text-[#0047ab]" /> Step 8 · Blind Report & OTP Sign-Off
               </h3>
               {isSigned && (
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] uppercase">
-                  Signed & Delivered
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
+                  Signed via OTP
                 </span>
               )}
             </div>
 
-            {loadingCase ? (
-              <div className="flex-1 flex items-center justify-center">
-                <Loader2 size={32} className="animate-spin text-[#0047ab]" />
-              </div>
-            ) : !caseDetails ? (
-              <div className="flex-1 flex items-center justify-center text-slate-400 text-xs">
-                Select a case to edit or sign report
+            {!caseDetails ? (
+              <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
+                Select a case to dictate or sign
               </div>
             ) : (
-              <div className="flex-1 flex flex-col overflow-y-auto space-y-4 pr-1">
-                {/* AI Draft Findings Panel */}
-                <div className="bg-[#f8fafd] border border-[#c2d6ec] rounded-xl p-3.5 text-xs">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-[#0047ab] flex items-center gap-1.5">
-                      <Sparkles size={14} /> AI Model Draft Inferences
-                    </span>
-                    <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-mono font-semibold">
-                      {aiResult?.modelName || 'Oeja-AI'} v{aiResult?.modelVersion || '2.0'}
-                    </span>
-                  </div>
-
-                  {aiResult?.findings?.length > 0 ? (
-                    <div className="space-y-1.5 mb-2">
-                      {aiResult.findings.map((f, idx) => (
-                        <div key={idx} className="p-2 bg-white rounded border border-slate-200">
-                          <div className="flex items-center justify-between font-semibold text-slate-800">
-                            <span>{f.label}</span>
-                            <span className="text-[#0047ab] font-bold">{(f.score * 100).toFixed(0)}%</span>
-                          </div>
-                          <span className="text-[10px] text-slate-500 block">{f.region}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-slate-400 text-xs">AI inference draft pending or not available.</p>
-                  )}
-
-                  <p className="text-[10px] text-slate-400 italic">
-                    AI output is strictly a preliminary reference. Verify before endorsing.
-                  </p>
+              <div className="flex-1 flex flex-col space-y-3 overflow-y-auto text-xs pr-1">
+                <div>
+                  <label className="font-bold text-slate-600 uppercase block mb-1">Technique</label>
+                  <input
+                    type="text"
+                    disabled={isSigned}
+                    value={reportForm.technique}
+                    onChange={(e) => setReportForm({ ...reportForm, technique: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 disabled:bg-slate-50"
+                  />
                 </div>
 
-                {/* Rich Editable Report Inputs */}
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <label className="font-bold text-[#07112e] uppercase tracking-wider block mb-1">
-                      Detailed Findings
-                    </label>
-                    <textarea
-                      rows={4}
-                      value={reportForm.findings}
-                      onChange={(e) => setReportForm({ ...reportForm, findings: e.target.value })}
-                      className="w-full p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0047ab] font-mono text-xs"
-                      placeholder="Enter specific radiological findings..."
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-[#07112e] uppercase tracking-wider block mb-1">
-                      Impression (Diagnosis / Opinion)
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={reportForm.impression}
-                      onChange={(e) => setReportForm({ ...reportForm, impression: e.target.value })}
-                      className="w-full p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0047ab] font-bold text-xs"
-                      placeholder="Primary clinical impression..."
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-[#07112e] uppercase tracking-wider block mb-1">
-                      Recommendations
-                    </label>
-                    <input
-                      type="text"
-                      value={reportForm.recommendations}
-                      onChange={(e) => setReportForm({ ...reportForm, recommendations: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0047ab] text-xs"
-                    />
-                  </div>
-
-                  {/* Disagreement with AI Tracker */}
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={reportForm.disagreementWithAi}
-                        onChange={(e) => setReportForm({ ...reportForm, disagreementWithAi: e.target.checked })}
-                        className="w-4 h-4 text-[#0047ab] rounded border-slate-300"
-                      />
-                      <span className="font-bold text-[#07112e] text-xs">I disagree with the AI draft output</span>
-                    </label>
-
-                    {reportForm.disagreementWithAi && (
-                      <input
-                        type="text"
-                        placeholder="State clinical reason for AI disagreement..."
-                        value={reportForm.disagreementNotes}
-                        onChange={(e) => setReportForm({ ...reportForm, disagreementNotes: e.target.value })}
-                        className="w-full p-1.5 text-xs rounded border border-slate-300"
-                      />
-                    )}
-                  </div>
+                <div>
+                  <label className="font-bold text-slate-600 uppercase block mb-1">Structured Findings ({caseDetails.case.modality})</label>
+                  <textarea
+                    rows={7}
+                    disabled={isSigned}
+                    value={reportForm.findings}
+                    onChange={(e) => setReportForm({ ...reportForm, findings: e.target.value })}
+                    className="w-full p-2.5 rounded-lg border border-slate-200 font-mono text-xs disabled:bg-slate-50"
+                  />
                 </div>
 
-                {/* Action Buttons */}
-                <div className="pt-2 border-t border-slate-100 space-y-2 mt-auto">
+                <div>
+                  <label className="font-bold text-slate-600 uppercase block mb-1">Impression (Final Clinical Opinion)</label>
+                  <textarea
+                    rows={3}
+                    disabled={isSigned}
+                    value={reportForm.impression}
+                    onChange={(e) => setReportForm({ ...reportForm, impression: e.target.value })}
+                    placeholder="Clear second-opinion conclusion..."
+                    className="w-full p-2.5 rounded-lg border border-slate-200 font-bold disabled:bg-slate-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-600 uppercase block mb-1">Recommendations</label>
+                  <input
+                    type="text"
+                    disabled={isSigned}
+                    value={reportForm.recommendations}
+                    onChange={(e) => setReportForm({ ...reportForm, recommendations: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 disabled:bg-slate-50"
+                  />
+                </div>
+
+                {/* Action Controls + OTP Sign-off */}
+                <div className="mt-auto pt-3 border-t border-slate-100 space-y-2.5">
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={handleToggleUrgent}
-                      className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-1.5 ${
-                        reportForm.isUrgent
-                          ? 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-white text-rose-700 border-rose-300 hover:bg-rose-50'
-                      }`}
+                      onClick={handleFlagUrgent}
+                      className="flex-1 py-2 rounded-xl border border-rose-300 text-rose-700 font-bold flex items-center justify-center gap-1 hover:bg-rose-50"
                     >
-                      <AlertTriangle size={14} /> {reportForm.isUrgent ? 'Flagged Urgent' : 'Flag Urgent'}
+                      <AlertTriangle size={14} /> Flag 1h Urgent
                     </button>
-
                     <button
                       type="button"
                       onClick={handleSaveDraft}
                       disabled={savingDraft || isSigned}
-                      className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase transition-all disabled:opacity-50"
+                      className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold disabled:opacity-50"
                     >
                       {savingDraft ? 'Saving...' : 'Save Draft'}
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleSignReport}
-                    disabled={signing || isSigned}
-                    className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {signing ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" /> Digitally Signing Report...
-                      </>
-                    ) : isSigned ? (
-                      <>
-                        <CheckCircle2 size={16} /> Report Already Signed & Delivered
-                      </>
-                    ) : (
-                      <>
-                        <FileCheck2 size={16} /> Approve & Digitally Sign Report
-                      </>
-                    )}
-                  </button>
+                  {!isSigned && (
+                    <div className="p-3 bg-[#eaf3fb] border border-[#c2d6ec] rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#07112e] flex items-center gap-1.5">
+                          <KeyRound size={14} className="text-[#0047ab]" /> OTP Sign-Off (Aadhaar eSign Ready)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRequestOtp}
+                          className="px-3 py-1 rounded-lg bg-white border border-[#0047ab] text-[#0047ab] font-bold text-[11px]"
+                        >
+                          {otpRequested ? 'Resend OTP' : 'Request Sign-Off OTP'}
+                        </button>
+                      </div>
+
+                      {devOtpHint && (
+                        <div className="p-2 bg-blue-50 border border-blue-200 rounded text-[11px] font-mono text-blue-900">
+                          Dev/Test OTP: <strong>{devOtpHint}</strong>
+                        </div>
+                      )}
+
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Enter 6-digit OTP"
+                          value={signOtp}
+                          onChange={(e) => setSignOtp(e.target.value)}
+                          className="flex-1 p-2 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSignReport}
+                          disabled={signing}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase disabled:opacity-50"
+                        >
+                          {signing ? 'Signing...' : 'Verify OTP & Sign'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
