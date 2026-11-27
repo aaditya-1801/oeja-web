@@ -1,11 +1,17 @@
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
 import logger from '../utils/logger.js';
-import { transitionVisit, verifyCodeAndCheckIn } from '../services/rekhaVisit.service.js';
+import {
+  advanceBlueprintVisitStatus,
+  cancelAcceptedJobByWorker,
+  transitionVisit,
+  updateWorkerTripLocation,
+  verifyCodeAndCheckIn,
+} from '../services/rekhaVisit.service.js';
 import { rekhaAssignmentOfferService } from '../services/rekhaAssignmentOffer.service.js';
 import { assertMeetingCodeConfigured } from '../services/rekhaMeetingCode.service.js';
 
-const bookingProjection = 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes status helper visitStatus';
+const bookingProjection = 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper visitStatus workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
 
 const startInstant = (booking) => {
   if (!Number.isInteger(booking.slotOffsetMinutes)) return null;
@@ -22,13 +28,28 @@ const publicAssignment = (booking) => ({
   slotStart: booking.slotStart,
   durationCode: booking.durationCode,
   durationMinutes: booking.durationMinutes,
+  expectedHours: booking.expectedHours,
+  serviceType: booking.serviceType || 'hospital_visit',
+  bookingMode: booking.bookingMode || 'scheduled',
+  pickupAddress: booking.pickupAddress || null,
+  dropAddress: booking.dropAddress || null,
+  preferredTravelMode: booking.preferredTravelMode || '',
+  patientSnapshot: booking.patientSnapshot || null,
   status: booking.status,
   visitStatus: booking.visitStatus || (booking.helper ? 'assigned' : 'unassigned'),
+  workerAcceptedAt: booking.workerAcceptedAt || null,
+  travelLog: booking.travelLog || null,
+  tripTimer: booking.tripTimer || null,
+  insurance: booking.insurance || null,
+  finalBill: booking.finalBill || null,
+  hasActiveEmergency: Boolean(booking.hasActiveEmergency),
+  shiftCount: booking.shiftCount || 1,
 });
 
 const failureResponse = (res, error) => {
   if (error.code === 'REKHA_ASSIGNMENT_CONFLICT') return res.status(409).json({ message: error.message });
   if (error.code === 'REKHA_VISIT_CONFLICT') return res.status(409).json({ message: error.message });
+  if (error.code === 'INVALID_VISIT_TRANSITION' || error.code === 'INVALID_TRAVEL_MODE' || error.code === 'INVALID_GPS') return res.status(400).json({ message: error.message });
   if (error.code === 'MEETING_CODE_LOCKED') return res.status(429).json({ message: error.message });
   if (error.code === 'MEETING_CODE_NOT_CONFIGURED') return res.status(503).json({ message: 'Meeting-code service is not configured.' });
   if (error.code === 'VISIT_TRANSACTIONS_UNAVAILABLE') return res.status(503).json({ message: 'Visit updates require MongoDB transaction support.' });
@@ -89,6 +110,22 @@ export const declineRekhaAssignment = async (req, res) => {
   }
 };
 
+export const cancelAcceptedRekhaAssignment = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Booking not found.' });
+    const result = await cancelAcceptedJobByWorker({
+      bookingId: req.params.bookingId,
+      helperId: req.helper._id,
+      actorUserId: req.user._id,
+      reason: req.body?.reason || '',
+    });
+    return res.json(result);
+  } catch (error) {
+    logger.error('Unable to cancel accepted Rekha assignment', { bookingId: req.params.bookingId, error });
+    return failureResponse(res, error);
+  }
+};
+
 export const verifyRekhaMeetingCode = async (req, res) => {
   const code = req.body?.code;
   if (typeof code !== 'string' || !/^\d{4}$/.test(code)) return res.status(400).json({ message: 'Enter the four-digit code shared by the Patient.' });
@@ -104,9 +141,41 @@ export const verifyRekhaMeetingCode = async (req, res) => {
 
 export const transitionRekhaVisit = async (req, res) => {
   const targetStatus = req.body?.status;
+  // Support both legacy 2-step transitions and full Blueprint 10-step live transitions!
+  const blueprintStatuses = ['on_the_way', 'met_patient', 'at_hospital', 'in_queue', 'test_done', 'leaving', 'service_ended'];
+  if (blueprintStatuses.includes(targetStatus)) {
+    try {
+      const updated = await advanceBlueprintVisitStatus({
+        bookingId: req.params.bookingId,
+        helperId: req.helper._id,
+        actorUserId: req.user._id,
+        targetStatus,
+        gps: req.body?.gps || null,
+        travelMode: req.body?.travelMode || '',
+        vehicleNumber: req.body?.vehicleNumber || '',
+        note: req.body?.note || '',
+        requestId: req.get?.('x-request-id'),
+      });
+      return res.json({ visitStatus: updated.visitStatus, booking: publicAssignment(updated) });
+    } catch (error) {
+      return failureResponse(res, error);
+    }
+  }
   if (!['in_progress', 'completed'].includes(targetStatus)) return res.status(400).json({ message: 'Visit status transition is invalid.' });
   try {
     const result = await transitionVisit({ bookingId: req.params.bookingId, helperId: req.helper._id, actorUserId: req.user._id, targetStatus, requestId: req.get?.('x-request-id') });
+    return res.json(result);
+  } catch (error) { return failureResponse(res, error); }
+};
+
+export const pushRekhaTripLocation = async (req, res) => {
+  try {
+    const result = await updateWorkerTripLocation({
+      bookingId: req.params.bookingId,
+      helperId: req.helper._id,
+      lat: Number(req.body?.lat),
+      lng: Number(req.body?.lng),
+    });
     return res.json(result);
   } catch (error) { return failureResponse(res, error); }
 };

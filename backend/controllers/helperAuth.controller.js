@@ -4,7 +4,14 @@ import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { uploadHelperDocuments } from '../services/helperDocumentUpload.service.js';
 import { queueCleanupJournal } from '../services/privateObjectCleanup.service.js';
 import { hasValidHelperDocumentSignature } from '../validations/helperDocument.validation.js';
+import { REKHA_SERVICE_TYPES } from '../constants/rekha.js';
 import logger from '../utils/logger.js';
+
+const toStringList = (value) => {
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  if (typeof value === 'string') return value.split(',').map((item) => item.trim()).filter(Boolean);
+  return [];
+};
 
 export const registerHelper = async (req, res) => {
   let user;
@@ -31,9 +38,21 @@ export const registerHelper = async (req, res) => {
       email,
       password: req.body.password,
       phone: req.body.phone,
+      gender: req.body.gender || '',
       role: 'Helper',
     });
-    helper = await Helper.create({ user: user._id });
+
+    const requestedServices = toStringList(req.body.requestedServices).filter((s) => REKHA_SERVICE_TYPES.includes(s));
+    helper = await Helper.create({
+      user: user._id,
+      gender: req.body.gender || '',
+      locality: req.body.locality || '',
+      city: req.body.city || '',
+      privateAddress: req.body.privateAddress || '',
+      languages: toStringList(req.body.languages),
+      skills: toStringList(req.body.skills),
+      requestedServices: requestedServices.length ? requestedServices : ['hospital_visit'],
+    });
     uploadedDocuments = await uploadHelperDocuments({
       userId: user._id,
       helperId: helper._id,

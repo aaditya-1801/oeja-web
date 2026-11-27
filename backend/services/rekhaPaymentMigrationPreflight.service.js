@@ -11,7 +11,15 @@ const PROVIDERS = new Set(['razorpay']);
 const PAYMENT_STATES = new Set(['order_pending', 'order_created', 'authorized', 'captured', 'failed', 'refund_pending', 'partially_refunded', 'refunded', 'reconciliation_required']);
 const WEBHOOK_STATES = new Set(['received', 'processing', 'processed', 'retry', 'dead_letter']);
 const REFUND_STATES = new Set(['queued', 'submitting', 'provider_pending', 'unknown_reconcile', 'succeeded', 'failed']);
-const REFUND_REASONS = new Set(['cancellation_early', 'cancellation_late', 'helper_no_show', 'paid_unfulfilled']);
+const REFUND_REASONS = new Set([
+  'cancellation_early', 'cancellation_late', 'cancellation_before_lock',
+  'cancellation_after_lock', 'ops_emergency_waiver', 'fake_qr_refund_first',
+  'helper_no_show', 'paid_unfulfilled',
+]);
+const PRICE_COMPONENT_CODES = new Set([
+  'REKHA_HALF', 'REKHA_FULL', 'REKHA_HOURLY_UPFRONT',
+  'REKHA_HOURLY_BALANCE', 'REKHA_ADDON', 'REKHA_TRIP_PROTECTION',
+]);
 const LEDGER_ACCOUNTS = new Set(['RAZORPAY_CLEARING', 'CUSTOMER_FUNDS_HELD', 'HELPER_PAYABLE', 'PLATFORM_COMMISSION_REVENUE', 'PROVIDER_FEE_EXPENSE', 'CUSTOMER_REFUND_PAYABLE', 'HELPER_RECOVERABLE', 'BANK_SETTLEMENT']);
 const integerAtLeast = (value, minimum) => Number.isSafeInteger(value) && value >= minimum;
 const nonBlank = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -52,7 +60,7 @@ const validateDocuments = async (db, issues) => {
           if (!doc.booking || !doc.bookedBy || !integerAtLeast(doc.attempt, 1) || !nonBlank(doc.idempotencyKey) || !integerAtLeast(doc.amountPaise, 1) || doc.currency !== 'INR' || !integerAtLeast(doc.pricingConfigVersion, 1) || !PROVIDERS.has(doc.provider) || !['test', 'live'].includes(doc.providerEnvironment) || !PAYMENT_STATES.has(doc.state)) invalid('invalid_payment_record');
           if (doc.captureState != null && !['pending', 'authorized', 'captured', 'failed'].includes(doc.captureState)) invalid('invalid_payment_capture_state');
           if (!integerAtLeast(doc.capturedAmountPaise ?? 0, 0) || !integerAtLeast(doc.refundedAmountPaise ?? 0, 0) || !integerAtLeast(doc.refundReservedAmountPaise ?? 0, 0) || (doc.capturedAmountPaise ?? 0) > doc.amountPaise || (doc.refundedAmountPaise ?? 0) + (doc.refundReservedAmountPaise ?? 0) > (doc.capturedAmountPaise ?? 0)) invalid('invalid_payment_amount_state');
-          if (!Array.isArray(doc.priceComponents) || doc.priceComponents.length === 0 || doc.priceComponents.some((component) => !component || !['REKHA_HALF', 'REKHA_FULL'].includes(component.code) || !integerAtLeast(component.amountPaise, 1)) || doc.priceComponents.reduce((total, component) => total + (component?.amountPaise || 0), 0) !== doc.amountPaise) invalid('invalid_payment_price_components');
+          if (!Array.isArray(doc.priceComponents) || doc.priceComponents.length === 0 || doc.priceComponents.some((component) => !component || !PRICE_COMPONENT_CODES.has(component.code) || !integerAtLeast(component.amountPaise, 1)) || doc.priceComponents.reduce((total, component) => total + (component?.amountPaise || 0), 0) !== doc.amountPaise) invalid('invalid_payment_price_components');
           for (const field of ['providerOrderId', 'providerPaymentId', 'providerReceipt']) if (doc[field] != null && !nonBlank(doc[field])) invalid(`blank_${field}`);
           break;
         case 'webhookevents':

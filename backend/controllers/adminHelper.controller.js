@@ -5,6 +5,7 @@ import {
   getKycReadUrlTtlSeconds,
 } from '../services/privateObjectStorage.service.js';
 import { getAuditRequestId, writeAdminAuditEvent } from '../services/adminAuditEvent.service.js';
+import { REKHA_SERVICE_TYPES } from '../constants/rekha.js';
 import logger from '../utils/logger.js';
 
 const invalidId = (id) => !mongoose.Types.ObjectId.isValid(id);
@@ -22,6 +23,21 @@ const presentHelper = (helper) => ({
   reviewedBy: helper.reviewedBy,
   reviewedAt: helper.reviewedAt,
   rejectionReason: helper.rejectionReason,
+  locality: helper.locality || '',
+  city: helper.city || '',
+  gender: helper.gender || '',
+  languages: helper.languages || [],
+  skills: helper.skills || [],
+  requestedServices: helper.requestedServices || ['hospital_visit'],
+  approvedServices: helper.approvedServices || [],
+  trainingCompleted: Boolean(helper.trainingCompleted),
+  isOnline: Boolean(helper.isOnline),
+  ratingAvg: helper.ratingAvg || 0,
+  completedTripsCount: helper.completedTripsCount || 0,
+  isOejaHero: Boolean(helper.isOejaHero),
+  heroReason: helper.heroReason || '',
+  welfare: helper.welfare || {},
+  penaltyBalancePaise: helper.penaltyBalancePaise || 0,
   user: helper.user,
   createdAt: helper.createdAt,
 });
@@ -75,8 +91,6 @@ export const createAdminHelperHandlers = ({
       if (!document) return res.status(404).json({ message: 'Verification document not found.' });
       const url = await createReadUrl(document.objectKey);
 
-      // Write only after signing succeeds. The URL and object key are never
-      // included in the append-only audit event.
       await auditWriter({
         adminActorId: req.user._id,
         helperId: helper._id,
@@ -93,15 +107,29 @@ export const createAdminHelperHandlers = ({
   const approveHelper = async (req, res) => {
     try {
       if (invalidId(req.params.helperId)) return res.status(400).json({ message: 'Invalid Helper ID.' });
+      const requestedApprovedServices = Array.isArray(req.body?.approvedServices) && req.body.approvedServices.length
+        ? req.body.approvedServices.filter((svc) => REKHA_SERVICE_TYPES.includes(svc))
+        : ['hospital_visit'];
+
+      const updateFields = {
+        verificationStatus: 'Approved',
+        reviewedBy: req.user._id,
+        reviewedAt: new Date(),
+        rejectionReason: '',
+        approvedServices: requestedApprovedServices,
+      };
+      if (req.body?.trainingCompleted !== undefined) {
+        updateFields.trainingCompleted = Boolean(req.body.trainingCompleted);
+        if (updateFields.trainingCompleted) updateFields.trainingCompletedAt = new Date();
+      }
+
       const helper = await HelperModel.findOneAndUpdate(
         {
           _id: req.params.helperId,
           verificationStatus: 'Pending',
           'documents.documentType': { $all: ['Kyc', 'PoliceVerification'] },
         },
-        {
-          $set: { verificationStatus: 'Approved', reviewedBy: req.user._id, reviewedAt: new Date(), rejectionReason: '' },
-        },
+        { $set: updateFields },
         { new: true, runValidators: true },
       ).populate('user', 'firstName lastName email phone role');
       if (!helper) return res.status(409).json({ message: 'Helper is not pending review or required documents are missing.' });
@@ -111,11 +139,64 @@ export const createAdminHelperHandlers = ({
         action: 'HELPER_APPROVED',
         requestId: requestIdFor(req),
       });
-      loggerImpl.info('Helper approved by Admin', { helperId: helper._id, adminId: req.user._id });
+      loggerImpl.info('Helper approved by Admin', { helperId: helper._id, adminId: req.user._id, approvedServices: requestedApprovedServices });
       return res.json({ helper: presentHelper(helper) });
     } catch (error) {
       loggerImpl.error('approveHelper failed', { helperId: req.params.helperId, adminId: req.user?._id, error });
       return res.status(500).json({ message: 'Unable to approve Helper application.' });
+    }
+  };
+
+  const updateHelperApprovedServices = async (req, res) => {
+    try {
+      if (invalidId(req.params.helperId)) return res.status(400).json({ message: 'Invalid Helper ID.' });
+      const approvedServices = (req.body?.approvedServices || []).filter((svc) => REKHA_SERVICE_TYPES.includes(svc));
+      const updates = { approvedServices };
+      if (req.body?.trainingCompleted !== undefined) {
+        updates.trainingCompleted = Boolean(req.body.trainingCompleted);
+        if (updates.trainingCompleted) updates.trainingCompletedAt = new Date();
+      }
+      if (req.body?.eShramVerified !== undefined) {
+        updates['welfare.eShramVerified'] = Boolean(req.body.eShramVerified);
+      }
+      if (req.body?.pmJayStatus && ['not_enrolled', 'pending', 'enrolled'].includes(req.body.pmJayStatus)) {
+        updates['welfare.pmJayStatus'] = req.body.pmJayStatus;
+      }
+      const helper = await HelperModel.findByIdAndUpdate(
+        req.params.helperId,
+        { $set: updates },
+        { new: true, runValidators: true },
+      ).populate('user', 'firstName lastName email phone role');
+      if (!helper) return res.status(404).json({ message: 'Helper not found.' });
+      return res.json({ helper: presentHelper(helper) });
+    } catch (error) {
+      loggerImpl.error('updateHelperApprovedServices failed', { helperId: req.params.helperId, error });
+      return res.status(500).json({ message: 'Unable to update Helper services.' });
+    }
+  };
+
+  const updateHelperHeroBadge = async (req, res) => {
+    try {
+      if (invalidId(req.params.helperId)) return res.status(400).json({ message: 'Invalid Helper ID.' });
+      const isOejaHero = Boolean(req.body?.isOejaHero);
+      const heroReason = typeof req.body?.heroReason === 'string' ? req.body.heroReason.trim() : '';
+      const helper = await HelperModel.findOneAndUpdate(
+        { _id: req.params.helperId, verificationStatus: 'Approved' },
+        {
+          $set: {
+            isOejaHero,
+            heroReason: isOejaHero ? heroReason : '',
+            heroApprovedBy: isOejaHero ? req.user._id : null,
+            heroApprovedAt: isOejaHero ? new Date() : null,
+          },
+        },
+        { new: true },
+      ).populate('user', 'firstName lastName email phone role');
+      if (!helper) return res.status(404).json({ message: 'Approved Helper not found.' });
+      return res.json({ helper: presentHelper(helper) });
+    } catch (error) {
+      loggerImpl.error('updateHelperHeroBadge failed', { helperId: req.params.helperId, error });
+      return res.status(500).json({ message: 'Unable to update Oeja Hero badge.' });
     }
   };
 
@@ -154,6 +235,8 @@ export const createAdminHelperHandlers = ({
     getHelperForReview,
     getHelperDocumentReadUrl,
     approveHelper,
+    updateHelperApprovedServices,
+    updateHelperHeroBadge,
     rejectHelper,
   };
 };
@@ -163,4 +246,6 @@ export const listHelpersForReview = defaultHandlers.listHelpersForReview;
 export const getHelperForReview = defaultHandlers.getHelperForReview;
 export const getHelperDocumentReadUrl = defaultHandlers.getHelperDocumentReadUrl;
 export const approveHelper = defaultHandlers.approveHelper;
+export const updateHelperApprovedServices = defaultHandlers.updateHelperApprovedServices;
+export const updateHelperHeroBadge = defaultHandlers.updateHelperHeroBadge;
 export const rejectHelper = defaultHandlers.rejectHelper;

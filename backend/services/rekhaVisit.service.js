@@ -1,14 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
+import Helper from '../models/Helper.js';
 import VisitStep from '../models/VisitStep.js';
-import { appendVisitStep } from './visitStep.service.js';
+import RekhaPayment from '../models/RekhaPayment.js';
+import RekhaOperationsAlert from '../models/RekhaOperationsAlert.js';
+import { appendVisitStep, recordVisitStepDirect } from './visitStep.service.js';
 import { createMeetingCode, decryptMeetingCode, encryptMeetingCode, hashMeetingCode, verifyMeetingCode } from './rekhaMeetingCode.service.js';
 import { withMongoTransaction } from './ledger.service.js';
+import { activateTripCover, deactivateTripCover } from './rekhaInsurance.service.js';
+import { calculateFinalTripBill, getCurrentPricingConfig, getEffectiveHourlyConfig } from './rekhaPricing.service.js';
+import { emitRekhaEvent, notifyRekhaMilestone } from './rekhaNotification.service.js';
+import { REKHA_TRAVEL_MODES } from '../constants/rekha.js';
 
 export const MAX_MEETING_CODE_ATTEMPTS = 5;
 const normalizedRequestId = (value) => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value) ? value : randomUUID();
 const conflict = (message) => Object.assign(new Error(message), { code: 'REKHA_VISIT_CONFLICT' });
+
 export const withVisitTransaction = async (callback) => {
   try {
     const db = mongoose.connection.db;
@@ -51,6 +59,7 @@ export const acceptConfirmedBookingInSession = async ({
     helper: helperId,
     visitStatus: 'assigned',
     assignedAt: occurredAt,
+    workerAcceptedAt: occurredAt,
     meetingCodeHash,
     meetingCodeEncrypted,
     meetingCodeAttempts: 0,
@@ -79,7 +88,7 @@ export const verifyCodeAndCheckIn = async ({
   BookingModel = RekhaBooking, VisitStepModel = VisitStep, transaction = withVisitTransaction,
 }) => transaction(async (session) => {
   const current = await BookingModel.findById(bookingId).select('helper status visitStatus meetingCodeAttempts meetingCodeLockedAt +meetingCodeHash').session(session).lean();
-  if (!current || current.helper?.toString() !== helperId.toString() || current.status !== 'confirmed' || current.visitStatus !== 'assigned') {
+  if (!current || current.helper?.toString() !== helperId.toString() || current.status !== 'confirmed' || !['assigned', 'on_the_way'].includes(current.visitStatus)) {
     throw conflict('This assigned visit is not ready for check-in.');
   }
   if (current.meetingCodeLockedAt || current.meetingCodeAttempts >= MAX_MEETING_CODE_ATTEMPTS) {
@@ -93,7 +102,7 @@ export const verifyCodeAndCheckIn = async ({
     const update = { $inc: { meetingCodeAttempts: 1 } };
     if (nextAttempts >= MAX_MEETING_CODE_ATTEMPTS) update.$set = { meetingCodeLockedAt: occurredAt };
     const changed = await BookingModel.updateOne({
-      _id: bookingId, helper: helperId, status: 'confirmed', visitStatus: 'assigned',
+      _id: bookingId, helper: helperId, status: 'confirmed', visitStatus: current.visitStatus,
       meetingCodeAttempts: current.meetingCodeAttempts, meetingCodeLockedAt: null,
     }, update, { session });
     if (changed.modifiedCount !== 1) throw conflict('Visit state changed; refresh and retry.');
@@ -105,7 +114,7 @@ export const verifyCodeAndCheckIn = async ({
   }
 
   const changed = await BookingModel.updateOne({
-    _id: bookingId, helper: helperId, status: 'confirmed', visitStatus: 'assigned',
+    _id: bookingId, helper: helperId, status: 'confirmed', visitStatus: current.visitStatus,
     meetingCodeHash: current.meetingCodeHash, meetingCodeAttempts: { $lt: MAX_MEETING_CODE_ATTEMPTS }, meetingCodeLockedAt: null,
   }, { $set: { visitStatus: 'checked_in', meetingCodeVerifiedAt: occurredAt, checkedInAt: occurredAt } }, { session });
   if (changed.modifiedCount !== 1) throw conflict('Visit state changed; refresh and retry.');
@@ -134,9 +143,251 @@ export const transitionVisit = async ({
   });
 };
 
+// ── Blueprint 10-Step Live Trip Pipeline + Insurance ON/OFF + Final Bill ─────
+const BLUEPRINT_ALLOWED_FROM = Object.freeze({
+  on_the_way: ['assigned'],
+  met_patient: ['assigned', 'on_the_way', 'checked_in'],
+  at_hospital: ['met_patient', 'checked_in', 'in_progress'],
+  in_queue: ['at_hospital', 'met_patient', 'in_progress'],
+  test_done: ['in_queue', 'at_hospital', 'in_progress'],
+  leaving: ['test_done', 'in_queue', 'at_hospital', 'in_progress'],
+  service_ended: ['leaving', 'test_done', 'at_hospital', 'met_patient', 'in_progress'],
+});
+
+export const advanceBlueprintVisitStatus = async ({
+  bookingId,
+  helperId,
+  actorUserId,
+  targetStatus,
+  gps = null,
+  travelMode = '',
+  vehicleNumber = '',
+  note = '',
+  requestId = null,
+  now = () => new Date(),
+}) => {
+  const allowedPrevious = BLUEPRINT_ALLOWED_FROM[targetStatus];
+  if (!allowedPrevious) {
+    throw Object.assign(new Error(`Unsupported visit status: ${targetStatus}`), { code: 'INVALID_VISIT_TRANSITION' });
+  }
+
+  const booking = await RekhaBooking.findOne({ _id: bookingId, helper: helperId, status: 'confirmed' });
+  if (!booking) throw conflict('Active assigned booking not found for this worker.');
+  if (!allowedPrevious.includes(booking.visitStatus)) {
+    throw conflict(`Cannot move from "${booking.visitStatus}" to "${targetStatus}".`);
+  }
+
+  const occurredAt = now();
+  const updates = { visitStatus: targetStatus };
+  if (gps && Number.isFinite(gps.lat) && Number.isFinite(gps.lng)) {
+    updates['tripTimer.lastKnownGps'] = { lat: gps.lat, lng: gps.lng, updatedAt: occurredAt };
+  }
+
+  // Blueprint Slide 3 & 8: Met patient -> log travel mode & vehicle #, start live timer, turn Insurance COVER ON
+  if (targetStatus === 'met_patient') {
+    const resolvedTravelMode = travelMode || booking.preferredTravelMode || 'cab';
+    if (!REKHA_TRAVEL_MODES.includes(resolvedTravelMode)) {
+      throw Object.assign(new Error('Valid travel mode (cab, auto, ambulance, own_vehicle) is required.'), { code: 'INVALID_TRAVEL_MODE' });
+    }
+    updates.travelLog = {
+      mode: resolvedTravelMode,
+      vehicleNumber: String(vehicleNumber || '').trim().toUpperCase(),
+      paidDirectlyByFamily: true,
+      loggedAt: occurredAt,
+      loggedBy: actorUserId,
+    };
+    updates['tripTimer.startedAt'] = booking.tripTimer?.startedAt || occurredAt;
+    updates.visitStartedAt = booking.visitStartedAt || occurredAt;
+    updates.checkedInAt = booking.checkedInAt || occurredAt;
+    updates.insurance = await activateTripCover({ booking, helperId, now: occurredAt });
+  }
+
+  // Blueprint Slide 4 & 8: Service ended -> stop timer, turn Insurance COVER OFF, generate itemized final bill
+  if (targetStatus === 'service_ended') {
+    const startedAt = booking.tripTimer?.startedAt || booking.visitStartedAt || occurredAt;
+    const elapsedMinutes = Math.max(1, Math.ceil((occurredAt.getTime() - new Date(startedAt).getTime()) / 60_000));
+    updates['tripTimer.startedAt'] = startedAt;
+    updates['tripTimer.endedAt'] = occurredAt;
+    updates['tripTimer.elapsedMinutes'] = elapsedMinutes;
+    updates.completedAt = occurredAt;
+    updates.insurance = await deactivateTripCover({ booking, now: occurredAt });
+
+    const currentConfig = await getCurrentPricingConfig().catch(() => null);
+    const capturedPayments = await RekhaPayment.find({ booking: booking._id, captureState: 'captured' }).lean().catch(() => []);
+    const upfrontPaidPaise = capturedPayments.reduce((sum, p) => sum + (p.capturedAmountPaise || 0), 0)
+      || booking.priceSnapshot?.totalAmountPaise
+      || 0;
+    const bookedHours = booking.expectedHours || Math.max(1, Math.round((booking.durationMinutes || 60) / 60));
+
+    const bill = calculateFinalTripBill({
+      bookedHours,
+      startedAt,
+      endedAt: occurredAt,
+      offsetMinutes: booking.slotOffsetMinutes ?? 330,
+      addons: booking.addons || [],
+      upfrontPaidPaise,
+      includeTripProtectionFee: booking.priceSnapshot?.pricingModel === 'hourly_v2',
+      config: currentConfig,
+    });
+
+    updates.finalBill = {
+      computedAt: occurredAt,
+      ...bill,
+    };
+
+    await Helper.updateOne(
+      { _id: helperId },
+      { $inc: { completedTripsCount: 1 }, $set: { activeShiftBooking: null } },
+    ).catch(() => {});
+  }
+
+  const updated = await RekhaBooking.findByIdAndUpdate(
+    booking._id,
+    { $set: updates },
+    { new: true },
+  ).lean();
+
+  await recordVisitStepDirect({
+    bookingId: booking._id,
+    step: targetStatus,
+    actorUserId,
+    actorRole: 'Helper',
+    requestId: normalizedRequestId(requestId),
+    occurredAt,
+    gps,
+    note,
+  });
+
+  await notifyRekhaMilestone({
+    booking: updated,
+    step: targetStatus,
+    gps,
+    extra: {
+      insurance: updated.insurance,
+      travelLog: updated.travelLog,
+      tripTimer: updated.tripTimer,
+      finalBill: updated.finalBill,
+    },
+  });
+
+  return updated;
+};
+
+export const updateWorkerTripLocation = async ({ bookingId, helperId, lat, lng }) => {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw Object.assign(new Error('Valid latitude and longitude are required.'), { code: 'INVALID_GPS' });
+  }
+  const updatedAt = new Date();
+  const booking = await RekhaBooking.findOneAndUpdate(
+    { _id: bookingId, helper: helperId, status: 'confirmed' },
+    { $set: { 'tripTimer.lastKnownGps': { lat, lng, updatedAt } } },
+    { new: true },
+  ).lean();
+  if (!booking) throw conflict('Active booking not found for GPS update.');
+
+  await Helper.updateOne({ _id: helperId }, { $set: { currentLocation: { lat, lng, updatedAt } } }).catch(() => {});
+
+  emitRekhaEvent({
+    bookingId: String(booking._id),
+    userIds: [booking.bookedBy],
+    event: 'rekha:location_update',
+    payload: { bookingId: String(booking._id), lat, lng, updatedAt: updatedAt.toISOString() },
+    notifyOps: true,
+  });
+
+  return { bookingId: booking._id, lat, lng, updatedAt };
+};
+
+/**
+ * Blueprint Slide 2, 6, 11: Worker accept window cancellation rule.
+ *   0–4 minutes after accepting -> Free cancel.
+ *   After 4 minutes -> 4 hours' pay deducted from worker earnings!
+ */
+export const cancelAcceptedJobByWorker = async ({
+  bookingId,
+  helperId,
+  actorUserId,
+  reason = '',
+  now = () => new Date(),
+}) => {
+  const booking = await RekhaBooking.findOne({
+    _id: bookingId,
+    helper: helperId,
+    status: 'confirmed',
+    visitStatus: { $in: ['assigned', 'on_the_way'] },
+  });
+  if (!booking) {
+    throw conflict('Assigned booking cannot be cancelled in its current state.');
+  }
+
+  const occurredAt = now();
+  const acceptedAt = booking.workerAcceptedAt || booking.assignedAt || occurredAt;
+  const minutesSinceAccept = (occurredAt.getTime() - new Date(acceptedAt).getTime()) / 60_000;
+
+  const currentConfig = await getCurrentPricingConfig().catch(() => null);
+  const hc = getEffectiveHourlyConfig(currentConfig);
+  const freeWindowMinutes = hc.workerFreeCancelWindowMinutes || 4;
+  const withinFreeWindow = minutesSinceAccept <= freeWindowMinutes;
+
+  const penaltyHours = withinFreeWindow ? 0 : (hc.workerLateCancelPenaltyHours || 4);
+  const penaltyPaise = penaltyHours * hc.upToThreeHoursDayPaise; // e.g., 4 × ₹100 = ₹400
+
+  booking.helper = null;
+  booking.visitStatus = 'unassigned';
+  booking.assignmentState = 'pending';
+  booking.assignmentNextActionAt = occurredAt;
+  booking.workerAcceptedAt = null;
+  await booking.save();
+
+  if (penaltyPaise > 0) {
+    await Helper.updateOne({ _id: helperId }, { $inc: { penaltyBalancePaise: penaltyPaise } });
+  }
+
+  await recordVisitStepDirect({
+    bookingId: booking._id,
+    step: 'worker_cancelled_accepted',
+    actorUserId,
+    actorRole: 'Helper',
+    requestId: randomUUID(),
+    occurredAt,
+    note: withinFreeWindow
+      ? `Worker cancelled within ${freeWindowMinutes}-min free window. ${reason}`.trim()
+      : `Worker cancelled after ${Math.round(minutesSinceAccept)} min — ${penaltyHours} hrs pay (₹${penaltyPaise / 100}) deducted. ${reason}`.trim(),
+  });
+
+  await RekhaOperationsAlert.create({
+    booking: booking._id,
+    type: 'ASSIGNMENT_OFFERS_EXHAUSTED',
+    requestId: `worker-cancel:${booking._id}:${occurredAt.getTime()}`,
+    offerCount: booking.assignmentOfferCount || 1,
+    occurredAt,
+  }).catch(() => {});
+
+  emitRekhaEvent({
+    bookingId: String(booking._id),
+    userIds: [booking.bookedBy],
+    event: 'rekha:worker_cancelled',
+    payload: {
+      bookingId: String(booking._id),
+      withinFreeWindow,
+      penaltyPaise,
+      message: 'Assigned worker cancelled. Choose a replacement worker or wait for Ops reassignment.',
+    },
+    notifyOps: true,
+  });
+
+  return {
+    cancelled: true,
+    withinFreeWindow,
+    minutesSinceAccept: Math.round(minutesSinceAccept * 10) / 10,
+    penaltyHours,
+    penaltyPaise,
+  };
+};
+
 export const getAuthorizedPatientMeetingCode = async ({ bookingId, patientIds, BookingModel = RekhaBooking }) => {
   if (!mongoose.isValidObjectId(bookingId)) return null;
-  const booking = await BookingModel.findOne({ _id: bookingId, patient: { $in: patientIds }, status: 'confirmed', visitStatus: { $in: ['assigned', 'checked_in', 'in_progress', 'completed'] } })
+  const booking = await BookingModel.findOne({ _id: bookingId, patient: { $in: patientIds }, status: 'confirmed', visitStatus: { $in: ['assigned', 'on_the_way', 'met_patient', 'checked_in', 'at_hospital', 'in_queue', 'in_progress', 'test_done', 'leaving', 'service_ended', 'completed'] } })
     .select('+meetingCodeEncrypted visitStatus helper').lean();
   if (!booking?.helper || !booking.meetingCodeEncrypted) return null;
   return { meetingCode: decryptMeetingCode(booking.meetingCodeEncrypted), visitStatus: booking.visitStatus };

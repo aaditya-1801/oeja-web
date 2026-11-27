@@ -60,6 +60,29 @@ import RadiologyPortalPage from "../pages/OejaScan/RadiologyPortalPage";
 import AdminOejaScanPage from "../pages/OejaScan/AdminOejaScanPage";
 
 import SharedVault from "../pages/Share/SharedVault";
+import AdminHome from '../pages/AdminDashboard/AdminHome';
+import AdminDoctorVerification from '../pages/AdminDashboard/AdminDoctorVerification';
+
+// Home Page
+import LandingPage from '../pages/Home/LandingPage';
+import TeamPage from '../pages/Team/TeamPage';          
+import CareersPage from '../pages/Careers/CareersPage'; 
+import ResearchPage from '../pages/Research/ResearchPage';
+import HelperRegister from '../pages/Auth/HelperRegister';
+import HelperHome from '../pages/HelperDashboard/HelperHome';
+import AdminHelperReview from '../pages/AdminDashboard/AdminHelperReview';
+import AdminRekhaHospitals from '../pages/AdminDashboard/AdminRekhaHospitals';
+import AdminRekhaBookings from '../pages/AdminDashboard/AdminRekhaBookings';
+import AdminRekhaRefunds from '../pages/AdminDashboard/AdminRekhaRefunds';
+import AdminRekhaOpsDesk from '../pages/AdminDashboard/AdminRekhaOpsDesk';
+import RekhaBookingPage from '../pages/PatientDashboard/RekhaBookingPage';
+import RekhaBookingsPage from '../pages/PatientDashboard/RekhaBookingsPage';
+import RekhaBookingDetailsPage from '../pages/PatientDashboard/RekhaBookingDetailsPage';
+import ScanIntakePage from '../pages/OejaScan/ScanIntakePage';
+import ScanCaseHubPage from '../pages/OejaScan/ScanCaseHubPage';
+import ScanReportPage from '../pages/OejaScan/ScanReportPage';
+import RadiologyPortalPage from '../pages/OejaScan/RadiologyPortalPage';
+import AdminOejaScanPage from '../pages/OejaScan/AdminOejaScanPage';
 
 const AppRoutes = () => {
   return (
@@ -143,6 +166,7 @@ const AppRoutes = () => {
             element={<AdminRekhaBookings />}
           />
           <Route path="/admin/rekha-refunds" element={<AdminRekhaRefunds />} />
+          <Route path="/admin/rekha-ops" element={<AdminRekhaOpsDesk />} />
         </Route>
 
         {/* Partner Routes */}
