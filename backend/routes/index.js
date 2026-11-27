@@ -20,6 +20,7 @@ import aiAnalysisRoutes from './aiAnalysis.routes.js';
 import helperRoutes from './helper.routes.js';
 import hospitalRoutes from './hospital.routes.js';
 import rekhaRoutes from './rekha.routes.js';
+import shareRoutes from './share.routes.js';
 
 // OejaScan Platform Routes
 import scanRoutes from './scan.routes.js';
@@ -52,6 +53,8 @@ router.use('/appointments', appointmentRoutes);
 router.use('/medical-records', medicalRecordRoutes);
 
 router.use('/vault', vaultRoutes);
+//4: public, OTP-protected Vault sharing
+router.use('/share', shareRoutes);
 
 router.use('/lab-reports', labReportRoutes);
 router.use('/reviews', reviewRoutes);

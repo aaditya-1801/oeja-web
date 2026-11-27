@@ -51,6 +51,26 @@ export class S3StorageAdapter {
     return true;
   }
 
+  // Upload an existing file buffer directly to MinIO.
+  async putObject(key, body, contentType) {
+    const { client, bucket } = this.#getConfig();
+
+    if (!key || !body) {
+      throw new Error('Object key and file body are required');
+    }
+
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType || 'application/octet-stream',
+      })
+    );
+
+    return key;
+  }
+
   async putUrl(key, contentType, ttl = 300) {
     const { client, bucket } = this.#getConfig();
 

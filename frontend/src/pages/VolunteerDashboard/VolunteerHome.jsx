@@ -1,7 +1,17 @@
-import { useEffect, useState } from 'react';
+
+import { createElement, useEffect, useState } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
-import { Loader2, MapPin, ShieldCheck, Radio, Bell, MessageSquare, Mail, AlertTriangle } from 'lucide-react';
+import {
+  Loader2,
+  MapPin,
+  ShieldCheck,
+  Radio,
+  Bell,
+  MessageSquare,
+  Mail,
+  AlertTriangle
+} from 'lucide-react';
 
 const VolunteerHome = () => {
   const [loading, setLoading] = useState(true);
@@ -111,7 +121,6 @@ const VolunteerHome = () => {
     <div className="flex bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
       <Sidebar />
       <div className="relative flex-1 overflow-hidden">
-        {/* Same layered blue background treatment as Doctor / Partner dashboards */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
@@ -121,7 +130,7 @@ const VolunteerHome = () => {
             {/* Header */}
             <div>
               <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-4xl font-bold text-[#07112e]">
-                Volunteer <span className="text-4xl font-bold text-[#07112e]" >Operations</span>
+                Volunteer <span className="text-4xl font-bold text-[#07112e]">Operations</span>
               </h1>
               <p className="mt-2 text-[#49617f] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
                 Control your emergency availability, channels, and location.
@@ -175,13 +184,15 @@ const VolunteerHome = () => {
                 <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-3" style={{ fontFamily: "'DM Sans', sans-serif" }}>
                   Notification Channels
                 </p>
+
                 <div className="flex flex-wrap gap-3 mb-8">
                   {[
                     { key: 'inAppEnabled', label: 'In-App', icon: Bell },
                     { key: 'smsEnabled', label: 'SMS', icon: MessageSquare },
                     { key: 'emailEnabled', label: 'Email', icon: Mail },
-                  ].map(({ key, label, icon: Icon }) => {
+                  ].map(({ key, label, icon }) => {
                     const active = profile?.notificationPreferences?.[key];
+
                     return (
                       <button
                         key={key}
@@ -196,7 +207,7 @@ const VolunteerHome = () => {
                           color: active ? '#0047ab' : '#60748f',
                         }}
                       >
-                        <Icon className="w-3.5 h-3.5" />
+                        {createElement(icon, { className: 'w-3.5 h-3.5' })}
                         {label}: {active ? 'On' : 'Off'}
                       </button>
                     );
@@ -206,6 +217,7 @@ const VolunteerHome = () => {
                 <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-3" style={{ fontFamily: "'DM Sans', sans-serif" }}>
                   Location (longitude, latitude)
                 </p>
+
                 <div className="flex flex-col sm:flex-row gap-3">
                   <div className="relative flex-1">
                     <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -217,6 +229,7 @@ const VolunteerHome = () => {
                       style={{ borderColor: '#cfe0f3', fontFamily: "'DM Sans', sans-serif" }}
                     />
                   </div>
+
                   <button
                     type="button"
                     onClick={updateLocation}
@@ -263,9 +276,13 @@ const VolunteerHome = () => {
                     >
                       <AlertTriangle className="w-3 h-3" /> {assignment.status}
                     </span>
+
                     <p className="text-[#07112e] font-semibold text-sm">{assignment.resolvedAddress}</p>
+
                     {assignment.medicalSummary && (
-                      <p className="mt-2 text-sm text-[#49617f]">Medical Summary: {assignment.medicalSummary}</p>
+                      <p className="mt-2 text-sm text-[#49617f]">
+                        Medical Summary: {assignment.medicalSummary}
+                      </p>
                     )}
                   </div>
 
@@ -279,6 +296,7 @@ const VolunteerHome = () => {
                     >
                       Acknowledge
                     </button>
+
                     <button
                       type="button"
                       onClick={() => respondToEmergency('accept')}
@@ -288,6 +306,7 @@ const VolunteerHome = () => {
                     >
                       <ShieldCheck className="w-3.5 h-3.5" /> Accept
                     </button>
+
                     <button
                       type="button"
                       onClick={() => respondToEmergency('decline')}
@@ -297,6 +316,7 @@ const VolunteerHome = () => {
                     >
                       Decline
                     </button>
+
                     <button
                       type="button"
                       onClick={() => respondToEmergency('close')}
