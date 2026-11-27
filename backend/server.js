@@ -9,7 +9,7 @@ import connectDB from './config/db.js';
 import { startPrivateObjectCleanupWorker } from './services/privateObjectCleanup.service.js';
 import { startRekhaBookingExpiryWorker } from './services/rekhaBookingExpiry.service.js';
 import { startHospitalAuditOutboxWorker } from './services/rekhaAdminAuditOutbox.service.js';
-import { processPendingRekhaWebhooks } from './services/rekhaPayment.service.js';
+import { startRekhaWebhookWorker } from './services/rekhaPayment.service.js';
 import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer.service.js';
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
 import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
@@ -62,8 +62,7 @@ startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
 startRekhaRefundWorker();
 startOejaScanLifecycleWorker();
-const webhookWorker = setInterval(() => processPendingRekhaWebhooks().catch((error) => logger.error('Rekha webhook worker failed', { code: error.code, errorName: error.name })), Number(process.env.REKHA_WEBHOOK_WORKER_INTERVAL_MS) || 5000);
-webhookWorker.unref();
+startRekhaWebhookWorker();
 
 const app = express();
 app.disable('x-powered-by');
