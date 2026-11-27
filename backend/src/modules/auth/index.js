@@ -11,6 +11,7 @@ import { OtpStore } from './otp.store.js';
 import { SessionService } from './session.service.js';
 import { RefreshToken, AuthAudit } from './models.js';
 import { createAuthRouter } from './auth.routes.js';
+import { createDevResilientRedis } from './dev.redis.js';
 
 export function createAuthModule(env = process.env) {
     for (const key of ['OTP_SECRET', 'JWT_ACCESS_SECRET', 'REDIS_URL']) {
@@ -48,20 +49,24 @@ export function createAuthModule(env = process.env) {
             }
         }
     );
+    const isProduction = env.NODE_ENV === 'production' || env.APP_ENV === 'production';
+    const authRedis = isProduction ? redis : createDevResilientRedis(redis);
+
     const otpStore = new OtpStore(
-        redis, 
+        authRedis, 
         sms, 
         env.OTP_SECRET
     );
 
     const sessions = new SessionService();
     const router = createAuthRouter({ 
-        redis, 
+        redis: authRedis, 
         otpStore, 
         sessions, 
+        sms,
         dummyPasswordHash: bcrypt.hashSync(opaqueToken(), 12) 
     });
-    return { router, redis, sms };
+    return { router, redis: authRedis, sms };
 }
 
 export async function initializeAuthDatabase() {

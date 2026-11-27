@@ -12,6 +12,7 @@ import { startHospitalAuditOutboxWorker } from './services/rekhaAdminAuditOutbox
 import { processPendingRekhaWebhooks } from './services/rekhaPayment.service.js';
 import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer.service.js';
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
+import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
 import abdmCallbackRoutes from './routes/abdmCallback.routes.js';
@@ -61,6 +62,7 @@ startRekhaBookingExpiryWorker();
 startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
 startRekhaRefundWorker();
+startOejaScanLifecycleWorker();
 const webhookWorker = setInterval(() => processPendingRekhaWebhooks().catch((error) => logger.error('Rekha webhook worker failed', { code: error.code, errorName: error.name })), Number(process.env.REKHA_WEBHOOK_WORKER_INTERVAL_MS) || 5000);
 webhookWorker.unref();
 

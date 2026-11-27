@@ -26,6 +26,7 @@ const Login = () => {
       case 'Partner': navigate('/partner/dashboard'); break;
       case 'Volunteer': navigate('/volunteer/dashboard'); break;
       case 'Helper': navigate('/rekha/helper'); break;
+      case 'Researcher': navigate('/research/datasets'); break;
       default: navigate('/');
     }
   };
@@ -88,8 +89,12 @@ const Login = () => {
         try {
           const { data } = await api.post('/auth/phone/staff/login', formData);
           setStaffChallengeToken(data.challengeToken);
-          setStaffOtp('');
-          setNotice('A verification code was sent to the phone number on your staff account.');
+          setStaffOtp(data.devOtp || '');
+          setNotice(
+            data.devOtp
+              ? `A verification code was sent to your staff phone. Dev OTP: ${data.devOtp}`
+              : 'A verification code was sent to the phone number on your staff account.'
+          );
         } catch (challengeError) {
           setError(challengeError.response?.data?.message || 'Staff sign-in is temporarily unavailable. Please try again.');
         }

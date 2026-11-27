@@ -19,14 +19,39 @@ const careContextSchema = new mongoose.Schema(
       required: true,
       unique: true,
       index: true,
-    }, // e.g. 'CC-OS-20431'
+    },
     display: {
       type: String,
-      required: true, // e.g. 'Chest X-Ray Consultation & Radiology Report'
+      required: true,
     },
     hipId: {
       type: String,
       default: 'IN-HIP-OEJA-01',
+    },
+    abhaAddress: {
+      type: String,
+      default: '',
+    },
+    abhaNumber: {
+      type: String,
+      default: '',
+    },
+    abdmMilestone: {
+      type: String,
+      enum: ['M1', 'M2', 'M3'],
+      default: 'M2',
+    },
+    fhirResourceType: {
+      type: String,
+      default: 'DiagnosticReport',
+    },
+    fhirResourceId: {
+      type: String,
+      default: '',
+    },
+    fhirBundle: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
     },
     linkToken: {
       type: String,
@@ -40,9 +65,22 @@ const careContextSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    revokedAt: {
+      type: Date,
+    },
+    // Per-view patient approval log when an external doctor requests to view via ABHA
+    doctorViewApprovals: [
+      {
+        doctorName: { type: String },
+        doctorHprId: { type: String },
+        requestedAt: { type: Date, default: Date.now },
+        status: { type: String, enum: ['pending', 'approved', 'denied'], default: 'pending' },
+        decidedAt: { type: Date },
+      },
+    ],
   },
   { timestamps: true }
 );
 
-const CareContext = mongoose.model('CareContext', careContextSchema);
+const CareContext = mongoose.models.CareContext || mongoose.model('CareContext', careContextSchema);
 export default CareContext;

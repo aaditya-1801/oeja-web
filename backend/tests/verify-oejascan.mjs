@@ -30,6 +30,16 @@ import Doctor from '../models/Doctor.js';
 import CareContext from '../models/CareContext.js';
 import User from '../models/User.js';
 import AuditLog from '../models/AuditLog.js';
+import Patient from '../models/Patient.js';
+import PatientFamilyAccess from '../models/PatientFamilyAccess.js';
+import ScanConfig from '../models/ScanConfig.js';
+import ScanConsentPolicy from '../models/ScanConsentPolicy.js';
+import ScanIdentityVault from '../models/ScanIdentityVault.js';
+import ScanAuditEvent from '../models/ScanAuditEvent.js';
+import RadiologistProfile from '../models/RadiologistProfile.js';
+import ScanOpsTask from '../models/ScanOpsTask.js';
+import ScanComplaint from '../models/ScanComplaint.js';
+import ScanResearchWithdrawal from '../models/ScanResearchWithdrawal.js';
 
 // Import Services & Controllers
 import storageService from '../services/storage.service.js';
@@ -259,6 +269,16 @@ const allModels = [
   [Doctor, 'Doctor'],
   [User, 'User'],
   [AuditLog, 'AuditLog'],
+  [Patient, 'Patient'],
+  [PatientFamilyAccess, 'PatientFamilyAccess'],
+  [ScanConfig, 'ScanConfig'],
+  [ScanConsentPolicy, 'ScanConsentPolicy'],
+  [ScanIdentityVault, 'ScanIdentityVault'],
+  [ScanAuditEvent, 'ScanAuditEvent'],
+  [RadiologistProfile, 'RadiologistProfile'],
+  [ScanOpsTask, 'ScanOpsTask'],
+  [ScanComplaint, 'ScanComplaint'],
+  [ScanResearchWithdrawal, 'ScanResearchWithdrawal'],
 ];
 
 allModels.forEach(([model, name]) => patchModelForTesting(model, name));

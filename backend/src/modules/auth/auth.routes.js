@@ -19,8 +19,14 @@ export function readRefreshCookie(header) {
   return OPAQUE_TOKEN.test(token) ? token : null;
 }
 
-export function createAuthRouter({ redis, otpStore, sessions, dummyPasswordHash }) {
+export function createAuthRouter({ redis, otpStore, sessions, sms, dummyPasswordHash }) {
   const router = express.Router();
+  const latestDevOtpFor = (phone) => {
+    if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') return undefined;
+    if (!sms || sms.driver !== 'console' || typeof sms.getDevInbox !== 'function') return undefined;
+    const entries = sms.getDevInbox().filter(entry => entry.phone === phone);
+    return entries.length ? entries[entries.length - 1].otp : undefined;
+  };
   const run = handler => async (req, res, next) => {
     try {
       // Apply only to the new endpoints. Existing access-token validation never
@@ -44,7 +50,12 @@ export function createAuthRouter({ redis, otpStore, sessions, dummyPasswordHash 
     // Deliberately no user lookup: identical send behavior for known, unknown
     // and staff phones. A patient code can never authenticate a staff account.
     await otpStore.send(phone, req.ip);
-    res.status(200).json({ success: true, message: 'If valid, OTP sent successfully' });
+    const devOtp = latestDevOtpFor(phone);
+    res.status(200).json({
+      success: true,
+      message: 'If valid, OTP sent successfully',
+      ...(devOtp ? { devOtp } : {}),
+    });
   }));
 
   router.post('/otp/verify', run(async (req, res) => {
@@ -89,7 +100,13 @@ export function createAuthRouter({ redis, otpStore, sessions, dummyPasswordHash 
     const phone = canonicalPhone(user.phone);
     await redis.set(`staff:challenge:${challengeHash}`, JSON.stringify({ userId: String(user._id), phone }), 'EX', 300);
     await otpStore.send(phone, req.ip, 'staff', challengeHash);
-    res.status(200).json({ success: true, challengeToken, expiresIn: 300 });
+    const devOtp = latestDevOtpFor(phone);
+    res.status(200).json({
+      success: true,
+      challengeToken,
+      expiresIn: 300,
+      ...(devOtp ? { devOtp } : {}),
+    });
   }));
 
   router.post('/staff/otp', run(async (req, res) => {

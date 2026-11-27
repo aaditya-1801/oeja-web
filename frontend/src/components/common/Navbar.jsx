@@ -96,6 +96,7 @@ const Navbar = () => {
             case 'Admin': return '/admin/dashboard';
             case 'Partner': return '/partner/dashboard';
             case 'Helper': return '/rekha/helper';
+            case 'Researcher': return '/research/datasets';
             default: return '/';
         }
     };

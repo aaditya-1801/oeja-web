@@ -65,10 +65,14 @@ export default function PhoneLogin() {
     }
     inFlight.current = true; setBusy(true); setError(''); setNotice('');
     try {
-      await api.post('/auth/phone/otp/send', { phone: normalized });
-      setSentPhone(normalized); setOtp(''); setStep('code');
+      const { data } = await api.post('/auth/phone/otp/send', { phone: normalized });
+      setSentPhone(normalized); setOtp(data?.devOtp || ''); setStep('code');
       setResendAt(Date.now() + 30000); setExpiresAt(Date.now() + 300000); setNow(Date.now());
-      setNotice('Code requested. Check your messages for the six-digit code.');
+      setNotice(
+        data?.devOtp
+          ? `Code requested. Local Dev OTP: ${data.devOtp}`
+          : 'Code requested. Check your messages for the six-digit code.'
+      );
       input.current?.focus();
     } catch (failure) { showFailure(failure); }
     finally { inFlight.current = false; setBusy(false); }

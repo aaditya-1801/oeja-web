@@ -8,10 +8,31 @@ import { opaqueToken, sha256, signAccess, STAFF_ROLES } from './crypto.js';
 import { generateUniqueOejaId } from './utils/oejaId.generator.js';
 import { canonicalPhone } from './phone.js';
 
+import logger from '../../../utils/logger.js';
+
 export const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
-const transaction = callback => mongoose.connection.transaction(callback, {
-  readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary',
-});
+let standaloneFallbackWarned = false;
+const isStandaloneTransactionError = (error) =>
+  error?.code === 20 ||
+  /Transaction numbers are only allowed on a replica set/i.test(String(error?.message || ''));
+
+const transaction = async (callback) => {
+  try {
+    return await mongoose.connection.transaction(callback, {
+      readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary',
+    });
+  } catch (error) {
+    const isProduction = process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production';
+    if (!isProduction && isStandaloneTransactionError(error)) {
+      if (!standaloneFallbackWarned) {
+        standaloneFallbackWarned = true;
+        logger.warn('Standalone MongoDB detected in development — running auth session operation without replica-set transaction.');
+      }
+      return callback(undefined);
+    }
+    throw error;
+  }
+};
 const allowed = (user, mfa) => {
   if (!user || !user.isActive || user.status !== 'Approved' || (STAFF_ROLES.has(user.role) && !mfa)) {
     throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
