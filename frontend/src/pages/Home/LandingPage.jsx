@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import Footer from '../../components/common/Footer';
@@ -36,13 +36,6 @@ export default function LandingPage() {
     { emoji: '🤖', tag: 'ARTIFICIAL INTELLIGENCE', title: 'Screening & Triage System & Routing', desc: 'AI-powered multi-disease detection and symptom routing', bg: 'linear-gradient(145deg,#081a52,#0d2d89)' },
     { emoji: '🤝', tag: 'HUMAN NETWORK', title: 'Verified Care Volunteers', desc: 'Police-verified, background-checked caregivers across India', bg: 'linear-gradient(145deg,#1565c0,#0d47a1)' },
     { emoji: '📋', tag: 'HEALTHTECH PLATFORM', title: 'ABHA-Linked Records', desc: 'Patients, doctors, hospitals — one connected system', bg: 'linear-gradient(145deg,#18a999,#0d9488)' },
-  ];
-
-  const products = [
-    { num: '01', name: 'OejaSymp', sub: 'AI Screening & Triage', desc: 'Multi-language symptom analysis that routes patients to the right department using NLP trained on Indian healthcare data.', color: '#0047ab' },
-    { num: '02', name: 'OejaScan', sub: 'Medical Imaging AI', desc: 'Deep learning models for brain tumour detection, chest X-ray analysis, and retinal screening with explainable Grad-CAM outputs.', color: '#0d9488' },
-    { num: '03', name: 'OejaRekha', sub: 'Verified Volunteer Network', desc: 'Police-verified care volunteers matched to patients in need. Bridging the last mile between healthcare and underserved communities.', color: '#7c3aed' },
-    { num: '04', name: 'OejaVault', sub: 'ABHA Health Records', desc: 'Patient-controlled, ABHA-linked health records accessible by any authorised provider. One record, lifetime continuity.', color: '#c9a84c' },
   ];
 
   const mission = [

@@ -27,7 +27,7 @@ const SharedVault = () => {
   const [otpSent, setOtpSent] = useState(false);
   const [verified, setVerified] = useState(false);
 
-  const [shareSession, setShareSession] = useState('');
+  const [, setShareSession] = useState('');
   const [records, setRecords] = useState([]);
   const [remainingOpens, setRemainingOpens] = useState(null);
 

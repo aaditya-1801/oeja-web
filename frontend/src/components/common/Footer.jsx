@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+
 
 const OejaLogo = () => (
     <img
@@ -14,7 +14,6 @@ const OejaLogo = () => (
 );
 
 const Footer = () => {
-    const { isAuthenticated, role } = useSelector((state) => state.auth);
     const navigate = useNavigate();
     const location = useLocation();
     const isHomePage = location.pathname === '/';

@@ -8,28 +8,52 @@ const accessGrantSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+
     doctor: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Doctor",
       required: true,
       index: true,
     },
+
     scope: [
       {
         type: String,
         enum: ["Report", "Prescription", "Lab", "Discharge", "Bill", "Photo"],
       },
     ],
+
     status: {
       type: String,
       enum: ["pending", "active", "denied", "revoked", "expired"],
       default: "pending",
       required: true,
     },
-    requestedDays: { type: Number, required: true, min: 1, max: 365 },
-    expiresAt: { type: Date },
-    revokedAt: { type: Date },
-    respondedAt: { type: Date },
+
+    requestedDays: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 365,
+    },
+
+    expiresAt: {
+      type: Date,
+    },
+
+    revokedAt: {
+      type: Date,
+    },
+
+    respondedAt: {
+      type: Date,
+    },
+
+    legacyAccessId: {
+      type: mongoose.Schema.Types.ObjectId,
+      unique: true,
+      sparse: true,
+    },
   },
   { timestamps: true },
 );
