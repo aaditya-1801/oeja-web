@@ -31,6 +31,49 @@ const Login = () => {
     }
   };
 
+  const isReturnPathAllowedForRole = (path, role) => {
+    if (!path || !path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return false;
+    if (path.startsWith('/login') || path.startsWith('/register') || path.startsWith('/unauthorized')) return false;
+    if (path.startsWith('/patient')) return role === 'Patient';
+    if (path.startsWith('/doctor')) return role === 'Doctor';
+    if (path.startsWith('/admin')) return role === 'Admin';
+    if (path.startsWith('/partner')) return role === 'Partner';
+    if (path.startsWith('/volunteer')) return role === 'Volunteer';
+    if (path.startsWith('/rekha/helper')) return role === 'Helper';
+    if (path.startsWith('/radiology')) return role === 'Doctor' || role === 'Admin';
+    if (path.startsWith('/research/datasets')) return role === 'Researcher' || role === 'Admin';
+    return true;
+  };
+
+  const navigateAfterLogin = (user) => {
+    const returnTo = sessionStorage.getItem('auth:returnTo');
+    if (returnTo) sessionStorage.removeItem('auth:returnTo');
+    if (isReturnPathAllowedForRole(returnTo, user.role)) {
+      navigate(returnTo, { replace: true });
+      return;
+    }
+    navigateForRole(user);
+  };
+
+  const formatStaffAuthError = (err, fallback) => {
+    const data = err.response?.data;
+    const waitMs = Number(data?.retryAfter) || Number(err.response?.headers?.['retry-after']) * 1000 || 0;
+    const waitSeconds = Math.max(1, Math.ceil(waitMs / 1000));
+    if (data?.code === 'OTP_COOLDOWN') {
+      return `A verification code was recently sent. Please wait ${waitSeconds}s and try again.`;
+    }
+    if (data?.code === 'OTP_LOCKED') {
+      return 'Too many incorrect verification attempts. Please wait before trying again.';
+    }
+    if (data?.code === 'OTP_RATE_LIMITED' || data?.code === 'STAFF_RATE_LIMITED') {
+      return 'Too many sign-in attempts. Please wait a little while before trying again.';
+    }
+    if (data?.code === 'OTP_INVALID') {
+      return 'That verification code is incorrect or has expired. Please try again.';
+    }
+    return data?.message || fallback;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (staffChallengeToken && !/^\d{6}$/.test(staffOtp)) {
@@ -48,17 +91,12 @@ const Login = () => {
         });
         dispatch(setPhoneCredentials(data));
         setStaffChallengeToken('');
-        const returnTo = sessionStorage.getItem('auth:returnTo');
-        if (returnTo?.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\')) {
-          sessionStorage.removeItem('auth:returnTo');
-          navigate(returnTo, { replace: true });
-          return;
-        }
-        navigateForRole(data.user);
+        navigateAfterLogin(data.user);
         return;
       }
 
-      const response = await api.post('/auth/login', formData);
+      const payload = { ...formData, email: formData.email.trim() };
+      const response = await api.post('/auth/login', payload);
       const token = response.data.token;
       const user = response.data.user ? response.data.user : response.data;
 
@@ -77,17 +115,12 @@ const Login = () => {
 
       dispatch(setCredentials({ user, token, refreshToken: response.data.refreshToken }));
       localStorage.setItem('token', token);
-      const returnTo = sessionStorage.getItem('auth:returnTo');
-      if (returnTo?.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\')) {
-        sessionStorage.removeItem('auth:returnTo');
-        navigate(returnTo, { replace: true });
-        return;
-      }
-      navigateForRole(user);
+      navigateAfterLogin(user);
     } catch (err) {
       if (!staffChallengeToken && err.response?.data?.code === 'STAFF_2FA_REQUIRED') {
         try {
-          const { data } = await api.post('/auth/phone/staff/login', formData);
+          const payload = { ...formData, email: formData.email.trim() };
+          const { data } = await api.post('/auth/phone/staff/login', payload);
           setStaffChallengeToken(data.challengeToken);
           setStaffOtp(data.devOtp || '');
           setNotice(
@@ -96,10 +129,10 @@ const Login = () => {
               : 'A verification code was sent to the phone number on your staff account.'
           );
         } catch (challengeError) {
-          setError(challengeError.response?.data?.message || 'Staff sign-in is temporarily unavailable. Please try again.');
+          setError(formatStaffAuthError(challengeError, 'Staff sign-in is temporarily unavailable. Please try again.'));
         }
       } else {
-        setError(err.response?.data?.message || 'Something went wrong. Please try again.');
+        setError(formatStaffAuthError(err, 'Something went wrong. Please try again.'));
       }
     } finally {
       setLoading(false);

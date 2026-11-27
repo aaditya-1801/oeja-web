@@ -90,7 +90,12 @@ const seedDemoUsers = async () => {
         });
         console.log(`✅ Created user  : ${data.email} (${data.role})`);
       } else {
+        user.firstName = data.firstName;
+        user.lastName = data.lastName;
+        user.role = data.role;
+        user.phone = data.phone;
         user.status = data.status;
+        user.isActive = true;
         user.password = data.password;
         await user.save();
         console.log(`⚡ Updated user  : ${data.email} (${data.role})`);
@@ -122,6 +127,10 @@ const seedDemoUsers = async () => {
             isOnline: true,
           });
           console.log(`   └─ Created Doctor Profile: ${data.clinicName}`);
+        } else if (doctor.verificationStatus !== 'Approved' || !doctor.isVerified) {
+          doctor.verificationStatus = 'Approved';
+          doctor.isVerified = true;
+          await doctor.save();
         }
       }
 
@@ -148,6 +157,9 @@ const seedDemoUsers = async () => {
             status: 'Approved',
           });
           console.log(`   └─ Created Partner Profile: ${data.organizationName}`);
+        } else if (partner.status !== 'Approved') {
+          partner.status = 'Approved';
+          await partner.save();
         }
       }
 
