@@ -79,21 +79,7 @@ class QueueService {
           break;
         }
 
-<<<<<<< HEAD
-        case 'scan.deliver': {
-          await deliveryService.deliverCase(payload.caseId);
-          break;
-        }
 
-        // Task 6: ABDM gateway callbacks. Dynamic import avoids a circular import with abdmCallback.service.
-        case 'abdm.callback': {
-          const { processCallback } = await import('./abdmCallback.service.js');
-          await processCallback(payload);
-          break;
-        }
-
-=======
->>>>>>> origin/dev
         default:
           logger.warn(`Unknown job type: ${jobType}`);
       }
