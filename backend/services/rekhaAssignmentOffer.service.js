@@ -12,6 +12,7 @@ import { acceptConfirmedBookingInSession, withVisitTransaction } from './rekhaVi
 import { assertMeetingCodeConfigured } from './rekhaMeetingCode.service.js';
 import { assertRekhaIndexesReady } from './rekhaDatabaseReadiness.service.js';
 import logger from '../utils/logger.js';
+import { startResilientWorkerLoop } from '../utils/rekhaWorkerLoop.js';
 
 export const REKHA_ASSIGNMENT_OFFER_TTL_MS = 3 * 60 * 1000;
 export const MAX_REKHA_ASSIGNMENT_OFFERS = 3;
@@ -320,10 +321,9 @@ export const rekhaAssignmentOfferService = createRekhaAssignmentOfferService();
 
 export const processDueRekhaAssignmentOffers = (...args) => rekhaAssignmentOfferService.processDueOffers(...args);
 
-export const startRekhaAssignmentOfferWorker = ({ intervalMs = Number(process.env.REKHA_ASSIGNMENT_WORKER_INTERVAL_MS) || 1000 } = {}) => {
-  const run = () => processDueRekhaAssignmentOffers().catch((error) => logger.error('Rekha assignment offer worker failed', { code: error.code, errorName: error.name }));
-  void run();
-  const timer = setInterval(run, intervalMs);
-  timer.unref?.();
-  return timer;
-};
+export const startRekhaAssignmentOfferWorker = ({ intervalMs = Number(process.env.REKHA_ASSIGNMENT_WORKER_INTERVAL_MS) || 1000 } = {}) =>
+  startResilientWorkerLoop({
+    name: 'Rekha assignment offer worker',
+    task: () => processDueRekhaAssignmentOffers(),
+    intervalMs,
+  });

@@ -12,6 +12,7 @@ import { appendLedgerJournal, withMongoTransaction } from './ledger.service.js';
 import { getRekhaRefundProvider } from './rekhaRazorpay.service.js';
 import { assertPaymentInfrastructureReady } from './paymentDatabaseReadiness.service.js';
 import logger from '../utils/logger.js';
+import { startResilientWorkerLoop } from '../utils/rekhaWorkerLoop.js';
 
 const REFUND_PERCENT_BY_REASON = Object.freeze({
   cancellation_early: 'cancellationAtLeastSixHoursPercent',
@@ -461,10 +462,9 @@ export const rekhaRefundService = createRekhaRefundService();
 export const processDueRekhaRefunds = (...args) => rekhaRefundService.processDue(...args);
 export const cancelRekhaBookingWithRefundDetermination = (...args) => rekhaRefundService.cancelBooking(...args);
 
-export const startRekhaRefundWorker = ({ intervalMs = Number(process.env.REKHA_REFUND_WORKER_INTERVAL_MS) || 5_000 } = {}) => {
-  const run = () => processDueRekhaRefunds().catch((error) => logger.error('Rekha refund worker failed', { code: error.code, errorName: error.name }));
-  void run();
-  const timer = setInterval(run, intervalMs);
-  timer.unref?.();
-  return timer;
-};
+export const startRekhaRefundWorker = ({ intervalMs = Number(process.env.REKHA_REFUND_WORKER_INTERVAL_MS) || 5_000 } = {}) =>
+  startResilientWorkerLoop({
+    name: 'Rekha refund worker',
+    task: () => processDueRekhaRefunds(),
+    intervalMs,
+  });
