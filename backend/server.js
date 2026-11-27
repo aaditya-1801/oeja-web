@@ -14,6 +14,7 @@ import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
+import abdmCallbackRoutes from './routes/abdmCallback.routes.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
@@ -174,6 +175,8 @@ app.use((req, res, next) => {
 // Razorpay signs the exact byte sequence. Keep this isolated route ahead of the
 // global JSON parser; every existing route retains its normal JSON behavior.
 app.post('/api/rekha/payments/webhook', express.raw({ type: 'application/json', limit: '128kb' }), handleRekhaPaymentWebhook);
+//  ABDM gateway callbacks keep their raw body (logged first, encrypted), so mount before the JSON parser.
+app.use('/abdm', abdmCallbackRoutes);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 

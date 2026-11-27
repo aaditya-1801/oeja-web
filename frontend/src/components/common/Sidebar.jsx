@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Home, Calendar, FileText, User, Users, CheckSquare, Award, MessageCircle, Brain, Building2, Settings2, Sparkles, ShieldCheck } from 'lucide-react';
+import { Home, Calendar, FileText, User, Users, CheckSquare, Award, MessageCircle, Brain, Building2, Settings2, Sparkles, ShieldCheck, BadgeCheck } from 'lucide-react';
 
 const Sidebar = () => {
   const { role } = useSelector((state) => state.auth);
@@ -18,6 +18,7 @@ const Sidebar = () => {
     { name: 'AI Analysis',     path: '/patient/ai-analysis', icon: Brain },
     { name: 'Medical Records', path: '/patient/records',      icon: FileText },
     { name: 'Vault Access', path: '/patient/vault/access', icon: ShieldCheck },
+    { name: 'ABHA', path: '/patient/abha', icon: BadgeCheck },
     { name: 'My Profile', path: '/patient/profile', icon: User },
   ];
 

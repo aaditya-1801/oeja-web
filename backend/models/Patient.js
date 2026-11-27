@@ -66,6 +66,9 @@ const patientSchema = new mongoose.Schema(
       maxlength: 20,
       default: '',
     },
+    // DEPRECATED (Task 7): AbhaLink is now the source of truth for a patient's ABHA.
+    // These two fields are kept only as a mirror for older readers (e.g. Rekha booking)
+    // and are written by services/abha.service.js. Do not write them anywhere else.
     abhaAddress: {
       type: String,
       trim: true,

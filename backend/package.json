@@ -19,6 +19,8 @@
   "migrate:rekha-payment-foundation": "node scripts/migrate-rekha-payment-foundation.js",
   "preflight:rekha-payment-foundation": "node scripts/preflight-rekha-payment-foundation.js",
   "migrate:vault": "node scripts/migrate-vault-data.js",
+  "abdm:register-bridge": "node scripts/abdm-register-bridge.js",
+  "abdm:test-callback": "node scripts/abdm-test-callback.js",
   "seed:oejascan": "node scripts/seed-oejascan.js",
   "test:logic": "node scripts/test-oejascan-logic.mjs",
   "test:e2e": "node scripts/test-oejascan-e2e.mjs"
