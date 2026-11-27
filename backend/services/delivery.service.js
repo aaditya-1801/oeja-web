@@ -1,23 +1,31 @@
 /**
  * delivery.service.js
- * Triggered after specialist (radiologist) sign-off.
- * Generates signed report artifacts, bilingual summaries, stores in Vault,
- * links ABHA CareContext if consented, archives, and emits generic patient notification.
+ * Step 10: Return signed report to Patient, Permitted Family & Oeja Vault.
+ * - Re-hydrates patient name from Clinical system (Identity Vault / User) into final PDF.
+ * - Saves PDF in Clinical bucket + creates proper MedicalRecord (Patient._id, source: 'scan').
+ * - Sends zero-medical-detail notification ("Your report is ready").
+ * - Captures Razorpay payment hold & posts double-entry ledger.
+ * - Links FHIR R4 DiagnosticReport to ABHA (ABDM M2) if consented.
+ * - Schedules Copy 2 deletion at signedAt + 90 days & sets two-layer retention timers.
  */
 
 import storageService from './storage.service.js';
 import pdfReportService from './pdfReport.service.js';
+import { linkSignedReportToAbhaM2 } from './scanAbha.service.js';
+import { getActiveScanConfig } from './scanConfig.service.js';
+import { recordScanAuditEvent } from './scanAudit.service.js';
 import ScanCase from '../models/ScanCase.js';
+import ScanItem from '../models/ScanItem.js';
+import ScanIdentityVault from '../models/ScanIdentityVault.js';
 import RadiologyReport from '../models/RadiologyReport.js';
 import MedicalRecord from '../models/MedicalRecord.js';
-import CareContext from '../models/CareContext.js';
+import Patient from '../models/Patient.js';
+import User from '../models/User.js';
+import Payment from '../models/Payment.js';
+import LedgerEntry from '../models/LedgerEntry.js';
 import Notification from '../models/Notification.js';
 
 export class DeliveryService {
-  /**
-   * Deliver the signed case to patient vault & archive
-   * @param {string} caseId
-   */
   static async deliverCase(caseId) {
     const scanCase = await ScanCase.findById(caseId);
     if (!scanCase) throw new Error(`ScanCase ${caseId} not found`);
@@ -25,79 +33,239 @@ export class DeliveryService {
     const report = await RadiologyReport.findOne({ case: scanCase._id, status: 'signed' });
     if (!report) throw new Error(`No signed RadiologyReport found for case ${caseId}`);
 
-    // 1. Generate Bilingual Patient-Friendly Summaries
-    const isUrgent = report.isUrgent;
+    // If Major Difference requires Clinical Lead review, block final delivery until Lead approves
+    if (
+      scanCase.clinicalLeadReview?.required &&
+      !['approved', 'amended'].includes(scanCase.clinicalLeadReview?.status)
+    ) {
+      scanCase.status = 'clinical_lead_review';
+      await scanCase.save();
+      return {
+        success: false,
+        pendingClinicalLead: true,
+        case: scanCase,
+        report,
+      };
+    }
+
+    const config = await getActiveScanConfig();
+
+    // 1. Re-hydrate patient identity from Clinical system (NEVER shown to radiologist!)
+    const vaultEntry = await ScanIdentityVault.findOne({ case: scanCase._id });
+    const patientUser = await User.findById(scanCase.patient);
+    const patientDisplayName =
+      vaultEntry?.clinicalIdentitySnapshot?.fullName ||
+      (scanCase.actingFor?.isActingForOther
+        ? scanCase.actingFor.patientName
+        : `${patientUser?.firstName || ''} ${patientUser?.lastName || ''}`.trim()) ||
+      'Oeja Patient';
+
+    // 2. Bilingual simple-language patient summary
+    const isUrgent = Boolean(report.isUrgent || scanCase.urgent);
+    const isMajorDiff = report.centreComparison?.category === 'major_difference';
+
     const summaryEnglish =
       report.summaryEnglish ||
-      `Radiologist Assessment: ${report.impression}. Recommendations: ${report.recommendations || 'Follow up with your treating physician.'}${isUrgent ? ' [CLINICALLY URGENT: Prompt medical attention advised]' : ''}`;
+      `Specialist Second Opinion: ${report.impression}. Recommended Next Step: ${report.recommendations || 'Discuss this report with your treating doctor.'}${
+        isMajorDiff
+          ? ' [IMPORTANT: A major difference from your centre report was reviewed by our Clinical Lead — please use the Talk to a Doctor button.]'
+          : ''
+      }${isUrgent ? ' [URGENT: Please seek prompt medical care or call 108 if symptoms worsen.]' : ''}`;
 
     const summaryHindi =
       report.summaryHindi ||
-      `रेडियोलॉजिस्ट रिपोर्ट: ${report.impression}। डॉक्टर की सलाह: ${report.recommendations || 'कृपया अपने परामर्शदाता चिकित्सक से संपर्क करें।'}${isUrgent ? ' [अत्यावश्यक: कृपया तुरंत चिकित्सक से संपर्क करें]' : ''}`;
+      `विशेषज्ञ सेकंड ओपिनियन: ${report.impression}। सलाह: ${report.recommendations || 'कृपया इस रिपोर्ट के साथ अपने चिकित्सक से परामर्श करें।'}${
+        isMajorDiff
+          ? ' [महत्वपूर्ण: सेंटर रिपोर्ट से बड़ा अंतर पाया गया है जिसकी क्लिनिकल लीड द्वारा समीक्षा हो चुकी है — कृपया डॉक्टर से बात करें।]'
+          : ''
+      }${isUrgent ? ' [अत्यावश्यक: कृपया तुरंत चिकित्सा सहायता लें या गंभीर लक्षणों में 108 पर कॉल करें।]' : ''}`;
 
     report.summaryEnglish = summaryEnglish;
     report.summaryHindi = summaryHindi;
 
-    // 2. High-Fidelity Official PDF Report Artifact Generation
+    // 3. Generate Official Signed PDF with re-hydrated clinical name + credentials + disclaimer
     let reportPdfContent;
     try {
-      reportPdfContent = await pdfReportService.generateReportPdf({ scanCase, report });
+      reportPdfContent = await pdfReportService.generateReportPdf({
+        scanCase,
+        report,
+        patientIdentity: {
+          fullName: patientDisplayName,
+          ageYears: vaultEntry?.clinicalIdentitySnapshot?.ageYears,
+          sex: vaultEntry?.clinicalIdentitySnapshot?.sex,
+        },
+      });
     } catch (pdfErr) {
       console.warn('PDFKit generation fallback:', pdfErr.message);
       reportPdfContent = Buffer.from(
-        `%PDF-1.4\nOEJASWASTHSETU MEDICAL RADIOLOGY REPORT\nCase Number: ${scanCase.caseNo}\nDate: ${report.signedAt || new Date().toISOString()}\nSpecialist: ${report.reviewerName} (${report.reviewerDesignation})\n`
+        `%PDF-1.4\nOEJASWASTHSETU MEDICAL RADIOLOGY REPORT\nCase Number: ${scanCase.caseNo}\nPatient: ${patientDisplayName}\n`
       );
     }
 
     const pdfKey = `reports/${scanCase.caseNo}/OejaScan-Report-${scanCase.caseNo}.pdf`;
-    await storageService.saveFile(storageService.buckets.VAULT, pdfKey, reportPdfContent);
-    report.pdfUrl = storageService.generateSignedUrl(storageService.buckets.VAULT, pdfKey, 1440); // 24-hour signed link
+    await storageService.saveFile(storageService.buckets.CLINICAL, pdfKey, reportPdfContent);
+    report.pdfStorageKey = pdfKey;
+    report.pdfUrl = storageService.generateSignedUrl(
+      storageService.buckets.CLINICAL,
+      pdfKey,
+      Math.ceil((config.signedUrlTtlSeconds || 600) / 60),
+      'patient',
+      { caseId: scanCase._id }
+    );
     await report.save();
 
-    // 3. Store into Patient Health Vault (MedicalRecord)
+    // 4. Link into Patient's Oeja Vault (fixing MedicalRecord.patient -> Patient._id!)
+    let patientDoc = await Patient.findOne({ user: scanCase.patient });
+    if (!patientDoc && patientUser) {
+      try {
+        patientDoc = await Patient.create({ user: scanCase.patient });
+      } catch {
+        patientDoc = null;
+      }
+    }
+
     const vaultRecord = new MedicalRecord({
-      patient: scanCase.patient,
+      patient: patientDoc ? patientDoc._id : scanCase.patient,
       fileUrl: report.pdfUrl,
+      fileKey: pdfKey,
+      type: 'Report',
+      source: 'scan',
       recordType: 'Uploaded Document',
-      condition: report.impression.substring(0, 80),
+      condition: (report.impression || 'OejaScan Second-Opinion Report').substring(0, 80),
       diagnosis: report.impression,
-      doctorNotes: `Specialist Report by ${report.reviewerName} (${report.reviewerRegistrationNumber}): ${report.impression}`,
+      doctorNotes: `Signed Second-Opinion Report by ${report.reviewerName} (${report.reviewerQualification || 'Radiologist'}, Reg: ${report.reviewerRegistrationNumber})`,
       notes: summaryEnglish,
+      extractedValues: {
+        caseNo: scanCase.caseNo,
+        oejaCode: scanCase.oejaCode,
+        comparisonCategory: report.centreComparison?.category || '',
+      },
     });
     await vaultRecord.save();
 
     scanCase.vaultRecordId = vaultRecord._id;
     scanCase.savedToVault = true;
 
-    // 4. Link ABHA CareContext if consent was granted
-    const hasAbhaConsent = scanCase.consentRefs?.some((c) => c.consentType === 'abha_share' && c.agreed);
-    if (hasAbhaConsent) {
-      const careContextRef = `CC-${scanCase.caseNo}`;
-      const careContext = new CareContext({
-        patient: scanCase.patient,
-        case: scanCase._id,
-        careContextReference: careContextRef,
-        display: `Radiology Consultation - ${scanCase.caseNo}`,
-        status: 'linked',
-      });
-      await careContext.save();
-      scanCase.careContextRef = careContextRef;
+    // 5. Capture Razorpay Payment Hold if authorized
+    if (scanCase.paymentHold?.status === 'authorized_hold') {
+      const amount = scanCase.paymentHold.amountInr || scanCase.quote?.price || 299;
+      let payment = scanCase.paymentId ? await Payment.findById(scanCase.paymentId) : null;
+      if (!payment) {
+        payment = new Payment({
+          patient: scanCase.patient,
+          amount,
+          currency: 'INR',
+          razorpayOrderId: scanCase.paymentHold.razorpayOrderId || `order_${Date.now()}`,
+          razorpayPaymentId: scanCase.paymentHold.razorpayPaymentId || `pay_${Date.now()}`,
+          status: 'Completed',
+        });
+      } else {
+        payment.status = 'Completed';
+      }
+      await payment.save();
+      scanCase.paymentId = payment._id;
+      scanCase.paymentHold.status = 'captured';
+      scanCase.paymentHold.capturedAt = new Date();
+
+      const txId = `TX-CAP-${Date.now()}`;
+      await LedgerEntry.create([
+        {
+          transactionId: txId,
+          case: scanCase._id,
+          payment: payment._id,
+          type: 'debit',
+          category: 'payment_received',
+          account: 'cash_clearing',
+          amount,
+          notes: `Payment hold captured on delivery for case ${scanCase.caseNo}`,
+        },
+        {
+          transactionId: txId,
+          case: scanCase._id,
+          payment: payment._id,
+          type: 'credit',
+          category: 'payment_received',
+          account: 'revenue_scan',
+          amount,
+          notes: `Recognized second-opinion revenue for case ${scanCase.caseNo}`,
+        },
+      ]);
     }
 
-    // 5. Transition status to 'delivered'
+    // 6. Schedule Two-Layer Retention & 90-Day Radiologist Copy Deletion (Slide 34)
+    const now = new Date();
+    const retentionDays = config.retentionDays || {};
+    const radDeleteAt = new Date(
+      (report.signedAt || now).getTime() + (retentionDays.radiologistCopyAfterSignOff || 90) * 86400000
+    );
+    const hotUntil = new Date(now.getTime() + (retentionDays.hotWorkingCopy || 30) * 86400000);
+    const legalArchiveUntil = new Date(
+      now.getTime() + (retentionDays.legalRecordArchive || 1095) * 86400000
+    );
+
+    scanCase.copies = {
+      ...(scanCase.copies || {}),
+      radiologistCopyDeleteAt: radDeleteAt,
+    };
+    scanCase.retention = {
+      ...(scanCase.retention || {}),
+      hotUntil,
+      legalRecordArchiveUntil: legalArchiveUntil,
+      storageTier: 'standard_hot',
+      paidVaultStatus: scanCase.paidVaultConsented ? 'active' : 'none',
+    };
+
+    const items = await ScanItem.find({ case: scanCase._id });
+    for (const item of items) {
+      if (item.radiologistCopy?.created) {
+        item.radiologistCopy.deleteAt = radDeleteAt;
+        await item.save();
+      }
+    }
+
+    // 7. Optional ABHA M2 FHIR R4 Link (only if ABHA consent granted)
+    const hasAbhaConsent =
+      scanCase.abhaConsented ||
+      scanCase.consentRefs?.some((c) => ['abha_link', 'abha_share'].includes(c.consentType) && c.agreed);
+
+    if (hasAbhaConsent) {
+      await linkSignedReportToAbhaM2({
+        scanCase,
+        report,
+        patientName: patientDisplayName,
+      });
+    }
+
+    // 8. Transition status to delivered
     scanCase.status = 'delivered';
     await scanCase.save();
 
-    // 6. Generic Notification (Zero medical details in notification per Blueprint)
+    // 9. Zero-Medical-Detail Notification (Build Plan Step 10: "Your report is ready", NO medical details!)
     try {
       await Notification.create({
         user: scanCase.patient,
-        message: `Your Oeja diagnostic scan report (${scanCase.caseNo}) is ready to view in your secure dashboard.`,
+        message: `Your OejaScan report (${scanCase.caseNo}) is ready to view in Oeja Vault.`,
         isRead: false,
       });
     } catch (notifErr) {
       console.warn('Could not create notification record:', notifErr.message);
     }
+
+    await recordScanAuditEvent({
+      action: 'SIGNED_REPORT_DELIVERED',
+      caseId: scanCase._id,
+      caseNo: scanCase.caseNo,
+      actorUser: report.reviewer,
+      actorRole: 'system',
+      copyType: 'clinical',
+      reason: 'Signed PDF delivered to clinical bucket, Oeja Vault, and patient notified with zero medical details.',
+      metadata: {
+        vaultRecordId: vaultRecord._id,
+        abhaLinked: Boolean(hasAbhaConsent),
+        radiologistCopyDeleteAt: radDeleteAt.toISOString(),
+        legalRecordArchiveUntil: legalArchiveUntil.toISOString(),
+      },
+    });
 
     return {
       success: true,

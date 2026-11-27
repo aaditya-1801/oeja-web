@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { OEJA_SCAN_CONSENT_TYPES } from '../constants/oejaScan.js';
 
 const consentSchema = new mongoose.Schema(
   {
@@ -15,12 +16,48 @@ const consentSchema = new mongoose.Schema(
     },
     purpose: {
       type: String,
-      enum: ['scan_review', 'abha_share', 'research_anonymized'],
+      enum: OEJA_SCAN_CONSENT_TYPES,
       required: true,
+      index: true,
     },
     granted: {
       type: Boolean,
-      default: true,
+      required: true,
+      default: false,
+    },
+    // Step 3 DPDP fields: exact text version, hash, language, device, who gave it
+    textVersion: {
+      type: String,
+      default: 'v1.0-2026-10',
+    },
+    textHash: {
+      type: String,
+      default: '',
+    },
+    language: {
+      type: String,
+      enum: ['en', 'hi'],
+      default: 'en',
+    },
+    device: {
+      type: String,
+      default: '',
+    },
+    givenBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    givenByRelationship: {
+      type: String,
+      default: 'self',
+    },
+    isMinorOrManaged: {
+      type: Boolean,
+      default: false,
+    },
+    researchIrreversibleNoticeAck: {
+      type: Boolean,
+      default: false,
     },
     ipAddress: {
       type: String,
@@ -34,10 +71,17 @@ const consentSchema = new mongoose.Schema(
     },
     withdrawnAt: {
       type: Date,
+      index: true,
+    },
+    withdrawalReason: {
+      type: String,
+      default: '',
     },
   },
   { timestamps: true }
 );
 
-const Consent = mongoose.model('Consent', consentSchema);
+consentSchema.index({ patient: 1, purpose: 1, createdAt: -1 });
+
+const Consent = mongoose.models.Consent || mongoose.model('Consent', consentSchema);
 export default Consent;

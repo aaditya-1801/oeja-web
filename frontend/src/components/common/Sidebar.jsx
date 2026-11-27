@@ -9,7 +9,8 @@ const Sidebar = () => {
   // 1. Links for Patients
   const patientLinks = [
     { name: 'Dashboard', path: '/patient/dashboard', icon: Home },
-    { name: 'OejaScan AI Platform', path: '/scan', icon: Sparkles },
+    { name: 'OejaScan Second Opinion', path: '/scan', icon: Sparkles },
+    { name: 'Scan Consent Settings', path: '/scan/consents', icon: Settings2 },
     { name: 'My Appointments', path: '/patient/appointments', icon: Calendar },
     { name: 'Book Appointment', path: '/patient/appointments/book', icon: CheckSquare },
     { name: 'Book Rekha Help', path: '/patient/rekha/book', icon: Building2 },
@@ -24,7 +25,7 @@ const Sidebar = () => {
   // 2. Links for Doctors
   const doctorLinks = [
     { name: 'Dashboard', path: '/doctor/dashboard', icon: Home },
-    { name: 'Scan Doctor Worklist', path: '/radiology', icon: Sparkles },
+    { name: 'Radiology Blind Portal', path: '/radiology', icon: Sparkles },
     { name: 'Manage Schedule', path: '/doctor/schedule', icon: Calendar },
     { name: 'My Patients', path: '/doctor/patients', icon: Users },
     { name: 'Professional Profile', path: '/doctor/profile', icon: Award }, // Using Award icon for professional profile
@@ -38,8 +39,13 @@ const Sidebar = () => {
     { name: 'Rekha Application', path: '/rekha/helper', icon: User },
   ];
 
+  const researcherLinks = [
+    { name: 'Copy 3 Research Datasets', path: '/research/datasets', icon: FileText },
+  ];
+
   const adminLinks = [
     { name: 'Admin Dashboard', path: '/admin/dashboard', icon: Home },
+    { name: 'OejaScan Ops & QA', path: '/admin/oejascan', icon: Sparkles },
     { name: 'Rekha Ops & Safety', path: '/admin/rekha-ops', icon: Award },
     { name: 'Verify Rekha Helpers', path: '/admin/rekha-helpers', icon: Users },
     { name: 'Manage Rekha Hospitals', path: '/admin/rekha-hospitals', icon: Building2 },
@@ -59,6 +65,7 @@ const Sidebar = () => {
   if (role === 'Partner') links = partnerLinks;
   if (role === 'Volunteer') links = volunteerLinks;
   if (role === 'Helper') links = helperLinks;
+  if (role === 'Researcher') links = researcherLinks;
   if (role === 'Admin') links = adminLinks;
 
   const roleLabel = role === 'Partner' ? 'Partner portal' : role === 'Volunteer' ? 'Care network' : role === 'Helper' ? 'Rekha Helper' : `${role || 'Care'} portal`;

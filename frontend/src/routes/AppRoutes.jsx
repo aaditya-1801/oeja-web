@@ -58,6 +58,7 @@ import ResearchPage from "../pages/Research/ResearchPage";
 import ScanIntakePage from "../pages/OejaScan/ScanIntakePage";
 import ScanCaseHubPage from "../pages/OejaScan/ScanCaseHubPage";
 import ScanReportPage from "../pages/OejaScan/ScanReportPage";
+import ScanConsentSettingsPage from "../pages/OejaScan/ScanConsentSettingsPage";
 import RadiologyPortalPage from "../pages/OejaScan/RadiologyPortalPage";
 import AdminOejaScanPage from "../pages/OejaScan/AdminOejaScanPage";
 
@@ -90,6 +91,7 @@ const AppRoutes = () => {
       <Route element={<PrivateRoute />}>
         {/* OejaScan */}
         <Route path="/scan" element={<ScanIntakePage />} />
+        <Route path="/scan/consents" element={<ScanConsentSettingsPage />} />
         <Route path="/scan/:id" element={<ScanCaseHubPage />} />
         <Route path="/scan/:id/report" element={<ScanReportPage />} />
 
@@ -172,6 +174,11 @@ const AppRoutes = () => {
         {/* Radiology Routes */}
         <Route element={<RoleRoute allowedRoles={["Doctor", "Admin"]} />}>
           <Route path="/radiology" element={<RadiologyPortalPage />} />
+        </Route>
+
+        {/* Researcher Copy 3 Dataset Routes */}
+        <Route element={<RoleRoute allowedRoles={["Researcher", "Admin"]} />}>
+          <Route path="/research/datasets" element={<AdminOejaScanPage />} />
         </Route>
       </Route>
 

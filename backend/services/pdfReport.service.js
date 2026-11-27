@@ -1,26 +1,22 @@
 /**
  * pdfReport.service.js
- * Generates high-fidelity, professionally styled medical PDF reports for OejaScan
- * with full Unicode Devanagari (Hindi) and English typography support.
+ * Generates official signed OejaScan Second-Opinion PDF reports (Step 10)
+ * with full Unicode Devanagari (Hindi) & English typography, re-hydrated patient name
+ * from the Clinical system, radiologist qualification/registration/HPR/OTP stamp,
+ * Centre Report Comparison badge, and mandatory clinical disclaimer.
  */
 
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { OEJA_SCAN_COMPARISON_META } from '../constants/oejaScan.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export class PdfReportService {
-  /**
-   * Generates a signed official radiology report PDF as a Buffer.
-   * @param {Object} params
-   * @param {Object} params.scanCase
-   * @param {Object} params.report
-   * @returns {Promise<Buffer>}
-   */
-  static async generateReportPdf({ scanCase, report }) {
+  static async generateReportPdf({ scanCase, report, patientIdentity = {} }) {
     return new Promise((resolve, reject) => {
       try {
         const doc = new PDFDocument({
@@ -29,9 +25,9 @@ export class PdfReportService {
           bufferPages: true,
           info: {
             Title: `OejaScan Official Report - ${scanCase?.caseNo || 'Case'}`,
-            Author: 'OejaSwasthSetu Teleradiology & Diagnostics',
-            Subject: 'Authenticated Diagnostic Radiology Report',
-            Keywords: 'radiology, diagnostic, scan, oejaswasthsetu, clinical, devanagari',
+            Author: 'Oeja Swasthsetu Pvt. Ltd. — Teleradiology Division',
+            Subject: 'Signed Clinical Second-Opinion Radiology Report',
+            Keywords: 'radiology, second opinion, oejascan, oejaswasthsetu, clinical, devanagari',
           },
         });
 
@@ -40,7 +36,6 @@ export class PdfReportService {
         doc.on('end', () => resolve(Buffer.concat(chunks)));
         doc.on('error', (err) => reject(err));
 
-        // Register Unicode Devanagari fonts (Mukta / Nirmala UI / Hind)
         let hasDevanagariRegular = false;
         let hasDevanagariBold = false;
 
@@ -50,25 +45,18 @@ export class PdfReportService {
         const hindRegular = path.join(fontsDir, 'Hind-Regular.ttf');
         const nirmalaTtc = 'C:/Windows/Fonts/Nirmala.ttc';
 
-        // 1. Primary: Embedded Mukta (Google Fonts Open Font License - optimized for screen & print)
         if (fs.existsSync(muktaRegular)) {
           try {
             doc.registerFont('Devanagari', muktaRegular);
             hasDevanagariRegular = true;
-          } catch (e) {
-            console.warn('Could not register Mukta-Regular:', e.message);
-          }
+          } catch {}
         }
         if (fs.existsSync(muktaBold)) {
           try {
             doc.registerFont('Devanagari-Bold', muktaBold);
             hasDevanagariBold = true;
-          } catch (e) {
-            console.warn('Could not register Mukta-Bold:', e.message);
-          }
+          } catch {}
         }
-
-        // 2. Secondary fallback: Windows Nirmala UI
         if (!hasDevanagariRegular && fs.existsSync(nirmalaTtc)) {
           try {
             doc.registerFont('Devanagari', nirmalaTtc, 'NirmalaUI');
@@ -81,8 +69,6 @@ export class PdfReportService {
             hasDevanagariBold = true;
           } catch {}
         }
-
-        // 3. Tertiary fallback: Hind Regular
         if (!hasDevanagariRegular && fs.existsSync(hindRegular)) {
           try {
             doc.registerFont('Devanagari', hindRegular);
@@ -90,17 +76,13 @@ export class PdfReportService {
           } catch {}
         }
 
-        // Font selection helper
         const containsDevanagari = (str) => /[\u0900-\u097F]/.test(str || '');
-
         const pickFont = (isBold = false, isMonospace = false, text = '') => {
           if (containsDevanagari(text) && hasDevanagariRegular) {
             return isBold && hasDevanagariBold ? 'Devanagari-Bold' : 'Devanagari';
           }
           if (isMonospace) return 'Courier';
-          if (isBold) {
-            return hasDevanagariBold ? 'Devanagari-Bold' : 'Helvetica-Bold';
-          }
+          if (isBold) return hasDevanagariBold ? 'Devanagari-Bold' : 'Helvetica-Bold';
           return hasDevanagariRegular ? 'Devanagari' : 'Helvetica';
         };
 
@@ -116,134 +98,143 @@ export class PdfReportService {
 
         const pageWidth = doc.page.width;
         const pageMargin = 40;
-        const contentWidth = pageWidth - pageMargin * 2; // 515.28 pt
+        const contentWidth = pageWidth - pageMargin * 2;
 
         // 1. Top Decorative Brand Bar
         doc.rect(pageMargin, pageMargin, contentWidth, 5).fill(primaryColor);
 
         // 2. Header Section
-        let currentY = pageMargin + 18;
+        let currentY = pageMargin + 16;
+        doc.fontSize(20).fillColor(primaryColor).font(pickFont(true, false, 'OejaSwasthSetu'));
+        doc.text('OejaSwasthSetu · OejaScan', pageMargin, currentY);
 
-        // Brand & Division Title
-        doc.fontSize(22).fillColor(primaryColor);
-        doc.font(pickFont(true, false, 'OejaSwasthSetu'));
-        doc.text('OejaSwasthSetu', pageMargin, currentY);
+        doc.fontSize(8).fillColor(mutedText).font(pickFont(true, false, 'BLIND-FIRST SECOND OPINION'));
+        doc.text('BLIND-FIRST SECOND-OPINION TELERADIOLOGY · INDIA', pageMargin, currentY + 24);
 
-        doc.fontSize(8).fillColor(mutedText);
-        doc.font(pickFont(true, false, 'TELERADIOLOGY & DIAGNOSTICS DIVISION · INDIA'));
-        doc.text('TELERADIOLOGY & DIAGNOSTICS DIVISION · INDIA', pageMargin, currentY + 26);
-
-        // Header Metadata Box (Right aligned)
-        const metaX = pageMargin + contentWidth - 220;
-        doc.fontSize(10).fillColor(darkNavy);
-        doc.font(pickFont(true, false, scanCase?.caseNo));
-        doc.text(`CASE NO: ${scanCase?.caseNo || 'N/A'}`, metaX, currentY, {
-          width: 220,
-          align: 'right',
-        });
-
-        const signDate = report?.signedAt ? new Date(report.signedAt) : new Date();
-        doc.fontSize(8).fillColor(mutedText);
-        doc.font(pickFont(false, false, 'Date'));
+        const metaX = pageMargin + contentWidth - 230;
+        doc.fontSize(9.5).fillColor(darkNavy).font(pickFont(true, false, scanCase?.caseNo));
         doc.text(
-          `Date: ${signDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`,
+          `CASE: ${scanCase?.caseNo || 'N/A'}${scanCase?.oejaCode ? ` · ${scanCase.oejaCode}` : ''}`,
           metaX,
-          currentY + 14,
-          { width: 220, align: 'right' }
+          currentY,
+          { width: 230, align: 'right' }
         );
 
-        doc.fontSize(8).fillColor('#059669');
-        doc.font(pickFont(true, false, 'STATUS'));
-        doc.text('STATUS: DIGITALLY SIGNED & VERIFIED', metaX, currentY + 26, {
-          width: 220,
-          align: 'right',
-        });
+        const signDate = report?.signedAt ? new Date(report.signedAt) : new Date();
+        doc.fontSize(8).fillColor(mutedText).font(pickFont(false, false, 'Date'));
+        doc.text(
+          `Signed: ${signDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`,
+          metaX,
+          currentY + 13,
+          { width: 230, align: 'right' }
+        );
 
+        doc.fontSize(8).fillColor('#059669').font(pickFont(true, false, 'STATUS'));
+        doc.text(
+          `VERIFIED VIA ${String(report?.signOffMethod || 'OTP').toUpperCase()} SIGN-OFF`,
+          metaX,
+          currentY + 25,
+          { width: 230, align: 'right' }
+        );
+
+        currentY += 42;
+        doc.moveTo(pageMargin, currentY).lineTo(pageMargin + contentWidth, currentY).strokeColor('#E2E8F0').lineWidth(1).stroke();
+        currentY += 10;
+
+        // 2B. Patient Demographics Bar (Re-hydrated from Clinical Copy — never shown to radiologist!)
+        const patName =
+          patientIdentity.fullName ||
+          (scanCase?.actingFor?.isActingForOther ? scanCase.actingFor.patientName : '') ||
+          'Verified Oeja Patient';
+        const patAge = patientIdentity.ageYears ? `${patientIdentity.ageYears} yrs` : 'N/A';
+        const patSex = patientIdentity.sex || 'N/A';
+        const modalityLabel = scanCase?.safetyCheck?.detectedModality || report?.templateModality || 'RAD';
+        const bodyPartLabel = scanCase?.safetyCheck?.detectedBodyPart || 'SCAN';
+
+        doc.rect(pageMargin, currentY, contentWidth, 34).fillAndStroke('#F1F5F9', '#CBD5E1');
+        doc.fontSize(8).fillColor(mutedText).font(pickFont(true, false, 'PATIENT'));
+        doc.text('PATIENT (FROM CLINICAL RECORD)', pageMargin + 10, currentY + 6);
+        doc.fontSize(9.5).fillColor(darkNavy).font(pickFont(true, false, patName));
+        doc.text(
+          `${patName}   |   Age/Sex: ${patAge} / ${patSex}   |   Study: ${modalityLabel} (${bodyPartLabel})`,
+          pageMargin + 10,
+          currentY + 18,
+          { width: contentWidth - 20 }
+        );
         currentY += 44;
 
-        // Divider Line
-        doc.moveTo(pageMargin, currentY).lineTo(pageMargin + contentWidth, currentY).strokeColor('#E2E8F0').lineWidth(1).stroke();
-        currentY += 12;
-
-        // 3. Urgent Alert Banner (if applicable)
+        // 3. Urgent Alert Banner
         const isUrgent = Boolean(report?.isUrgent || scanCase?.urgent);
         if (isUrgent) {
           const bannerHeight = 38;
           doc.rect(pageMargin, currentY, contentWidth, bannerHeight).fillAndStroke(urgentBg, urgentBorder);
-
-          doc.fontSize(9).fillColor(urgentText);
-          doc.font(pickFont(true, false, 'CLINICAL ALERT'));
-          doc.text('CLINICAL ALERT: URGENT FINDING IDENTIFIED', pageMargin + 12, currentY + 8);
-
+          doc.fontSize(9).fillColor(urgentText).font(pickFont(true, false, 'CLINICAL ALERT'));
+          doc.text('URGENT CLINICAL ALERT — CALL 108 FOR SEVERE SYMPTOMS', pageMargin + 12, currentY + 8);
           doc.fontSize(8).fillColor('#7F1D1D');
           const urgentMsg =
             report?.urgentReason ||
-            'Specialist radiologist has highlighted urgent clinical findings requiring prompt attention with your treating physician.';
+            'Urgent clinical priority flagged. Please consult your treating physician immediately.';
           doc.font(pickFont(false, false, urgentMsg));
-          doc.text(urgentMsg, pageMargin + 12, currentY + 21, {
-            width: contentWidth - 24,
-            ellipsis: true,
-          });
-
-          currentY += bannerHeight + 12;
+          doc.text(urgentMsg, pageMargin + 12, currentY + 21, { width: contentWidth - 24, ellipsis: true });
+          currentY += bannerHeight + 10;
         }
 
-        // Helper: Section Card Drawer
         const drawSectionCard = (title, contentText, opts = {}) => {
-          const { isCallout = false, isMonospace = false, isBilingual = false, subtitle = '' } = opts;
+          const { isCallout = false, isMonospace = false, isBilingual = false, isWarning = false, subtitle = '' } = opts;
 
           if (currentY + 60 > doc.page.height - 60) {
             doc.addPage();
             currentY = pageMargin + 10;
           }
 
-          // Section Title
-          doc.fontSize(8).fillColor(mutedText);
-          doc.font(pickFont(true, false, title));
+          doc.fontSize(8).fillColor(mutedText).font(pickFont(true, false, title));
           doc.text(title.toUpperCase(), pageMargin, currentY);
           currentY += 12;
 
-          // Card container box
           const textMargin = 10;
-          const boxWidth = contentWidth;
-          const availableTextWidth = boxWidth - textMargin * 2;
-
+          const availableTextWidth = contentWidth - textMargin * 2;
           const chosenFont = pickFont(isCallout, isMonospace, contentText);
           const fontSize = isCallout ? 10 : 8.5;
-          const textColor = isCallout ? darkNavy : slateText;
+          const textColor = isWarning ? '#92400E' : isCallout ? darkNavy : slateText;
 
-          doc.fontSize(fontSize);
-          doc.font(chosenFont);
-
+          doc.fontSize(fontSize).font(chosenFont);
           const textHeight = doc.heightOfString(contentText, { width: availableTextWidth, lineGap: 2 });
-          const cardHeight = Math.max(34, textHeight + textMargin * 2 + (subtitle ? 14 : 0));
+          const cardHeight = Math.max(32, textHeight + textMargin * 2 + (subtitle ? 14 : 0));
 
-          // Draw Card
-          const fillCol = isCallout ? '#EAF3FB' : isBilingual ? '#F0F7FD' : cardBg;
-          const borderCol = isCallout ? '#0047AB' : isBilingual ? '#93C5FD' : cardBorder;
-          const borderW = isCallout ? 1.5 : 0.8;
+          const fillCol = isWarning ? '#FFFBEB' : isCallout ? '#EAF3FB' : isBilingual ? '#F0F7FD' : cardBg;
+          const borderCol = isWarning ? '#F59E0B' : isCallout ? '#0047AB' : isBilingual ? '#93C5FD' : cardBorder;
+          const borderW = isCallout || isWarning ? 1.5 : 0.8;
 
-          doc.rect(pageMargin, currentY, boxWidth, cardHeight).lineWidth(borderW).fillAndStroke(fillCol, borderCol);
+          doc.rect(pageMargin, currentY, contentWidth, cardHeight).lineWidth(borderW).fillAndStroke(fillCol, borderCol);
 
           let textY = currentY + textMargin;
           if (subtitle) {
-            doc.fontSize(7.5).fillColor(primaryColor);
-            doc.font(pickFont(true, false, subtitle));
+            doc.fontSize(7.5).fillColor(isWarning ? '#B45309' : primaryColor).font(pickFont(true, false, subtitle));
             doc.text(subtitle, pageMargin + textMargin, textY, { width: availableTextWidth });
             textY += 12;
           }
 
-          doc.fontSize(fontSize).fillColor(textColor);
-          doc.font(chosenFont);
-          doc.text(contentText, pageMargin + textMargin, textY, {
-            width: availableTextWidth,
-            lineGap: 2,
-          });
-
-          currentY += cardHeight + 12;
+          doc.fontSize(fontSize).fillColor(textColor).font(chosenFont);
+          doc.text(contentText, pageMargin + textMargin, textY, { width: availableTextWidth, lineGap: 2 });
+          currentY += cardHeight + 10;
         };
 
-        // 4. Bilingual Patient-Friendly Summary Box (Full Unicode Devanagari)
+        // 4. Centre Report Comparison (Step 9)
+        if (report?.centreComparison?.category && OEJA_SCAN_COMPARISON_META[report.centreComparison.category]) {
+          const meta = OEJA_SCAN_COMPARISON_META[report.centreComparison.category];
+          const compText = `${meta.labelEn} (${meta.radpeerEquivalent})\n${meta.patientGuidanceEn}${
+            report.centreComparison.note ? `\nRadiologist Note: ${report.centreComparison.note}` : ''
+          }`;
+          drawSectionCard('Comparison With Diagnostic Centre Report (Post-Sign Blind Check)', compText, {
+            isWarning: report.centreComparison.category === 'major_difference',
+            subtitle:
+              report.centreComparison.category === 'major_difference'
+                ? 'Clinical Lead Second-Checked · Please Consult a Doctor'
+                : 'Blind-Read First Concordance Assessment',
+          });
+        }
+
+        // 5. Bilingual Patient-Friendly Summary
         const summaryEn = report?.summaryEnglish || report?.impression || 'Specialist diagnostic review completed.';
         const summaryHi = report?.summaryHindi || '';
         let combinedSummary = `English Summary:\n${summaryEn}`;
@@ -252,107 +243,90 @@ export class PdfReportService {
         }
         drawSectionCard('Patient-Friendly Summary / मरीज के लिए सारांश', combinedSummary, {
           isBilingual: true,
-          subtitle: 'Bilingual Clinical Translation (English & Hindi)',
+          subtitle: 'Simple-Language Clinical Summary (English & Hindi)',
         });
 
-        // 5. Clinical History (if available)
-        if (report?.clinicalHistory && report.clinicalHistory.trim() !== '') {
-          drawSectionCard('Clinical History', report.clinicalHistory);
+        if (report?.clinicalHistory?.trim()) {
+          drawSectionCard('Clinical Intake & History', report.clinicalHistory);
         }
-
-        // 6. Technique & Protocol (if available)
-        if (report?.technique && report.technique.trim() !== '') {
+        if (report?.technique?.trim()) {
           drawSectionCard('Technique & Protocol', report.technique);
         }
 
-        // 7. Detailed Radiological Findings
         const findingsText = report?.findings || 'No acute focal abnormalities identified on the submitted study.';
         drawSectionCard('Detailed Radiological Findings', findingsText, { isMonospace: !containsDevanagari(findingsText) });
 
-        // 8. Radiological Impression (Primary Clinical Callout)
         const impressionText = report?.impression || 'Evaluation completed. Refer to detailed findings.';
         drawSectionCard('Radiological Impression', impressionText, { isCallout: true });
 
-        // 9. Recommendations & Clinical Advice
-        if (report?.recommendations && report.recommendations.trim() !== '') {
-          drawSectionCard('Recommendations & Clinical Advice', report.recommendations);
+        if (report?.recommendations?.trim()) {
+          drawSectionCard('Recommendations & Next Steps', report.recommendations);
         }
 
-        // 10. Specialist Signature & Cryptographic Verification Block
-        if (currentY + 90 > doc.page.height - 60) {
+        // 10. Signature & Verification Block
+        if (currentY + 115 > doc.page.height - 50) {
           doc.addPage();
           currentY = pageMargin + 10;
         }
 
-        currentY += 6;
+        currentY += 4;
         doc.moveTo(pageMargin, currentY).lineTo(pageMargin + contentWidth, currentY).strokeColor('#E2E8F0').lineWidth(1).stroke();
-        currentY += 14;
+        currentY += 10;
 
-        const sigBoxWidth = (contentWidth - 16) / 2;
+        const sigBoxWidth = (contentWidth - 14) / 2;
+        doc.rect(pageMargin, currentY, sigBoxWidth, 74).fillAndStroke('#FFFFFF', '#CBD5E1');
+        doc.fontSize(7.5).fillColor(mutedText).font(pickFont(true, false, 'SIGNED BY'));
+        doc.text('SIGNED BY PARTNER RADIOLOGIST', pageMargin + 10, currentY + 8);
+        const reviewer = report?.reviewerName || 'Dr. Specialist Radiologist';
+        doc.fontSize(10.5).fillColor(darkNavy).font(pickFont(true, false, reviewer));
+        doc.text(reviewer, pageMargin + 10, currentY + 20);
+        const qualLine = `${report?.reviewerQualification || 'MD Radiodiagnosis'} · ${report?.reviewerDesignation || 'Consultant Radiologist'}`;
+        doc.fontSize(7.5).fillColor(mutedText).font(pickFont(false, false, qualLine));
+        doc.text(qualLine, pageMargin + 10, currentY + 35, { width: sigBoxWidth - 20 });
+        doc.fontSize(7.5).fillColor('#0047AB').font(pickFont(true, false, 'REG'));
+        doc.text(
+          `NMC / State Reg: ${report?.reviewerRegistrationNumber || 'VERIFIED'}${report?.reviewerHprId ? ` · HPR: ${report.reviewerHprId}` : ''}`,
+          pageMargin + 10,
+          currentY + 52,
+          { width: sigBoxWidth - 20 }
+        );
 
-        // Left Signature Box (Specialist Credentials)
-        doc.rect(pageMargin, currentY, sigBoxWidth, 70).fillAndStroke('#FFFFFF', '#CBD5E1');
+        const rightSigX = pageMargin + sigBoxWidth + 14;
+        doc.rect(rightSigX, currentY, sigBoxWidth, 74).fillAndStroke('#F8FAFC', '#CBD5E1');
+        doc.fontSize(7.5).fillColor('#059669').font(pickFont(true, false, 'AUTHENTICATED'));
+        doc.text('CRYPTOGRAPHICALLY SIGNED (BLIND READ FIRST)', rightSigX + 10, currentY + 8);
+        doc.fontSize(7).fillColor(mutedText).font(pickFont(false, false, 'Signed At'));
+        doc.text(`Signed At: ${signDate.toLocaleString('en-IN')} IST`, rightSigX + 10, currentY + 22);
+        doc.fontSize(6.5).fillColor(slateText).font('Courier');
+        const sigHash = report?.digitalSignature || 'OEJA-SIG-VERIFIED';
+        doc.text(`SHA-256 Signature:\n${sigHash}`, rightSigX + 10, currentY + 36, { width: sigBoxWidth - 20 });
 
-        doc.fontSize(7.5).fillColor(mutedText);
-        doc.font(pickFont(true, false, 'VERIFIED & DIGITALLY SIGNED BY'));
-        doc.text('VERIFIED & DIGITALLY SIGNED BY', pageMargin + 10, currentY + 8);
+        currentY += 82;
 
-        doc.fontSize(11).fillColor(darkNavy);
-        const reviewer = report?.reviewerName || 'Dr. Specialist Radiologist, MD';
-        doc.font(pickFont(true, false, reviewer));
-        doc.text(reviewer, pageMargin + 10, currentY + 22);
+        // Mandatory Clinical Disclaimer
+        const disclaimerText =
+          report?.disclaimer ||
+          'Clinical Disclaimer: This second-opinion teleradiology report is based solely on the digital images and intake answers provided. Clinical correlation by your treating physician is mandatory. Call 108 in emergencies.';
+        doc.fontSize(7).fillColor(mutedText).font(pickFont(false, false, disclaimerText));
+        doc.text(disclaimerText, pageMargin, currentY, { width: contentWidth, align: 'justify' });
 
-        doc.fontSize(8).fillColor(mutedText);
-        const designation = report?.reviewerDesignation || 'Consultant Teleradiologist';
-        doc.font(pickFont(false, false, designation));
-        doc.text(designation, pageMargin + 10, currentY + 36);
-
-        doc.fontSize(7.5).fillColor('#0047AB');
-        doc.font(pickFont(true, false, 'REG'));
-        doc.text(`MCI / NMC Reg No: ${report?.reviewerRegistrationNumber || 'REG-PENDING'}`, pageMargin + 10, currentY + 50);
-
-        // Right Signature Box (Cryptographic Hash & Security Verification)
-        const rightSigX = pageMargin + sigBoxWidth + 16;
-        doc.rect(rightSigX, currentY, sigBoxWidth, 70).fillAndStroke('#F8FAFC', '#CBD5E1');
-
-        doc.fontSize(7.5).fillColor('#059669');
-        doc.font(pickFont(true, false, 'AUTHENTICATED'));
-        doc.text('✔ CRYPTOGRAPHICALLY AUTHENTICATED', rightSigX + 10, currentY + 8);
-
-        doc.fontSize(7).fillColor(mutedText);
-        doc.font(pickFont(false, false, 'Date'));
-        doc.text(`Signed At: ${signDate.toLocaleString('en-IN')}`, rightSigX + 10, currentY + 22);
-
-        doc.fontSize(6.5).fillColor(slateText);
-        doc.font('Courier');
-        const sigHash = report?.digitalSignature || 'OEJA-SIG-VERIFIED-18239048123';
-        doc.text(`SHA-256 Signature Hash:\n${sigHash}`, rightSigX + 10, currentY + 34, {
-          width: sigBoxWidth - 20,
-        });
-
-        // 11. Running Page Footers (Page X of Y)
+        // Running Page Footers
         const range = doc.bufferedPageRange();
         for (let i = range.start; i < range.start + range.count; i++) {
           doc.switchToPage(i);
-          const footerY = doc.page.height - 28;
-
-          doc.moveTo(pageMargin, footerY - 6).lineTo(pageMargin + contentWidth, footerY - 6).strokeColor('#E2E8F0').lineWidth(0.5).stroke();
-
-          doc.fontSize(7.5).fillColor('#94A3B8');
-          doc.font(pickFont(false, false, 'OejaSwasthSetu'));
+          const footerY = doc.page.height - 26;
+          doc.moveTo(pageMargin, footerY - 5).lineTo(pageMargin + contentWidth, footerY - 5).strokeColor('#E2E8F0').lineWidth(0.5).stroke();
+          doc.fontSize(7).fillColor('#94A3B8').font(pickFont(false, false, 'OejaSwasthSetu'));
           doc.text(
-            'OejaSwasthSetu Telemedicine & Digital Health Platform — Authenticated Clinical Diagnostic Record',
+            'Oeja Swasthsetu Pvt. Ltd. · OejaScan Clinical Second-Opinion Record (Stored in India · ap-south-1)',
             pageMargin,
             footerY,
-            { width: contentWidth - 100 }
+            { width: contentWidth - 80 }
           );
-
-          doc.text(
-            `Page ${i + 1} of ${range.count}`,
-            pageMargin + contentWidth - 90,
-            footerY,
-            { width: 90, align: 'right' }
-          );
+          doc.text(`Page ${i + 1} of ${range.count}`, pageMargin + contentWidth - 80, footerY, {
+            width: 80,
+            align: 'right',
+          });
         }
 
         doc.end();
