@@ -153,6 +153,11 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '50kb' }));
 app.use(express.urlencoded({ extended: true, limit: '50kb' }));
 
+// Family profile claims reuse the auth module's OTP store, so the process has a
+// single Redis connection, hashing secret and rate-limit namespace. Controllers
+// read this through `req.app.locals.otpStore`.
+app.locals.otpStore = authModule.otpStore;
+
 // --- ROUTES ---
 // Mount all routes from the Master Router (r0)
 app.use('/api/auth', authModule.router);

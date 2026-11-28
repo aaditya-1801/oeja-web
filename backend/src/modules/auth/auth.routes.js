@@ -213,7 +213,7 @@ export function createAuthRouter({ redis, otpStore, sessions, dummyPasswordHash 
 
     router.post('/staff/otp', run(async (req, res) => {
         const { challengeToken, otp } = req.body || {};
-
+        
         validate(typeof challengeToken === 'string' && OPAQUE_TOKEN.test(challengeToken) && typeof otp === 'string' && OTP.test(otp),
             'A valid challengeToken and six-digit otp string are required');
 
@@ -221,7 +221,7 @@ export function createAuthRouter({ redis, otpStore, sessions, dummyPasswordHash 
         const key = `staff:challenge:${challengeHash}`;
         const data = await redis.get(key);
 
-        if (!data)
+        if (!data) 
             throw new AuthError(400, 'OTP_INVALID', 'OTP expired or invalid');
 
         const { userId, phone } = JSON.parse(data);
@@ -231,18 +231,18 @@ export function createAuthRouter({ redis, otpStore, sessions, dummyPasswordHash 
     }));
 
     router.use((error, req, res, next) => {
-        if (!(error instanceof AuthError))
+        if (!(error instanceof AuthError)) 
             return next(error);
 
-        if (req.path === '/refresh' && error.status === 401)
+        if (req.path === '/refresh' && error.status === 401) 
             res.clearCookie('refreshToken', cookieOptions());
 
-        if (error.retryAfter > 0)
+        if (error.retryAfter > 0) 
             res.set('Retry-After', String(Math.ceil(error.retryAfter / 1000)));
 
         res.status(error.status).json({
-            success: false,
-            code: error.code,
+            success: false, 
+            code: error.code, 
             message: error.message,
             ...(error.retryAfter !== undefined ? { retryAfter: error.retryAfter } : {})
         });

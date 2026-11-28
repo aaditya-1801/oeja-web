@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import User from '../../../models/User.js';
 import Patient from '../../../models/Patient.js';
+import FamilyLink from '../../../models/FamilyLink.js';
 import logger from '../../../utils/logger.js';
 import { opaqueToken } from './crypto.js';
 import { canonicalPhone } from './phone.js';
@@ -15,7 +16,8 @@ import { createAuthRouter } from './auth.routes.js';
 
 export function createAuthModule(env = process.env) {
     for (const key of ['OTP_SECRET', 'JWT_ACCESS_SECRET', 'REDIS_URL']) {
-        if (typeof env[key] !== 'string' || !env[key].trim()) throw new Error(`FATAL: ${key} is required`);
+        if (typeof env[key] !== 'string' || !env[key].trim()) 
+            throw new Error(`FATAL: ${key} is required`);
     }
 
 
@@ -43,11 +45,7 @@ export function createAuthModule(env = process.env) {
             }
         )
     );
-    const otpStore = new OtpStore(
-        redis, 
-        sms, 
-        env.OTP_SECRET
-    );
+    const otpStore = new OtpStore(redis, sms, env.OTP_SECRET);
 
     const sessions = new SessionService();
     const router = createAuthRouter({ 
@@ -56,14 +54,13 @@ export function createAuthModule(env = process.env) {
         sessions, 
         dummyPasswordHash: bcrypt.hashSync(opaqueToken(), 12) 
     });
-    return { router, redis, sms };
+    return { router, redis, sms, otpStore };
 }
 
 export async function initializeAuthDatabase() {
     const topology = await mongoose.connection.db.admin().command({
          hello: 1 
     });
-
 
     if (!topology.setName && topology.msg !== 'isdbgrid') 
         throw new Error('Auth sessions require a MongoDB replica set or sharded cluster');
@@ -81,7 +78,28 @@ export async function initializeAuthDatabase() {
         }
     }
 
+    // Phase 5 introduces managed profiles with `user: null`. The legacy schema
+    // had a non-partial unique `user_1` index, which would allow exactly one such
+    // profile and reject every additional family member. Drop it before the new
+    // partial index is built; concurrent startups tolerate the index already
+    // being gone (code 27).
+    const patientIndexes = await Patient.collection.indexes().catch((error) => {
+        if (error.code === 26) return []; // collection does not exist yet
+        throw error;
+    });
+    const legacyUserIndex = patientIndexes.find(
+        index => index.name === 'user_1' && !index.partialFilterExpression
+    );
+    if (legacyUserIndex) {
+        try {
+            await Patient.collection.dropIndex('user_1');
+        } catch (error) {
+            if (error.code !== 27) throw error;
+            logger.info('Legacy patient user index was already migrated by another application instance');
+        }
+    }
     await Patient.createIndexes();
+    await FamilyLink.createIndexes();
     await RefreshToken.createIndexes();
     await AuditLog.createCollection();
     // Preserve unique email enforcement while allowing phone-only users. Build

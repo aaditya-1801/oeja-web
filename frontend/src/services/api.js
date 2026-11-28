@@ -14,6 +14,12 @@ api.interceptors.request.use(
     // If a token exists and isn't the string "undefined", attach it!
     if (token && token !== 'undefined') {
       config.headers.Authorization = `Bearer ${token}`;
+
+      // Family context: the profile selected in the dashboard switcher travels on
+      // every authenticated request. The backend re-checks that this account
+      // actually owns the link, so the header is a hint and never a grant.
+      const actingFor = localStorage.getItem('actingFor');
+      if (actingFor) config.headers['X-Acting-For'] = actingFor;
     }
     return config;
   },

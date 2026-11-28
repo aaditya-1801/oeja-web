@@ -152,7 +152,7 @@ export default function ActiveSessionsCard() {
                     }
                 </button>
             </div>
-
+            
         </dialog>
     </section>;
 }

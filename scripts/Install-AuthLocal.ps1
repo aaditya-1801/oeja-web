@@ -1,4 +1,9 @@
+param([switch]$IsolatedTest)
 $ErrorActionPreference = 'Stop'
+$avxType = 'System.Runtime.Intrinsics.X86.Avx' -as [type]
+if (!$IsolatedTest -and $avxType -and !$avxType::IsSupported) {
+    throw 'This CPU lacks AVX required by MongoDB. Use a supported host for existing data. -IsolatedTest permits installation solely for disposable diagnostic tests.'
+}
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $runtimeRoot = Join-Path $projectRoot '.local/auth'
 $downloads = Join-Path $runtimeRoot 'downloads'

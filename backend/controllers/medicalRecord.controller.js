@@ -48,8 +48,9 @@ export const getPatientRecords = async (req, res) => {
     const { patientId } = req.params;
 
     if (req.user.role === 'Patient') {
-      const patient = await Patient.findOne({ user: req.user._id });
-      if (!patient || patient._id.toString() !== patientId) {
+      // `actingFor` has already resolved and authorized the acting profile, so
+      // compare the requested id against that context, not the login account.
+      if (!req.patient || req.patient._id.toString() !== patientId) {
         return res.status(403).json({ message: 'Forbidden: You can only access your own records.' });
       }
     } else if (req.user.role === 'Doctor') {
@@ -97,7 +98,8 @@ export const uploadMedicalRecord = async (req, res) => {
       return res.status(400).json({ message: "No file uploaded" });
     }
 
-    const patient = await Patient.findOne({ user: req.user._id });
+    // The record belongs to the acting profile (self or authorized dependent).
+    const patient = req.patient;
     if (!patient) {
       return res.status(404).json({ message: "Patient profile not found" });
     }
@@ -222,9 +224,9 @@ export const respondToAccessRequest = async (req, res) => {
       return res.status(404).json({ message: 'Access request not found' });
     }
 
-    // Ownership check: ensure the logged-in patient owns this access request
-    const patient = await Patient.findOne({ user: req.user._id });
-    if (!patient || accessRequest.patient.toString() !== patient._id.toString()) {
+    // Ownership check: the acting profile (self or authorized dependent) must
+    // own this access request; a guardian cannot answer for another adult.
+    if (!req.patient || accessRequest.patient.toString() !== req.patient._id.toString()) {
       return res.status(403).json({ message: 'Forbidden: You can only respond to your own access requests.' });
     }
 
@@ -261,7 +263,8 @@ export const respondToAccessRequest = async (req, res) => {
 // @access  Private (Patient only)
 export const getAccessRequests = async (req, res) => {
   try {
-    const patient = await Patient.findOne({ user: req.user._id });
+    // Access requests for the acting profile (self or authorized dependent).
+    const patient = req.patient;
     if (!patient) {
       return res.status(404).json({ message: 'Patient profile not found' });
     }

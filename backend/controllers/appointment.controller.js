@@ -1,5 +1,4 @@
 import Appointment from '../models/Appointment.js';
-import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import Notification from '../models/Notification.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js';
@@ -32,7 +31,10 @@ export const bookAppointment = async (req, res) => {
     const doctorId = req.body.doctorId || req.body.doctor;
     const { date, timeSlot, testName } = req.body;
 
-    const patient = await Patient.findOne({ user: req.user._id });
+    // `actingFor` resolves the acting profile (self or an authorized dependent)
+    // before this handler runs, so booking is always attributed to the profile
+    // the user is currently acting for.
+    const patient = req.patient;
     if (!patient) {
       return res.status(404).json({ message: 'Patient profile not found' });
     }
@@ -72,7 +74,8 @@ export const bookAppointment = async (req, res) => {
 // @route   GET /api/appointments/my-appointments
 export const getPatientAppointments = async (req, res) => {
   try {
-    const patient = await Patient.findOne({ user: req.user._id });
+    // The acting profile (self or authorized dependent) owns these appointments.
+    const patient = req.patient;
     if (!patient) {
       return res.status(404).json({ message: 'Patient profile not found' });
     }

@@ -68,8 +68,10 @@ userSchema.index({ phone: 1 }, { name: 'auth_phone_unique', unique: true });
 userSchema.index({ authPhone: 1 }, { name: 'auth_phone_identity', unique: true, partialFilterExpression: { authPhone: { $type: 'string' } } });
 
 userSchema.pre('validate', function () {
-  if (this.isNew || this.isModified('phone')) this.authPhone = canonicalPhone(this.phone);
+  if (this.isNew || this.isModified('phone')) 
+    this.authPhone = canonicalPhone(this.phone);
 });
+
 userSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne'], function () {
   const update = this.getUpdate();
   const phone = update?.$set?.phone ?? update?.phone;

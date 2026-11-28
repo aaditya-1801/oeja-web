@@ -15,7 +15,7 @@ automatically migrated or deleted. Medical-record audit behavior is unchanged.
 
 This module adds independent phone OTP and staff 2FA routes. It does not replace
 `POST /api/auth/login`, which remains the existing patient email/password login.
-The profile pages include session management, and password login shares the managed session system.
+No existing files are relocated and no frontend components are changed.
 
 ## Configuration and rollout
 
@@ -130,6 +130,39 @@ approval was tested. Configure the approved template's exact OTP variable name;
 provider errors/timeouts propagate without leaking provider response bodies.
 
 ## Tests
+
+### Local Windows startup and recovery
+
+Run `scripts/Install-AuthLocal.ps1` and `scripts/Start-AuthLocal.ps1` from
+PowerShell on a supported MongoDB host. `scripts/Stop-AuthLocal.ps1` verifies
+process ownership, requests database shutdown through MongoDB/Redis, and waits
+for exit. It never force-kills a database or deletes its data. Stop services
+before reinstalling backend dependencies, because graceful shutdown uses the
+project's installed database clients.
+
+The Celeron 3865U used for local verification has no AVX/AVX2. MongoDB 8.0.38
+crashed during recovery with `0xC000001D`. The original `.local/auth/mongo-data`
+was preserved, and all 114 files were hash-verified against
+`.local/auth/mongo-backup-before-recovery`. MongoDB 8.3.17 was checked against
+its official archive SHA-256, but even `--version` failed on this Windows host
+with `0xC0000139`. No repair, journal deletion, downgrade, or in-place upgrade
+was performed. Existing-data recovery still requires a supported host.
+
+For disposable diagnostics only, both install/start scripts accept
+`-IsolatedTest`. Startup uses `.local/auth/mongo-isolated-test` with journal
+and collection compression disabled, leaving the original data directory
+untouched. This is not a supported-hardware workaround for existing data.
+On this CPU, even the uncompressed test database crashed on restart after a
+clean shutdown. Use it only for a fresh disposable test run; do not store
+valuable data in it. The successful integration run does not establish
+restart reliability or recoverability on this host.
+Both modes share local ports; stop owned services before switching modes.
+The normal start rejects missing AVX when the PowerShell runtime exposes the
+CPU capability check. Older PowerShell runtimes may still encounter a native
+startup failure; the script reports the exit code and log locations.
+
+References: [MongoDB restart crash SERVER-103289](https://jira.mongodb.org/browse/SERVER-103289)
+and [MongoDB production requirements](https://www.mongodb.com/docs/v8.0/administration/production-notes/).
 
 From `backend`, run
 `node --test src/modules/auth/tests/auth.test.js src/modules/auth/tests/integration.test.js`.

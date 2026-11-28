@@ -14,6 +14,7 @@ const Sidebar = () => {
     { name: 'Chat with Bot',   path: '/patient/chat',        icon: MessageCircle },
     { name: 'AI Analysis',     path: '/patient/ai-analysis', icon: Brain },
     { name: 'Medical Records', path: '/patient/records',      icon: FileText },
+    { name: 'Family Circle',   path: '/patient/family',       icon: Users },
     { name: 'My Profile', path: '/patient/profile', icon: User },
   ];
 

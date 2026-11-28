@@ -18,6 +18,7 @@ import PatientProfile from '../pages/PatientDashboard/PatientProfile';
 import PatientRecords from '../pages/PatientDashboard/PatientRecords';
 import ChatWithBot from '../pages/PatientDashboard/ChatWithBot';
 import AiAnalysis from '../pages/PatientDashboard/AiAnalysis';
+import FamilyCircle from '../pages/PatientDashboard/FamilyCircle';
 
 // Doctor Pages
 import DoctorHome from '../pages/DoctorDashboard/DoctorHome';
@@ -69,6 +70,7 @@ const AppRoutes = () => {
                     <Route path="/patient/records" element={<PatientRecords />} />
                     <Route path="/patient/chat" element={<ChatWithBot />} />
                     <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
+                    <Route path="/patient/family" element={<FamilyCircle />} />
 
                 </Route>
 

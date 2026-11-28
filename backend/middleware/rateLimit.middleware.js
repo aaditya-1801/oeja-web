@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 
 export const emergencyTriggerRateLimit = rateLimit({
 	windowMs: 60 * 1000,
@@ -15,10 +15,13 @@ export const emergencyActionRateLimit = rateLimit({
 export const authRateLimit = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: process.env.NODE_ENV === 'development' ? 100 : 10,
-	message: { message: 'Too many authentication attempts, please try again after 15 minutes' },
+	message: { 
+        message: 'Too many authentication attempts, please try again after 15 minutes' 
+    },
 	keyGenerator: (req) => {
 		const email = req.body?.email || req.body?.contactEmail;
-        return email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
+        const userIP = email ? `${req.ip}_${email.toLowerCase()}` : req.ip;
+        return ipKeyGenerator(userIP);
 	},
     standardHeaders: "draft-8",
     legacyHeaders: false,
