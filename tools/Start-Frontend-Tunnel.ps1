@@ -5,13 +5,19 @@ $config = Get-ToolkitConfig
 
 $LogsFolder = Join-Path $PSScriptRoot $config.logs.path
 
-$CloudflaredCommand = Get-Command cloudflared -ErrorAction SilentlyContinue
+$CloudflaredExePath = "cloudflared"
+$ChocoRealExe = "C:\ProgramData\chocolatey\lib\cloudflared\tools\cloudflared.exe"
+if (Test-Path $ChocoRealExe) {
+    $CloudflaredExePath = $ChocoRealExe
+}
+
+$CloudflaredCommand = Get-Command $CloudflaredExePath -ErrorAction SilentlyContinue
 if (-not $CloudflaredCommand) {
     Write-Log "cloudflared is not installed or not available on PATH. Tunnel startup cannot continue." "ERROR"
     exit 1
 }
 
-$VersionCheck = & cloudflared --version 2>&1
+$VersionCheck = & $CloudflaredExePath --version 2>&1
 if ($LASTEXITCODE -ne 0 -or ($VersionCheck -match 'Application Control policy|blocked this file')) {
     Write-Log "cloudflared is blocked by Windows Application Control policy. Tunnel startup cannot continue." "ERROR"
     exit 1
@@ -61,7 +67,7 @@ function Start-CloudflaredTunnel {
 
     $Process = Start-Process `
         -FilePath "cmd" `
-        -ArgumentList "/c", "cloudflared tunnel --url http://localhost:$Port >> `"$LogFile`" 2>&1" `
+        -ArgumentList "/c", "`"`"$CloudflaredExePath`" tunnel --url http://localhost:$Port >> `"$LogFile`" 2>&1`"" `
         -WindowStyle Hidden `
         -PassThru
 

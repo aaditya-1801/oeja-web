@@ -18,6 +18,7 @@ import {
 } from '../middleware/family.middleware.js';
 import upload from '../middleware/upload.js';
 import logger from '../utils/logger.js';
+import upload, { cleanupUploadedFilesOnFailure, handleMulterError } from '../middleware/upload.js';
 
 const router = express.Router();
 

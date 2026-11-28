@@ -76,7 +76,7 @@ jobs:
       - name: 🟩 Set Up Node.js
         uses: actions/setup-node@v4.4.0
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: 📦 Confirm Node.js Version
         run: |

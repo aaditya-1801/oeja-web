@@ -40,16 +40,13 @@ const patientSchema = new mongoose.Schema(
     },
     dateOfBirth: {
       type: Date,
-      // Keeping this from your original code
-      required: false, // Set to false temporarily to prevent errors if older patients don't have it
+      required: false,
     },
     bloodGroup: {
       type: String,
-      // Added '' so it doesn't crash if the dropdown is left blank
       enum: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', ''],
-      default: ''
+      default: '',
     },
-    // --> ADDED: Medical History Field <--
     medicalHistory: {
       type: String,
       default: '',
@@ -59,9 +56,9 @@ const patientSchema = new mongoose.Schema(
       city: String,
       state: String,
       zipCode: String,
-      country: { 
-        type: String, 
-        default: 'India' 
+      country: {
+        type: String,
+        default: 'India',
       },
     },
     emergencyContact: {
@@ -74,8 +71,42 @@ const patientSchema = new mongoose.Schema(
         type: String,
       },
     ],
-    // Note: Massive data like Medical Records, Prescriptions, and Lab Reports 
-    // have their own separate files in your architecture to prevent this document from getting too heavy!
+    // ── Oeja Rekha Patient Care & ABHA Fields ───────────────────────────────
+    mobilityNeeds: {
+      type: String,
+      enum: ['independent', 'walking_aid', 'wheelchair', 'stretcher', 'other', ''],
+      default: '',
+    },
+    languagePreference: {
+      type: String,
+      trim: true,
+      maxlength: 60,
+      default: '',
+    },
+    healthNotes: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: '',
+    },
+    smsUpdatesPhone: {
+      type: String,
+      trim: true,
+      maxlength: 20,
+      default: '',
+    },
+    abhaAddress: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: '',
+    },
+    abhaNumber: {
+      type: String,
+      trim: true,
+      maxlength: 30,
+      default: '',
+    },
   },
   {
     timestamps: true,
@@ -90,6 +121,6 @@ patientSchema.index({ user: 1 }, { unique: true, partialFilterExpression: { user
 // "All profiles this guardian manages" is a first-class query.
 patientSchema.index({ managedBy: 1 });
 
-const Patient = mongoose.model('Patient', patientSchema);
+const Patient = mongoose.models.Patient || mongoose.model('Patient', patientSchema);
 
 export default Patient;

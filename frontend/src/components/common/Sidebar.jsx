@@ -9,19 +9,25 @@ const Sidebar = () => {
   // 1. Links for Patients
   const patientLinks = [
     { name: 'Dashboard', path: '/patient/dashboard', icon: Home },
+    { name: 'OejaScan Second Opinion', path: '/scan', icon: Sparkles },
+    { name: 'Scan Consent Settings', path: '/scan/consents', icon: Settings2 },
     { name: 'My Appointments', path: '/patient/appointments', icon: Calendar },
     { name: 'Book Appointment', path: '/patient/appointments/book', icon: CheckSquare },
+    { name: 'Book Rekha Help', path: '/patient/rekha/book', icon: Building2 },
+    { name: 'My Rekha Bookings', path: '/patient/rekha/bookings', icon: Calendar },
     { name: 'Chat with Bot',   path: '/patient/chat',        icon: MessageCircle },
     { name: 'AI Analysis',     path: '/patient/ai-analysis', icon: Brain },
     { name: 'Medical Records', path: '/patient/records',      icon: FileText },
     { name: 'Family Circle',   path: '/patient/family',       icon: Users },
     { name: 'Consents',        path: '/patient/consents',     icon: ShieldCheck },
+    { name: 'Vault Access', path: '/patient/vault/access', icon: ShieldCheck },
     { name: 'My Profile', path: '/patient/profile', icon: User },
   ];
 
   // 2. Links for Doctors
   const doctorLinks = [
     { name: 'Dashboard', path: '/doctor/dashboard', icon: Home },
+    { name: 'Radiology Blind Portal', path: '/radiology', icon: Sparkles },
     { name: 'Manage Schedule', path: '/doctor/schedule', icon: Calendar },
     { name: 'My Patients', path: '/doctor/patients', icon: Users },
     { name: 'Professional Profile', path: '/doctor/profile', icon: Award }, // Using Award icon for professional profile
@@ -29,6 +35,24 @@ const Sidebar = () => {
 
   const volunteerLinks = [
     { name: 'Volunteer Dashboard', path: '/volunteer/dashboard', icon: Home },
+  ];
+
+  const helperLinks = [
+    { name: 'Rekha Application', path: '/rekha/helper', icon: User },
+  ];
+
+  const researcherLinks = [
+    { name: 'Copy 3 Research Datasets', path: '/research/datasets', icon: FileText },
+  ];
+
+  const adminLinks = [
+    { name: 'Admin Dashboard', path: '/admin/dashboard', icon: Home },
+    { name: 'OejaScan Ops & QA', path: '/admin/oejascan', icon: Sparkles },
+    { name: 'Rekha Ops & Safety', path: '/admin/rekha-ops', icon: Award },
+    { name: 'Verify Rekha Helpers', path: '/admin/rekha-helpers', icon: Users },
+    { name: 'Manage Rekha Hospitals', path: '/admin/rekha-hospitals', icon: Building2 },
+    { name: 'Rekha Bookings', path: '/admin/rekha-bookings', icon: Calendar },
+    { name: 'Rekha Refunds', path: '/admin/rekha-refunds', icon: FileText },
   ];
 
   const partnerLinks = [
@@ -42,8 +66,11 @@ const Sidebar = () => {
   if (role === 'Doctor') links = doctorLinks;
   if (role === 'Partner') links = partnerLinks;
   if (role === 'Volunteer') links = volunteerLinks;
+  if (role === 'Helper') links = helperLinks;
+  if (role === 'Researcher') links = researcherLinks;
+  if (role === 'Admin') links = adminLinks;
 
-  const roleLabel = role === 'Partner' ? 'Partner portal' : role === 'Volunteer' ? 'Care network' : `${role || 'Care'} portal`;
+  const roleLabel = role === 'Partner' ? 'Partner portal' : role === 'Volunteer' ? 'Care network' : role === 'Helper' ? 'Rekha Helper' : `${role || 'Care'} portal`;
 
   return (
     <aside className="sticky top-0 hidden h-[calc(100vh-78px)] w-72 shrink-0 border-r border-[#c2d6ec] bg-white/90 shadow-[8px_0_30px_rgba(7,17,46,0.05)] backdrop-blur lg:block">

@@ -103,7 +103,7 @@ const DoctorRegister = () => {
     } finally { setLoading(false); }
   };
 
-  const inputCls = { width: '100%', padding: '12px 14px', fontFamily: "'DM Sans', sans-serif", fontSize: '.88rem', color: '#0a1628', background: '#f4f8fd', border: '1.5px solid #d4e2ef', borderRadius: 10, outline: 'none', transition: 'border-color .2s', appearance: 'none' };
+  
   const labelCls = { display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 };
 
   /* ── Shared top bar ── */
@@ -186,7 +186,7 @@ const DoctorRegister = () => {
             {/* Progress */}
             <div style={{ marginBottom: 36 }}>
               <div style={{ display: 'flex', alignItems: 'center', marginBottom: 16 }}>
-                {[1,2,3,4].map((num, i) => (
+                {[1,2,3,4].map((num) => (
                   <div key={num} style={{ display: 'flex', alignItems: 'center', flex: num < 4 ? 1 : 'none' }}>
                     <div style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'DM Sans',sans-serif", fontSize: '.82rem', fontWeight: 700, flexShrink: 0, transition: 'all .3s',
                       background: num < step ? '#0d9488' : num === step ? '#0047ab' : '#fff',

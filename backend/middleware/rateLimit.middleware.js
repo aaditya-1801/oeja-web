@@ -1,15 +1,15 @@
-import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 export const emergencyTriggerRateLimit = rateLimit({
-	windowMs: 60 * 1000,
-	max: 3,
-	message: { message: 'Too many emergency requests in a short time. Please wait and retry.' },
+  windowMs: 60 * 1000,
+  max: 3,
+  message: { message: 'Too many emergency requests in a short time. Please wait and retry.' },
 });
 
 export const emergencyActionRateLimit = rateLimit({
-	windowMs: 60 * 1000,
-	max: 30,
-	message: { message: 'Too many emergency actions in a short time. Please wait and retry.' },
+  windowMs: 60 * 1000,
+  max: 30,
+  message: { message: 'Too many emergency actions in a short time. Please wait and retry.' },
 });
 
 export const authRateLimit = rateLimit({
@@ -26,3 +26,5 @@ export const authRateLimit = rateLimit({
     standardHeaders: "draft-8",
     legacyHeaders: false,
 });
+
+export const authRateLimit = createAuthRateLimit();

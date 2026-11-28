@@ -13,6 +13,7 @@ import { SessionService } from './session.service.js';
 import { RefreshToken } from './models.js';
 import AuditLog from '../../../models/AuditLog.js';
 import { createAuthRouter } from './auth.routes.js';
+import { createDevResilientRedis } from './dev.redis.js';
 
 export function createAuthModule(env = process.env) {
     for (const key of ['OTP_SECRET', 'JWT_ACCESS_SECRET', 'REDIS_URL']) {
@@ -36,22 +37,36 @@ export function createAuthModule(env = process.env) {
         retryStrategy: times => Math.min(times * 200, 3000),
     });
 
+    let redisWarned = false;
     redis.on(
         'error', 
-        error => logger.error(
-            'Auth Redis error', { 
-                errorName: error.name, 
-                code: error.code 
+        error => {
+            if (!redisWarned || env.NODE_ENV === 'production') {
+                redisWarned = true;
+                logger.error(
+                    'Auth Redis error', { 
+                        errorName: error.name, 
+                        code: error.code 
+                    }
+                );
             }
-        )
+        }
     );
-    const otpStore = new OtpStore(redis, sms, env.OTP_SECRET);
+    const isProduction = env.NODE_ENV === 'production' || env.APP_ENV === 'production';
+    const authRedis = isProduction ? redis : createDevResilientRedis(redis);
+
+    const otpStore = new OtpStore(
+        authRedis, 
+        sms, 
+        env.OTP_SECRET
+    );
 
     const sessions = new SessionService();
     const router = createAuthRouter({ 
-        redis, 
+        redis: authRedis, 
         otpStore, 
         sessions, 
+        sms,
         dummyPasswordHash: bcrypt.hashSync(opaqueToken(), 12) 
     });
     return { router, redis, sms, otpStore };
@@ -62,8 +77,13 @@ export async function initializeAuthDatabase() {
          hello: 1 
     });
 
-    if (!topology.setName && topology.msg !== 'isdbgrid') 
-        throw new Error('Auth sessions require a MongoDB replica set or sharded cluster');
+
+    if (!topology.setName && topology.msg !== 'isdbgrid') {
+        if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+            throw new Error('Auth sessions require a MongoDB replica set or sharded cluster');
+        }
+        logger.warn('MongoDB is running as standalone (no replica set). Phone/OTP session transactions require a replica set.');
+    }
 
 
     await User.createIndexes();
