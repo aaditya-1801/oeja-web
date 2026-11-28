@@ -11,10 +11,16 @@ import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
 import { createAuthModule, initializeAuthDatabase } from './src/modules/auth/index.js';
+import { registerAbhaConsentSubscriber } from './subscribers/abhaConsent.subscriber.js';
+import { registerResearchConsentSubscriber } from './subscribers/researchConsent.subscriber.js';
 
 // Load environment variables
 dotenv.config();
 const authModule = createAuthModule();
+
+// Register domain event subscribers for consent withdrawal revocation (Phase 8)
+registerAbhaConsentSubscriber();
+registerResearchConsentSubscriber();
 
 // ── Startup: validate critical environment variables ──────────────────────────
 // A missing JWT_SECRET produces confusing "invalid signature" errors at runtime.
