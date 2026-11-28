@@ -18,6 +18,7 @@ import emergencyRoutes from './emergency.routes.js';
 import volunteerRoutes from './volunteer.routes.js';
 import aiAnalysisRoutes from './aiAnalysis.routes.js';
 import familyRoutes from './family.routes.js';
+import consentRoutes from './consent.routes.js';
 
 import vaultRoutes from './vault.routes.js'; 
 
@@ -35,6 +36,9 @@ router.use('/doctors', doctorRoutes);
 
 // Managed family profiles, linked adults and profile claiming (Phase 5 + 6)
 router.use('/family', familyRoutes);
+
+// Versioned bilingual legal consent & withdrawal (Phase 7 + 8)
+router.use('/consents', consentRoutes);
 
 // Clinical & Operational Routes
 router.use('/appointments', appointmentRoutes);

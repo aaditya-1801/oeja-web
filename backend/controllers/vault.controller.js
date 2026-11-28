@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import Patient from '../models/Patient.js';
 import storage from '../adapters/storage/index.js';
 import logger from '../utils/logger.js';
+import { consent, ConsentRequiredError } from '../services/consent.service.js';
 
 // Allowed file types for the initial Vault upload flow
 const ALLOWED_FILE_TYPES = {
@@ -11,7 +12,7 @@ const ALLOWED_FILE_TYPES = {
   'image/png': 'png',
 };
 
-export const createUploadUrl = async (req, res) => {
+export const createUploadUrl = async (req, res, next) => {
   try {
     // 1. Validate the authenticated user's role
     if (req.user?.role !== 'Patient') {
@@ -29,16 +30,19 @@ export const createUploadUrl = async (req, res) => {
       });
     }
 
-    // 3. Find the patient profile using the authenticated user
-    const patient = await Patient.findOne({
+    // 3. Resolve the acting patient profile (set by actingFor middleware, or fallback to self)
+    const patient = req.patient || (await Patient.findOne({
       user: req.user._id,
-    });
+    }));
 
     if (!patient) {
       return res.status(404).json({
         message: 'Patient profile not found.',
       });
     }
+
+    // 4. Enforce active versioned vault_keep consent before issuing upload URL
+    await consent.require(patient._id, 'vault_keep');
 
     // 4. Generate a unique storage key on the server
     const fileKey =
@@ -65,6 +69,11 @@ export const createUploadUrl = async (req, res) => {
     });
 
   } catch (error) {
+    // Forward ConsentRequiredError to global errorHandler for 409 CONSENT_REQUIRED mapping
+    if (error instanceof ConsentRequiredError) {
+      return next(error);
+    }
+
     logger.error('Vault createUploadUrl failed', {
       userId: req.user?._id,
       error,

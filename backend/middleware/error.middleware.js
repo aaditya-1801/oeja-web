@@ -1,4 +1,5 @@
 import logger from '../utils/logger.js';
+import { ConsentRequiredError } from '../services/consent.service.js';
 
 export const notFound = (req, res, next) => {
   const error = new Error(`Not Found - ${req.originalUrl}`);
@@ -13,6 +14,17 @@ export const notFound = (req, res, next) => {
  * (exactly 4 parameters). Do not remove the `next` parameter even if unused.
  */
 export const errorHandler = (err, req, res, next) => { // eslint-disable-line no-unused-vars
+  // Map versioned consent enforcement failures to deterministic 409 Conflict
+  // payloads so the frontend <ConsentGate/> can intercept and replay.
+  if (err instanceof ConsentRequiredError) {
+    return res.status(409).json({
+      code: err.code,
+      type: err.type,
+      version: err.version,
+      message: err.message,
+    });
+  }
+
   const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
 
   logger.error('Unhandled request error', {

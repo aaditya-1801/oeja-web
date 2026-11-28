@@ -2,6 +2,7 @@ import { useLocation } from 'react-router-dom';
 import AppRoutes from './routes/AppRoutes';
 import Navbar from './components/common/Navbar';
 import ScrollToTop from './components/common/ScrollToTop';
+import ConsentGate from './components/consent/ConsentGate';
 
 // Pages where the Navbar should NOT appear
 const HIDE_NAVBAR_PATHS = [
@@ -22,6 +23,7 @@ function App() {
       <main className="flex-grow" style={{ paddingTop: showNavbar ? 78 : 0 }}>
         <AppRoutes />
       </main>
+      <ConsentGate />
     </div>
   );
 }

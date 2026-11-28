@@ -2,6 +2,7 @@ import Patient from '../models/Patient.js';
 import AiAnalysis from '../models/AiAnalysis.js';
 import { callAiService, normaliseAiResponse } from '../services/aiAnalysis.service.js';
 import logger from '../utils/logger.js';
+import { consent, ConsentRequiredError } from '../services/consent.service.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
@@ -11,17 +12,20 @@ const clientMessage = (err) =>
 // @route   POST /api/ai-analysis/analyze
 // @access  Private (Patient only)
 // ---------------------------------------------------------------------------
-export const analyzeFile = async (req, res) => {
+export const analyzeFile = async (req, res, next) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded. Please attach a medical file.' });
     }
 
-    // Find the patient profile
-    const patient = await Patient.findOne({ user: req.user._id });
+    // Resolve the acting patient profile (set by actingFor middleware, or fallback to self)
+    const patient = req.patient || (await Patient.findOne({ user: req.user._id }));
     if (!patient) {
       return res.status(404).json({ message: 'Patient profile not found.' });
     }
+
+    // Enforce active versioned scan_review consent before creating analysis or calling AI service
+    await consent.require(patient._id, 'scan_review');
 
     const { originalname, mimetype, buffer } = req.file;
 
@@ -71,6 +75,11 @@ export const analyzeFile = async (req, res) => {
       analysis,
     });
   } catch (error) {
+    // Forward ConsentRequiredError to global errorHandler for 409 CONSENT_REQUIRED mapping
+    if (error instanceof ConsentRequiredError) {
+      return next(error);
+    }
+
     logger.error('analyzeFile error', { userId: req.user?._id, error });
     return res.status(500).json({ message: clientMessage(error) });
   }

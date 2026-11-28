@@ -2,6 +2,8 @@ import express from 'express';
 import multer from 'multer';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
+import { actingFor, requirePermission } from '../middleware/family.middleware.js';
+import { consent } from '../services/consent.service.js';
 import {
   analyzeFile,
   getMyAnalyses,
@@ -24,11 +26,30 @@ const memoryUpload = multer({
   },
 });
 
+/**
+ * Enforce active `scan_review` consent BEFORE Multer buffers the uploaded file
+ * into memory, preventing unconsented 10 MB uploads from consuming server RAM.
+ */
+export const requireScanConsent = async (req, res, next) => {
+  try {
+    if (!req.patient) {
+      return res.status(404).json({ message: 'Patient profile not found.' });
+    }
+    await consent.require(req.patient._id, 'scan_review');
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+};
+
 // POST /api/ai-analysis/analyze — upload & analyse a medical file
 router.post(
   '/analyze',
   protect,
   authorizeRoles('Patient'),
+  actingFor,
+  requirePermission('manageProfile'),
+  requireScanConsent,
   (req, res, next) => {
     memoryUpload.single('file')(req, res, (err) => {
       if (err) {
