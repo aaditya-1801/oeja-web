@@ -23,10 +23,30 @@ const auditLogSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'MedicalRecord' 
   },
+  actorRole: {
+    type: String,
+    default: '',
+  },
+  ipAddress: {
+    type: String,
+    default: '',
+  },
+  userAgent: {
+    type: String,
+    default: '',
+  },
+  metadata: {
+    type: mongoose.Schema.Types.Mixed,
+    default: () => ({}),
+  },
   details: { 
     type: String 
   }
 }, { timestamps: true });
 
-const AuditLog = mongoose.model('AuditLog', auditLogSchema);
+auditLogSchema.index({ targetPatient: 1, createdAt: -1 });
+auditLogSchema.index({ recordId: 1, createdAt: -1 });
+auditLogSchema.index({ action: 1, createdAt: -1 });
+
+const AuditLog = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);
 export default AuditLog;

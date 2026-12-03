@@ -13,6 +13,7 @@ import { startRekhaWebhookWorker } from './services/rekhaPayment.service.js';
 import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer.service.js';
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
 import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
+import { startVaultLifecycleWorker } from './services/vaultPlan.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
@@ -62,6 +63,7 @@ startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
 startRekhaRefundWorker();
 startOejaScanLifecycleWorker();
+startVaultLifecycleWorker();
 startRekhaWebhookWorker();
 
 const app = express();

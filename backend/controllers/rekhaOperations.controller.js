@@ -28,6 +28,7 @@ import {
 } from '../services/rekhaEmergency.service.js';
 import { getCurrentPricingConfig, getEffectiveHourlyConfig } from '../services/rekhaPricing.service.js';
 import { recordVisitStepDirect } from '../services/visitStep.service.js';
+import { ingestBufferToVault } from '../services/vaultIngest.service.js';
 import logger from '../utils/logger.js';
 
 const sendErr = (res, error, fallback = 'Operation failed.') => {
@@ -632,4 +633,45 @@ export const getAdminRekhaLiveDesk = async (_req, res) => {
       },
     });
   } catch (error) { return sendErr(res, error, 'Unable to load Ops Live Desk.'); }
+};
+
+// ── Rekha Visit Photos -> Oeja Vault (source: 'rekha', ABHA: Nothing) ────────
+export const uploadRekhaVisitPhotoToVault = async (req, res) => {
+  try {
+    const { booking } = await assertChatParticipant({
+      bookingId: req.params.bookingId,
+      user: req.user,
+      helperId: req.helper?._id,
+    });
+
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ message: 'Visit photo file (JPEG or PNG) is required.' });
+    }
+    if (!['image/jpeg', 'image/png'].includes(req.file.mimetype)) {
+      return res.status(400).json({ message: 'Rekha visit photos must be JPEG or PNG images.' });
+    }
+
+    const { record } = await ingestBufferToVault({
+      patientId: booking.patient,
+      buffer: req.file.buffer,
+      mimeType: req.file.mimetype,
+      type: 'Photo',
+      source: 'rekha',
+      title: String(req.body?.caption || `Rekha Visit Photo (${booking.date || 'Visit'})`).slice(0, 200),
+      notes: String(req.body?.notes || '').slice(0, 500),
+      uploadedBy: req.user._id,
+      metadata: {
+        rekhaBookingId: booking._id,
+        visitStatus: booking.visitStatus,
+      },
+      req,
+    });
+
+    return res.status(201).json({
+      message: 'Rekha visit photo saved privately to Oeja Vault (not shared on ABHA).',
+      vaultRecord: record,
+    });
+  } catch (error) {
+    return sendErr(res, error, 'Unable to upload Rekha visit photo to Vault.');
+  }
 };

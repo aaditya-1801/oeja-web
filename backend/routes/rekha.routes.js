@@ -1,6 +1,8 @@
 import express from 'express';
+import multer from 'multer';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
+import { VAULT_MAX_FILE_SIZE_BYTES } from '../constants/vault.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
 import {
   createRekhaBookingSchema,
@@ -36,9 +38,14 @@ import {
   settleFinalBillBalance,
   submitRekhaRating,
   syncBookingReportsToAbha,
+  uploadRekhaVisitPhotoToVault,
 } from '../controllers/rekhaOperations.controller.js';
 
 const router = express.Router();
+const rekhaPhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: VAULT_MAX_FILE_SIZE_BYTES },
+});
 
 // Public pricing & upfront hourly price estimator
 router.get('/pricing', getPublicRekhaPricing);
@@ -60,6 +67,13 @@ router.post('/bookings/:bookingId/shifts/handover', protect, authorizeRoles('Pat
 router.post('/bookings/:bookingId/emergency', protect, authorizeRoles('Patient', 'Helper'), raiseRekhaEmergency);
 router.post('/bookings/:bookingId/ratings', protect, authorizeRoles('Patient', 'Helper'), submitRekhaRating);
 router.post('/bookings/:bookingId/insurance-claims', protect, authorizeRoles('Patient', 'Helper', 'Admin'), fileRekhaInsuranceClaim);
+router.post(
+  '/bookings/:bookingId/visit-photos',
+  protect,
+  authorizeRoles('Patient', 'Helper'),
+  rekhaPhotoUpload.single('photo'),
+  uploadRekhaVisitPhotoToVault
+);
 
 // Booker (Patient) routes
 router.use(protect, authorizeRoles('Patient'), requireActivePatient);

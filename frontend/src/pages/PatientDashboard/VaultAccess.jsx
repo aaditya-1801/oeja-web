@@ -142,6 +142,11 @@ export default function VaultAccess() {
                             Requested {r.requestedDays} day(s) ·{" "}
                             {new Date(r.createdAt).toLocaleString()}
                           </p>
+                          {r.reason && (
+                            <p className="mt-1 text-xs italic text-slate-600">
+                              Reason: &ldquo;{r.reason}&rdquo;
+                            </p>
+                          )}
                         </div>
                         <span className="h-fit rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
                           Pending

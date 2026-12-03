@@ -28,6 +28,8 @@ import radiologyRoutes from './radiology.routes.js';
 import adminOejaScanRoutes from './adminOejaScan.routes.js';
 import aiCallbackRoutes from './aiCallback.routes.js';
 import vaultRoutes from './vault.routes.js';
+import abdmRoutes from './abdm.routes.js';
+import prescriptionRoutes from './prescription.routes.js';
 
 const router = express.Router();
 
@@ -53,6 +55,8 @@ router.use('/appointments', appointmentRoutes);
 router.use('/medical-records', medicalRecordRoutes);
 
 router.use('/vault', vaultRoutes);
+router.use('/abdm', abdmRoutes);
+router.use('/prescriptions', prescriptionRoutes);
 //4: public, OTP-protected Vault sharing
 router.use('/share', shareRoutes);
 

@@ -8,11 +8,31 @@ const careContextSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    patientProfile: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Patient',
+      index: true,
+    },
     case: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'ScanCase',
-      required: true,
+      required: false,
       index: true,
+    },
+    record: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'MedicalRecord',
+      required: false,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: ['scan', 'care', 'upload', 'partner', 'abdm'],
+      default: 'scan',
+    },
+    hiType: {
+      type: String,
+      default: 'DiagnosticReport',
     },
     careContextReference: {
       type: String,

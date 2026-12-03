@@ -1,4 +1,3 @@
-
 import {
   S3Client,
   PutObjectCommand,
@@ -7,12 +6,29 @@ import {
   HeadObjectCommand,
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
-
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+const sanitizeFilename = (name = 'record') =>
+  String(name)
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 120) || 'record';
 
 export class S3StorageAdapter {
   #client = null;
   #bucket = null;
+
+  get backendName() {
+    return 's3';
+  }
+
+  isConfigured() {
+    return Boolean(
+      process.env.MINIO_ENDPOINT &&
+        process.env.MINIO_BUCKET &&
+        process.env.MINIO_ACCESS_KEY &&
+        process.env.MINIO_SECRET_KEY
+    );
+  }
 
   #getConfig() {
     if (this.#client && this.#bucket) {
@@ -34,7 +50,7 @@ export class S3StorageAdapter {
     this.#bucket = bucket;
     this.#client = new S3Client({
       endpoint,
-      region: process.env.MINIO_REGION || 'us-east-1',
+      region: process.env.MINIO_REGION || 'ap-south-1',
       forcePathStyle: true,
       credentials: {
         accessKeyId: process.env.MINIO_ACCESS_KEY,
@@ -45,13 +61,18 @@ export class S3StorageAdapter {
     return { client: this.#client, bucket: this.#bucket };
   }
 
+  #sseParams() {
+    const sse = (process.env.VAULT_STORAGE_SSE || '').trim();
+    if (!sse || sse.toLowerCase() === 'none') return {};
+    return { ServerSideEncryption: sse };
+  }
+
   async checkConnection() {
     const { client, bucket } = this.#getConfig();
     await client.send(new HeadBucketCommand({ Bucket: bucket }));
     return true;
   }
 
-  // Upload an existing file buffer directly to MinIO.
   async putObject(key, body, contentType) {
     const { client, bucket } = this.#getConfig();
 
@@ -65,6 +86,7 @@ export class S3StorageAdapter {
         Key: key,
         Body: body,
         ContentType: contentType || 'application/octet-stream',
+        ...this.#sseParams(),
       })
     );
 
@@ -78,24 +100,59 @@ export class S3StorageAdapter {
       Bucket: bucket,
       Key: key,
       ContentType: contentType,
+      ...this.#sseParams(),
     });
 
     return getSignedUrl(client, command, {
-      expiresIn: ttl,
+      expiresIn: Math.min(Number(ttl) || 300, 300),
     });
   }
 
-  async getUrl(key, ttl = 300) {
+  async getUrl(key, ttl = 300, options = {}) {
     const { client, bucket } = this.#getConfig();
+    const safeTtl = Math.min(Number(ttl) || 300, 300);
+    const dispositionType = options.inline ? 'inline' : 'attachment';
+    const disposition = options.filename
+      ? `${dispositionType}; filename="${sanitizeFilename(options.filename)}"`
+      : dispositionType;
 
     const command = new GetObjectCommand({
       Bucket: bucket,
       Key: key,
+      ResponseContentDisposition: disposition,
+      ...(options.contentType ? { ResponseContentType: options.contentType } : {}),
     });
 
     return getSignedUrl(client, command, {
-      expiresIn: ttl,
+      expiresIn: safeTtl,
     });
+  }
+
+  async getObjectBuffer(key, { maxBytes = 15 * 1024 * 1024 } = {}) {
+    const { client, bucket } = this.#getConfig();
+    const res = await client.send(
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      })
+    );
+
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of res.Body) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxBytes) {
+        throw new Error(`Object exceeds maximum read limit of ${maxBytes} bytes`);
+      }
+      chunks.push(buf);
+    }
+
+    return {
+      buffer: Buffer.concat(chunks),
+      contentType: res.ContentType || 'application/octet-stream',
+      contentLength: total,
+    };
   }
 
   async headObject(key) {

@@ -140,7 +140,8 @@ const MyPatients = () => {
       if (daysInput === null) return;
       const days = Number(daysInput);
       if (!Number.isInteger(days) || days < 1 || days > 365) { alert('Enter a whole number between 1 and 365.'); return; }
-      await api.post('/vault/access-requests', { patientId, scope: ['Report', 'Prescription', 'Lab', 'Discharge', 'Bill', 'Photo'], days });
+      const reason = window.prompt('Reason for requesting access (shown to patient):', 'Clinical consultation and follow-up review') ?? '';
+      await api.post('/vault/access-requests', { patientId, scope: ['Report', 'Prescription', 'Lab', 'Discharge', 'Bill', 'Photo'], days, reason });
       alert('Scoped Vault access request sent to patient.');
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to send request';
