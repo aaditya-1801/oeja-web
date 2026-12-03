@@ -98,13 +98,89 @@ const medicalRecordSchema = new mongoose.Schema(
       ],
     },
 
-    // MinIO object key 
+    // MinIO / Vault private object key
     fileKey: {
       type: String,
     },
 
-    
+    title: {
+      type: String,
+      trim: true,
+      maxlength: 200,
+      default: '',
+    },
+
+    mimeType: {
+      type: String,
+      default: '',
+    },
+
+    fileSize: {
+      type: Number,
+      default: 0,
+    },
+
+    fileHash: {
+      type: String,
+      default: '',
+      index: true,
+    },
+
+    storageBackend: {
+      type: String,
+      enum: ['s3', 'local', 'legacy'],
+      default: 's3',
+    },
+
+    tags: [
+      {
+        type: String,
+        trim: true,
+        maxlength: 40,
+      },
+    ],
+
+    uploadedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+
+    ocrStatus: {
+      type: String,
+      enum: ['none', 'pending', 'processing', 'completed', 'failed'],
+      default: 'none',
+    },
+
+    ocrError: {
+      type: String,
+      default: '',
+    },
+
+    ocrProcessedAt: {
+      type: Date,
+    },
+
     extractedValues: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({}),
+    },
+
+    abhaSync: {
+      status: {
+        type: String,
+        enum: ['not_applicable', 'private', 'registered', 'shared', 'fetched', 'paused'],
+        default: 'private',
+      },
+      careContextRef: { type: String, default: '' },
+      hiType: { type: String, default: '' },
+      fhirResourceType: { type: String, default: '' },
+      fhirResourceId: { type: String, default: '' },
+      sourceHipId: { type: String, default: '' },
+      sourceHipName: { type: String, default: '' },
+      syncedAt: { type: Date },
+    },
+
+    metadata: {
       type: mongoose.Schema.Types.Mixed,
       default: () => ({}),
     },
@@ -114,10 +190,24 @@ const medicalRecordSchema = new mongoose.Schema(
   }
 );
 
-// Patient record listing optimization
+// Patient record listing & filtering optimization
 medicalRecordSchema.index({
   patient: 1,
   createdAt: -1,
+});
+medicalRecordSchema.index({
+  patient: 1,
+  type: 1,
+  createdAt: -1,
+});
+medicalRecordSchema.index({
+  patient: 1,
+  source: 1,
+  createdAt: -1,
+});
+medicalRecordSchema.index({
+  patient: 1,
+  fileHash: 1,
 });
 
 const MedicalRecord =

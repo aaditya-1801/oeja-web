@@ -78,6 +78,23 @@ const patientSchema = new mongoose.Schema(
       maxlength: 30,
       default: '',
     },
+    abhaVerified: {
+      type: Boolean,
+      default: false,
+    },
+    abhaVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    abhaLinkMode: {
+      type: String,
+      enum: ['sandbox', 'mock', ''],
+      default: '',
+    },
+    abhaAutoShareTypes: {
+      type: [String],
+      default: () => ['Report', 'Prescription', 'Lab', 'Discharge'],
+    },
   },
   {
     timestamps: true,

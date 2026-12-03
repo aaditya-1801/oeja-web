@@ -52,10 +52,14 @@ const SharedVault = () => {
       setError('');
       setSuccess('');
 
-      await sendVaultShareOtp(token, phone.trim());
+      const otpRes = await sendVaultShareOtp(token, phone.trim());
 
       setOtpSent(true);
-      setSuccess('OTP sent successfully. Please check your phone.');
+      setSuccess(
+        otpRes?.devOtp
+          ? `OTP sent successfully. (Local testing OTP: ${otpRes.devOtp})`
+          : 'OTP sent successfully. Please check your phone.'
+      );
     } catch (err) {
       setError(
         err.response?.data?.message ||
