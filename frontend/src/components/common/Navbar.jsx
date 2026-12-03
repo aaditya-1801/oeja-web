@@ -75,10 +75,21 @@ const Navbar = () => {
     const [notifications, setNotifications] = useState([]);
     const [logoutError, setLogoutError] = useState('');
     const [showNotifications, setShowNotifications] = useState(false);
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [menuOpenPath, setMenuOpenPath] = useState(null);
     const [scrolled, setScrolled] = useState(false);
     const notificationRef = useRef(null);
     const navRef = useRef(null);
+
+    const isMobileMenuOpen = menuOpenPath === location.pathname;
+    const setIsMobileMenuOpen = useCallback((valueOrUpdater) => {
+        setMenuOpenPath((prevPath) => {
+            const prevOpen = prevPath === location.pathname;
+            const nextOpen = typeof valueOrUpdater === 'function'
+                ? valueOrUpdater(prevOpen)
+                : valueOrUpdater;
+            return nextOpen ? location.pathname : null;
+        });
+    }, [location.pathname]);
 
     const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
     const isHomePage = location.pathname === '/';
@@ -135,11 +146,7 @@ const Navbar = () => {
             document.removeEventListener('mousedown', handler);
             document.removeEventListener('touchstart', handler);
         };
-    }, [isMobileMenuOpen]);
-
-    useEffect(() => {
-        setIsMobileMenuOpen(false);
-    }, [location.pathname]);
+    }, [isMobileMenuOpen, setIsMobileMenuOpen]);
 
     useEffect(() => {
         const handleKeyDown = (e) => {
@@ -150,7 +157,7 @@ const Navbar = () => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, []);
+    }, [setIsMobileMenuOpen]);
 
     const handleLogout = async () => {
         try { await endPhoneSession(); }
