@@ -6,6 +6,14 @@ import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 
 export default function LandingPage() {
   const [activeCard, setActiveCard] = useState(0);
+  const [cardOffsets, setCardOffsets] = useState([
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+  ]);
+  const [cardZIndices, setCardZIndices] = useState([1, 2, 3]);
+  const [draggingCard, setDraggingCard] = useState(null);
+  const dragStateRef = useRef({ index: null, startX: 0, startY: 0, origX: 0, origY: 0 });
   const navigate = useNavigate();
   const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
 
@@ -27,10 +35,54 @@ export default function LandingPage() {
     return () => io.disconnect();
   }, []);
 
+  const handleCardPointerDown = (e, index) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+
+    setActiveCard(index);
+    setDraggingCard(index);
+    setCardZIndices((prev) => {
+      const nextZ = Math.max(...prev) + 1;
+      return prev.map((z, idx) => (idx === index ? nextZ : z));
+    });
+
+    dragStateRef.current = {
+      index,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: cardOffsets[index].x,
+      origY: cardOffsets[index].y,
+    };
+  };
+
   useEffect(() => {
-    const t = setInterval(() => setActiveCard(c => (c + 1) % 3), 3400);
-    return () => clearInterval(t);
-  }, []);
+    if (draggingCard === null) return;
+
+    const handlePointerMove = (e) => {
+      const { index, startX, startY, origX, origY } = dragStateRef.current;
+      if (index === null) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      setCardOffsets((prev) =>
+        prev.map((pos, idx) => (idx === index ? { x: origX + dx, y: origY + dy } : pos))
+      );
+    };
+
+    const handlePointerUp = () => {
+      dragStateRef.current.index = null;
+      setDraggingCard(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [draggingCard]);
 
   const heroCards = [
     { emoji: '🤖', tag: 'ARTIFICIAL INTELLIGENCE', title: 'Screening & Triage System & Routing', desc: 'AI-powered multi-disease detection and symptom routing', bg: 'linear-gradient(145deg,#081a52,#0d2d89)' },
@@ -145,6 +197,51 @@ export default function LandingPage() {
           transform: translateY(-2px);
           box-shadow: 0 18px 42px rgba(0,71,171,0.22);
         }
+        .lp-btn-solid {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 15px 26px;
+          border-radius: 13px;
+          background: linear-gradient(135deg, #0057d9, #0047ab);
+          color: #fff;
+          text-decoration: none;
+          font-size: .76rem;
+          font-weight: 700;
+          letter-spacing: .09em;
+          text-transform: uppercase;
+          box-shadow: 0 12px 32px rgba(0,71,171,0.18);
+          transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+        }
+        .lp-btn-solid:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 18px 42px rgba(0,71,171,0.26);
+        }
+        .lp-btn-ghost {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 15px 26px;
+          border-radius: 13px;
+          background: #edf4ff;
+          color: #0047ab;
+          border: 1px solid rgba(0,71,171,0.18);
+          text-decoration: none;
+          font-size: .76rem;
+          font-weight: 700;
+          letter-spacing: .09em;
+          text-transform: uppercase;
+          transition: transform .2s ease, background .2s ease, border-color .2s ease;
+        }
+        .lp-btn-ghost:hover {
+          transform: translateY(-2px);
+          background: #e1edff;
+          border-color: rgba(0,71,171,0.34);
+        }
+        .lp-btn-ghost-dark:hover {
+          background: rgba(255,255,255,0.12) !important;
+          border-color: rgba(125,211,252,0.55) !important;
+        }
         .oeja-card-stack {
           position: relative;
           z-index: 2;
@@ -166,9 +263,12 @@ export default function LandingPage() {
           padding: 22px 22px 20px;
           color: #fff;
           box-shadow: 0 16px 52px rgba(10,22,40,.2);
-          transition: all .65s cubic-bezier(.4,0,.2,1);
-          cursor: pointer;
+          cursor: grab;
+          user-select: none;
+          -webkit-user-select: none;
+          touch-action: none;
           backdrop-filter: blur(8px);
+          will-change: transform;
         }
         .lp-hero-card:nth-child(1) { top: 18px; right: 32px; }
         .lp-hero-card:nth-child(2) { top: 130px; right: 118px; }
@@ -200,16 +300,19 @@ export default function LandingPage() {
         }
         .lp-card-hint {
           position: absolute;
-          right: 14px;
+          left: 0;
+          right: 0;
           bottom: 12px;
           display: flex;
           align-items: center;
+          justify-content: center;
           gap: 7px;
           font-size: .7rem;
           color: #687f96;
           letter-spacing: .06em;
           text-transform: lowercase;
           font-weight: 500;
+          pointer-events: none;
         }
         .lp-product-card { background:#fff; padding:36px 32px; border-bottom:1px solid #d4e2ef; border-right:1px solid #d4e2ef; transition:background .2s; }
         .lp-product-card:hover { background:#f5f9fd; }
@@ -261,21 +364,31 @@ export default function LandingPage() {
             <div className="oeja-card-scene">
               {heroCards.map((card, i) => {
                 const configs = [
-                  { rotate: -4, scale: 1 },
-                  { rotate: 3, scale: 1 },
-                  { rotate: -2, scale: 1 },
+                  { rotate: -4 },
+                  { rotate: 3 },
+                  { rotate: -2 },
                 ];
                 const isActive = i === activeCard;
+                const isDragging = i === draggingCard;
+                const offset = cardOffsets[i];
                 return (
                   <div
                     key={i}
                     className="lp-hero-card"
-                    onClick={() => setActiveCard(i)}
+                    onPointerDown={(e) => handleCardPointerDown(e, i)}
                     style={{
                       background: card.bg,
-                      transform: `rotate(${configs[i].rotate}deg) scale(${isActive ? 1.02 : 0.99})`,
-                      zIndex: isActive ? 10 : 3 - i,
-                      boxShadow: isActive ? '0 28px 80px rgba(10,22,40,.28)' : '0 18px 42px rgba(10,22,40,.18)',
+                      cursor: isDragging ? 'grabbing' : 'grab',
+                      transform: `translate3d(${offset.x}px, ${offset.y}px, 0) rotate(${configs[i].rotate}deg) scale(${isDragging ? 1.03 : isActive ? 1.01 : 1})`,
+                      zIndex: cardZIndices[i],
+                      transition: isDragging
+                        ? 'none'
+                        : 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease',
+                      boxShadow: isDragging
+                        ? '0 32px 84px rgba(10,22,40,.32)'
+                        : isActive
+                          ? '0 24px 64px rgba(10,22,40,.24)'
+                          : '0 18px 42px rgba(10,22,40,.18)',
                     }}
                   >
                     <div className="card-emoji">{card.emoji}</div>
@@ -688,8 +801,8 @@ export default function LandingPage() {
             ))}
           </div>
           <div className="sr d3" style={{ marginTop: 64, display: 'flex', gap: 14, flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
-            <Link to="/careers" className="lp-btn-solid" style={{ background: '#fff', color: '#07112e' }}>Join Our Team →</Link>
-            <Link to="/team" className="lp-btn-ghost" style={{ borderColor: 'rgba(255,255,255,.22)', background: '#fff', color: 'black' }}>Meet the Team</Link>
+            <Link to="/careers" className="lp-btn-solid" style={{ background: '#ffffff', color: '#07112e', boxShadow: '0 12px 30px rgba(0,0,0,0.22)' }}>Join Our Team →</Link>
+            <Link to="/team" className="lp-btn-ghost lp-btn-ghost-dark" style={{ background: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.26)', color: '#ffffff' }}>Meet the Team</Link>
           </div>
         </section>
 
