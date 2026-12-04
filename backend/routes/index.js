@@ -28,6 +28,7 @@ import radiologyRoutes from './radiology.routes.js';
 import adminOejaScanRoutes from './adminOejaScan.routes.js';
 import aiCallbackRoutes from './aiCallback.routes.js';
 import vaultRoutes from './vault.routes.js';
+import abhaRoutes from './abha.routes.js';
 import abdmRoutes from './abdm.routes.js';
 import prescriptionRoutes from './prescription.routes.js';
 
@@ -59,6 +60,8 @@ router.use('/abdm', abdmRoutes);
 router.use('/prescriptions', prescriptionRoutes);
 //4: public, OTP-protected Vault sharing
 router.use('/share', shareRoutes);
+// Task 7 (M1): ABHA verify + link
+router.use('/abha', abhaRoutes);
 
 router.use('/lab-reports', labReportRoutes);
 router.use('/reviews', reviewRoutes);

@@ -79,6 +79,7 @@ class QueueService {
           break;
         }
 
+
         default:
           logger.warn(`Unknown job type: ${jobType}`);
       }

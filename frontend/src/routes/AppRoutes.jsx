@@ -22,6 +22,7 @@ import ChatWithBot from "../pages/PatientDashboard/ChatWithBot";
 import AiAnalysis from "../pages/PatientDashboard/AiAnalysis";
 import PatientVault from "../pages/PatientDashboard/PatientVault";
 import VaultAccess from "../pages/PatientDashboard/VaultAccess";
+import AbhaPage from "../pages/PatientDashboard/AbhaPage";
 import RekhaBookingPage from "../pages/PatientDashboard/RekhaBookingPage";
 import RekhaBookingsPage from "../pages/PatientDashboard/RekhaBookingsPage";
 import RekhaBookingDetailsPage from "../pages/PatientDashboard/RekhaBookingDetailsPage";
@@ -109,6 +110,8 @@ const AppRoutes = () => {
           <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
           <Route path="/patient/vault" element={<PatientVault />} />
           <Route path="/patient/vault/access" element={<VaultAccess />} />
+          <Route path="/patient/abha" element={<AbhaPage />} />
+          <Route path="/abha" element={<Navigate to="/patient/abha" replace />} />
 
           {/* Rekha */}
           <Route path="/patient/rekha/book" element={<RekhaBookingPage />} />
