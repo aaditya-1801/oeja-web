@@ -10,8 +10,7 @@ import {
 } from '../controllers/medicalRecord.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
-import upload from '../middleware/upload.js';
-import logger from '../utils/logger.js';
+import upload, { cleanupUploadedFilesOnFailure, handleMulterError } from '../middleware/upload.js';
 
 const router = express.Router();
 
@@ -22,15 +21,7 @@ router.post('/', protect, authorizeRoles('Doctor'), createMedicalRecord);
 router.get('/patient/:patientId', protect, authorizeRoles('Doctor', 'Patient', 'Admin'), getPatientRecords);
 
 // Patient uploads a record
-router.post('/upload', protect, authorizeRoles('Patient'), (req, res, next) => {
-  upload.single("file")(req, res, (err) => {
-    if (err) {
-      logger.error('Upload error', { error: err });
-      return res.status(500).json({ message: err.message });
-    }
-    next();
-  });
-}, uploadMedicalRecord);
+router.post('/upload', protect, authorizeRoles('Patient'), upload.single('file'), cleanupUploadedFilesOnFailure, uploadMedicalRecord, handleMulterError);
 
 // Doctor requests access to patient records
 router.post('/request-access', protect, authorizeRoles('Doctor'), requestAccess);

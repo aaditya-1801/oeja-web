@@ -20,6 +20,9 @@ const PrivateRoute = ({ allowedRoles }) => {
       user?.role === 'Patient' ? '/patient/dashboard' : 
       user?.role === 'Doctor' ? '/doctor/dashboard' : 
       user?.role === 'Partner' ? '/partner/dashboard' : 
+      user?.role === 'Volunteer' ? '/volunteer/dashboard' :
+      user?.role === 'Helper' ? '/rekha/helper' :
+      user?.role === 'Researcher' ? '/research/datasets' :
       user?.role === 'Admin' ? '/admin/dashboard' : '/';
       
     return <Navigate to={dashboardPath} replace />;

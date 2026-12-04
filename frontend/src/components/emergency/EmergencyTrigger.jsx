@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { io } from 'socket.io-client';
 import { createPortal } from 'react-dom';
 import api from '../../services/api';
+import { createEmergencyStatusSocket } from '../../services/emergencyStatusSocket';
 import { AlertTriangle, Loader2, MapPin, ShieldAlert, X } from 'lucide-react';
 
 const STATUS_TEXT = {
@@ -14,18 +14,13 @@ const STATUS_TEXT = {
   Closed: 'Emergency closed',
 };
 
-const buildSocketBaseUrl = () => {
-  const apiBase = import.meta.env.VITE_API_URL || '/api';
-  return apiBase.replace(/\/api\/?$/, '');
-};
-
 const createIdempotencyKey = () => {
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
 const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDisclaimer = false }) => {
-  const { isAuthenticated, user, role } = useSelector((state) => state.auth);
+  const { isAuthenticated, user, role, token } = useSelector((state) => state.auth);
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -97,14 +92,7 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
     resetLiveStatus();
 
     if (isAuthenticated && user?._id) {
-      const token = localStorage.getItem('token');
-      const socket = io(buildSocketBaseUrl(), {
-        transports: ['websocket', 'polling'],
-        auth: { token },
-      });
-      socket.on('connect', () => {
-        socket.emit('join', user._id);
-      });
+      const socket = createEmergencyStatusSocket(token, user._id);
       socket.on('emergency.status', (payload) => {
         if (payload?.emergencyId !== emergencyId) return;
         setStatusInfo((prev) => ({

@@ -24,7 +24,7 @@ const Register = () => {
       const response = await api.post('/auth/register', { ...formData, role });
       const token = response.data.token;
       const user = response.data.user ? response.data.user : response.data;
-      dispatch(setCredentials({ user, token }));
+      dispatch(setCredentials({ user, token, refreshToken: response.data.refreshToken }));
       localStorage.setItem('token', token);
       navigate(user.role === 'Volunteer' ? '/volunteer/dashboard' : '/patient/dashboard');
     } catch (err) {
@@ -237,6 +237,10 @@ const Register = () => {
                 <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: 0 }}>
                   Already have an account?{' '}
                   <Link to="/login" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>Sign in</Link>
+                </p>
+                <p style={{ fontSize: '.84rem', fontWeight: 300, color: '#7a8fa3', margin: '12px 0 0' }}>
+                  Applying to be a hospital companion?{' '}
+                  <Link to="/register-helper" style={{ color: '#0047ab', fontWeight: 700, textDecoration: 'none' }}>Apply as a Rekha Helper</Link>
                 </p>
               </div>
 

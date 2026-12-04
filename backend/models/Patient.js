@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const patientSchema = new mongoose.Schema(
   {
+    oejaId: { type: String, match: /^[0-9A-HJKMNP-TV-Z]{10}$/ },
     // This creates the 1-to-1 relationship with the base User account
     user: {
       type: mongoose.Schema.Types.ObjectId,
@@ -10,16 +11,13 @@ const patientSchema = new mongoose.Schema(
     },
     dateOfBirth: {
       type: Date,
-      // Keeping this from your original code
-      required: false, // Set to false temporarily to prevent errors if older patients don't have it
+      required: false,
     },
     bloodGroup: {
       type: String,
-      // Added '' so it doesn't crash if the dropdown is left blank
       enum: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', ''],
-      default: ''
+      default: '',
     },
-    // --> ADDED: Medical History Field <--
     medicalHistory: {
       type: String,
       default: '',
@@ -29,9 +27,9 @@ const patientSchema = new mongoose.Schema(
       city: String,
       state: String,
       zipCode: String,
-      country: { 
-        type: String, 
-        default: 'India' 
+      country: {
+        type: String,
+        default: 'India',
       },
     },
     emergencyContact: {
@@ -44,14 +42,71 @@ const patientSchema = new mongoose.Schema(
         type: String,
       },
     ],
-    // Note: Massive data like Medical Records, Prescriptions, and Lab Reports 
-    // have their own separate files in your architecture to prevent this document from getting too heavy!
+    // ── Oeja Rekha Patient Care & ABHA Fields ───────────────────────────────
+    mobilityNeeds: {
+      type: String,
+      enum: ['independent', 'walking_aid', 'wheelchair', 'stretcher', 'other', ''],
+      default: '',
+    },
+    languagePreference: {
+      type: String,
+      trim: true,
+      maxlength: 60,
+      default: '',
+    },
+    healthNotes: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: '',
+    },
+    smsUpdatesPhone: {
+      type: String,
+      trim: true,
+      maxlength: 20,
+      default: '',
+    },
+    // DEPRECATED (Task 7): AbhaLink is now the source of truth for a patient's ABHA.
+    // These two fields are kept only as a mirror for older readers (e.g. Rekha booking)
+    // and are written by services/abha.service.js. Do not write them anywhere else.
+    abhaAddress: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: '',
+    },
+    abhaNumber: {
+      type: String,
+      trim: true,
+      maxlength: 30,
+      default: '',
+    },
+    abhaVerified: {
+      type: Boolean,
+      default: false,
+    },
+    abhaVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    abhaLinkMode: {
+      type: String,
+      enum: ['sandbox', 'mock', ''],
+      default: '',
+    },
+    abhaAutoShareTypes: {
+      type: [String],
+      default: () => ['Report', 'Prescription', 'Lab', 'Discharge'],
+    },
   },
   {
     timestamps: true,
   }
 );
 
-const Patient = mongoose.model('Patient', patientSchema);
+patientSchema.index({ oejaId: 1 }, { unique: true, partialFilterExpression: { oejaId: { $type: 'string' } } });
+patientSchema.index({ user: 1 }, { unique: true });
+
+const Patient = mongoose.models.Patient || mongoose.model('Patient', patientSchema);
 
 export default Patient;

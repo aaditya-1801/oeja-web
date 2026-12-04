@@ -17,6 +17,20 @@ import chatRoutes from './chat.routes.js';
 import emergencyRoutes from './emergency.routes.js';
 import volunteerRoutes from './volunteer.routes.js';
 import aiAnalysisRoutes from './aiAnalysis.routes.js';
+import helperRoutes from './helper.routes.js';
+import hospitalRoutes from './hospital.routes.js';
+import rekhaRoutes from './rekha.routes.js';
+import shareRoutes from './share.routes.js';
+
+// OejaScan Platform Routes
+import scanRoutes from './scan.routes.js';
+import radiologyRoutes from './radiology.routes.js';
+import adminOejaScanRoutes from './adminOejaScan.routes.js';
+import aiCallbackRoutes from './aiCallback.routes.js';
+import vaultRoutes from './vault.routes.js';
+import abhaRoutes from './abha.routes.js';
+import abdmRoutes from './abdm.routes.js';
+import prescriptionRoutes from './prescription.routes.js';
 
 const router = express.Router();
 
@@ -24,6 +38,13 @@ const router = express.Router();
  * MASTER ROUTE MOUNTING
  * All these routes will be prefixed with /api in server.js
  */
+
+// OejaScan Platform Routes
+router.use('/scan', scanRoutes);
+router.use('/radiology', radiologyRoutes);
+router.use('/admin', adminOejaScanRoutes);
+router.use('/ai', aiCallbackRoutes);
+router.use('/mock-ai', aiCallbackRoutes);
 
 // Core Identity & Profile Routes
 router.use('/auth', authRoutes);
@@ -33,6 +54,15 @@ router.use('/doctors', doctorRoutes);
 // Clinical & Operational Routes
 router.use('/appointments', appointmentRoutes);
 router.use('/medical-records', medicalRecordRoutes);
+
+router.use('/vault', vaultRoutes);
+router.use('/abdm', abdmRoutes);
+router.use('/prescriptions', prescriptionRoutes);
+//4: public, OTP-protected Vault sharing
+router.use('/share', shareRoutes);
+// Task 7 (M1): ABHA verify + link
+router.use('/abha', abhaRoutes);
+
 router.use('/lab-reports', labReportRoutes);
 router.use('/reviews', reviewRoutes);
 // Business & Platform Routes
@@ -44,6 +74,9 @@ router.use('/askdoc', askDocRoutes);
 router.use('/chat', chatRoutes);
 router.use('/emergencies', emergencyRoutes);
 router.use('/volunteers', volunteerRoutes);
+router.use('/rekha/helpers', helperRoutes);
+router.use('/hospitals', hospitalRoutes);
+router.use('/rekha', rekhaRoutes);
 // AI Medical Analysis
 router.use('/ai-analysis', aiAnalysisRoutes);
 // Utility & System Routes

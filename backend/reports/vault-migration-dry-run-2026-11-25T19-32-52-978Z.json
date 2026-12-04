@@ -1,0 +1,21 @@
+{
+  "migration": "Vault Task 5",
+  "mode": "DRY_RUN_ONLY",
+  "generatedAt": "2026-11-25T19:32:52.970Z",
+  "database": "oejaswasthsetu",
+  "medicalRecords": {
+    "totalLegacyFileUrlRecords": 0,
+    "migrated": 0,
+    "dryRunCandidates": 0,
+    "skipped": 0,
+    "failed": 0,
+    "results": []
+  },
+  "medicalRecordAccess": {
+    "totalLegacyAccessEntries": 0,
+    "alreadyMigrated": 0,
+    "candidates": [],
+    "note": "Access migration was not executed. Mentor approval of the consent, scope and expiry policy is required."
+  },
+  "changesMade": false
+}

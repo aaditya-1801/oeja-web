@@ -1,4 +1,4 @@
-import { razorpayInstance, isRazorpayMock } from '../services/payment.service.js';
+import { razorpayInstance, isRazorpayConfigured } from '../services/payment.service.js';
 import Payment from '../models/Payment.js';
 import Appointment from '../models/Appointment.js';
 import Doctor from '../models/Doctor.js';
@@ -13,6 +13,13 @@ const clientMessage = (err) =>
 // @access  Private (Patient or Guest)
 export const createOrder = async (req, res) => {
   try {
+    if (!isRazorpayConfigured || !razorpayInstance) {
+      return res.status(503).json({
+        message: 'Razorpay payment processing is not configured on this server.',
+        code: 'PAYMENT_PROVIDER_NOT_CONFIGURED',
+      });
+    }
+
     const { appointmentId } = req.body;
 
     if (!appointmentId) {
@@ -42,46 +49,9 @@ export const createOrder = async (req, res) => {
       receipt:  `receipt_${appointmentId}`,
     };
 
-    let order;
-    if (isRazorpayMock) {
-      order = {
-        id:           `mock_order_${crypto.randomBytes(8).toString('hex')}`,
-        entity:       'order',
-        amount:       options.amount,
-        amount_paid:  0,
-        amount_due:   options.amount,
-        currency:     options.currency,
-        receipt:      options.receipt,
-        status:       'created',
-        attempts:     0,
-        notes:        [],
-        created_at:   Math.floor(Date.now() / 1000)
-      };
-    } else {
-      try {
-        order = await razorpayInstance.orders.create(options);
-      } catch (razorpayError) {
-        logger.warn('Razorpay order creation failed — falling back to mock order', {
-          amount,
-          appointmentId,
-          error: { message: razorpayError.message || JSON.stringify(razorpayError) },
-        });
-        // Fallback: Generate a mock order
-        order = {
-          id:           `mock_order_${crypto.randomBytes(8).toString('hex')}`,
-          entity:       'order',
-          amount:       options.amount,
-          amount_paid:  0,
-          amount_due:   options.amount,
-          currency:     options.currency,
-          receipt:      options.receipt,
-          status:       'created',
-          attempts:     0,
-          notes:        [],
-          created_at:   Math.floor(Date.now() / 1000)
-        };
-      }
-    }
+    // No simulated provider response: a provider error follows the existing
+    // request error path and cannot produce an order/payment success response.
+    const order = await razorpayInstance.orders.create(options);
 
     // Build payment record depending on caller type
     const paymentData = {
@@ -110,18 +80,14 @@ export const createOrder = async (req, res) => {
 // @access  Private
 export const verifyPayment = async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, paymentId } = req.body;
-
-    const allowMock = process.env.NODE_ENV !== 'production' && isRazorpayMock;
-    const isMock = razorpay_order_id && razorpay_order_id.startsWith('mock_order_');
-
-    if (isMock && allowMock) {
-      await Payment.findByIdAndUpdate(paymentId, {
-        razorpayPaymentId: razorpay_payment_id || `mock_payment_${crypto.randomBytes(8).toString('hex')}`,
-        status:            'Completed',
+    if (!isRazorpayConfigured || !razorpayInstance) {
+      return res.status(503).json({
+        message: 'Razorpay payment processing is not configured on this server.',
+        code: 'PAYMENT_PROVIDER_NOT_CONFIGURED',
       });
-      return res.status(200).json({ message: 'Payment verified successfully (Mock Mode)' });
     }
+
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, paymentId } = req.body;
 
     const sign         = razorpay_order_id + '|' + razorpay_payment_id;
     const expectedSign = crypto
