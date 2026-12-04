@@ -2,9 +2,59 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
-import { Bell, LogOut, LayoutDashboard, MessageCircle, Menu, X } from 'lucide-react';
+import { Bell, LogOut, LayoutDashboard, MessageCircle } from 'lucide-react';
 import api from '../../services/api';
 import { endPhoneSession } from '../../services/phoneSession';
+
+const HamburgerIcon = ({ isOpen }) => (
+    <span
+        aria-hidden="true"
+        style={{
+            position: 'relative',
+            width: 18,
+            height: 14,
+            display: 'inline-block',
+        }}
+    >
+        <span style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: '100%',
+            height: 2,
+            borderRadius: 2,
+            background: 'currentColor',
+            transformOrigin: 'center',
+            transition: 'transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease',
+            transform: isOpen ? 'translateY(6px) rotate(45deg)' : 'translateY(0) rotate(0deg)',
+        }} />
+        <span style={{
+            position: 'absolute',
+            left: 0,
+            top: 6,
+            width: '100%',
+            height: 2,
+            borderRadius: 2,
+            background: 'currentColor',
+            transformOrigin: 'center',
+            transition: 'opacity 0.2s ease, transform 0.28s cubic-bezier(0.4, 0, 0.2, 1)',
+            opacity: isOpen ? 0 : 1,
+            transform: isOpen ? 'scaleX(0)' : 'scaleX(1)',
+        }} />
+        <span style={{
+            position: 'absolute',
+            left: 0,
+            top: 12,
+            width: '100%',
+            height: 2,
+            borderRadius: 2,
+            background: 'currentColor',
+            transformOrigin: 'center',
+            transition: 'transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease',
+            transform: isOpen ? 'translateY(-6px) rotate(-45deg)' : 'translateY(0) rotate(0deg)',
+        }} />
+    </span>
+);
 
 const OejaLogo = () => (
     <img
@@ -25,9 +75,21 @@ const Navbar = () => {
     const [notifications, setNotifications] = useState([]);
     const [logoutError, setLogoutError] = useState('');
     const [showNotifications, setShowNotifications] = useState(false);
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [menuOpenPath, setMenuOpenPath] = useState(null);
     const [scrolled, setScrolled] = useState(false);
     const notificationRef = useRef(null);
+    const navRef = useRef(null);
+
+    const isMobileMenuOpen = menuOpenPath === location.pathname;
+    const setIsMobileMenuOpen = useCallback((valueOrUpdater) => {
+        setMenuOpenPath((prevPath) => {
+            const prevOpen = prevPath === location.pathname;
+            const nextOpen = typeof valueOrUpdater === 'function'
+                ? valueOrUpdater(prevOpen)
+                : valueOrUpdater;
+            return nextOpen ? location.pathname : null;
+        });
+    }, [location.pathname]);
 
     const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
     const isHomePage = location.pathname === '/';
@@ -75,10 +137,27 @@ const Navbar = () => {
         const handler = (e) => {
             if (notificationRef.current && !notificationRef.current.contains(e.target))
                 setShowNotifications(false);
+            if (isMobileMenuOpen && navRef.current && !navRef.current.contains(e.target))
+                setIsMobileMenuOpen(false);
         };
         document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, []);
+        document.addEventListener('touchstart', handler);
+        return () => {
+            document.removeEventListener('mousedown', handler);
+            document.removeEventListener('touchstart', handler);
+        };
+    }, [isMobileMenuOpen, setIsMobileMenuOpen]);
+
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setIsMobileMenuOpen(false);
+                setShowNotifications(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [setIsMobileMenuOpen]);
 
     const handleLogout = async () => {
         try { await endPhoneSession(); }
@@ -175,10 +254,14 @@ const Navbar = () => {
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap');
         .oeja-nav-link:hover { color: #0047ab !important; }
         .oeja-notif-item:hover { background: #f0f6ff !important; }
-        .oeja-mobile-link:hover { color: #0047ab !important; }
+        .oeja-mobile-link:hover { color: #0047ab !important; background: #f4f8fd !important; }
+        @keyframes oejaDropdownIn {
+          from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
       `}</style>
 
-            <nav style={{
+            <nav ref={navRef} style={{
                 position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200,
                 background: '#ffffff',
                 borderBottom: scrolled ? '1px solid #dce8f5' : '1px solid #e8f0f8',
@@ -186,6 +269,7 @@ const Navbar = () => {
                 transition: 'box-shadow 0.3s, border-color 0.3s',
             }}>
                 <div style={{
+                    position: 'relative',
                     maxWidth: 1850, margin: '0 auto',
                     padding: '0 20px',
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -193,13 +277,14 @@ const Navbar = () => {
                 }}>
 
                     <div
-                        style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', minWidth: 320 }}
+                        className="min-w-0 md:min-w-[320px]"
+                        style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', flexShrink: 0 }}
                         onClick={() => handleNavClick('')}
                     >
                         <OejaLogo />
                         <span style={{
                             fontFamily: "'Cormorant Garamond', serif",
-                            fontSize: '2.1rem',
+                            fontSize: 'clamp(1.5rem, 4vw, 2.1rem)',
                             fontWeight: 800,
                             color: '#0047ab',
                             letterSpacing: '-0.03em',
@@ -413,39 +498,39 @@ const Navbar = () => {
                         )}
                     </div>
 
-                    <button
-                        className="md:hidden"
-                        onClick={() => setIsMobileMenuOpen(v => !v)}
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1a2e4a', padding: 4 }}
-                    >
-                        {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
-                    </button>
-
                     {!isDashboardRoute && !isAuthenticated && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Link to="/register" style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                height: '44px',
-                                minWidth: '210px',
-                                padding: '0 18px',
-                                background: '#0047ab',
-                                color: '#fff',
-                                borderRadius: 10,
-                                textDecoration: 'none',
-                                fontFamily: "'DM Sans', sans-serif",
-                                fontSize: '0.76rem',
-                                fontWeight: 700,
-                                letterSpacing: '0.12em',
-                                textTransform: 'uppercase',
-                                boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
-                            }}>
+                            <Link
+                                to="/careers"
+                                className="hidden sm:inline-flex"
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    height: '44px',
+                                    minWidth: '200px',
+                                    padding: '0 18px',
+                                    background: '#0047ab',
+                                    color: '#fff',
+                                    borderRadius: 10,
+                                    textDecoration: 'none',
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.76rem',
+                                    fontWeight: 700,
+                                    letterSpacing: '0.12em',
+                                    textTransform: 'uppercase',
+                                    boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
+                                    transition: 'background 0.2s',
+                                }}
+                            >
                                 Connect with us
                             </Link>
 
                             <button
-                                aria-label="Open menu"
+                                type="button"
+                                aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                                aria-expanded={isMobileMenuOpen}
+                                onClick={() => setIsMobileMenuOpen(v => !v)}
                                 style={{
                                     width: '46px',
                                     height: '44px',
@@ -458,74 +543,171 @@ const Navbar = () => {
                                     cursor: 'pointer',
                                     color: '#12345f',
                                     padding: 0,
+                                    flexShrink: 0,
+                                    transition: 'border-color 0.2s, box-shadow 0.2s',
                                 }}
                             >
-                                <Menu size={20} />
+                                <HamburgerIcon isOpen={isMobileMenuOpen} />
                             </button>
                         </div>
                     )}
-                </div>
 
-                {/* ── MOBILE MENU ── */}
-                {isMobileMenuOpen && (
-                    <div style={{
-                        background: '#fff', borderTop: '1px solid #dce8f5',
-                        padding: '16px 24px 24px',
-                        display: 'flex', flexDirection: 'column', gap: 16,
-                    }}>
-                        {!isAuthenticated ? (
-                            <>
-                                <button className="oeja-mobile-link" onClick={() => handleNavClick('')} style={{ ...navLinkStyle, textAlign: 'left' }}>Home</button>
-                                <button className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={{ ...navLinkStyle, textAlign: 'left' }}>Products</button>
-                                <button className="oeja-mobile-link" onClick={() => handleNavClick('platform')} style={{ ...navLinkStyle, textAlign: 'left' }}>Platform</button>
-                                <button className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={{ ...navLinkStyle, textAlign: 'left' }}>About</button>
-                                <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
-                                <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
-                                <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
-                                <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
-                                {showAskDocCta && (
-                                    <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488' }}>AskDoc</Link>
-                                )}
-                                <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle }}>Sign In</Link>
-                                <Link to="/register" onClick={() => setIsMobileMenuOpen(false)} style={{
-                                    fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
-                                    letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
-                                    background: '#0047ab', padding: '10px 20px', borderRadius: 4,
-                                    textDecoration: 'none', textAlign: 'center',
-                                }}>Register</Link>
-                            </>
-                        ) : (
-                            <>
-                                {/* Team/Research/Career hidden on dashboard routes */}
-                                {!isDashboardRoute && (
+                    {(isDashboardRoute || isAuthenticated) && (
+                        <button
+                            type="button"
+                            className="md:hidden"
+                            aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                            aria-expanded={isMobileMenuOpen}
+                            onClick={() => setIsMobileMenuOpen(v => !v)}
+                            style={{
+                                width: '46px',
+                                height: '44px',
+                                background: '#fff',
+                                border: '1px solid rgba(16,38,95,0.2)',
+                                borderRadius: 10,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                color: '#12345f',
+                                padding: 0,
+                                flexShrink: 0,
+                                transition: 'border-color 0.2s, box-shadow 0.2s',
+                            }}
+                        >
+                            <HamburgerIcon isOpen={isMobileMenuOpen} />
+                        </button>
+                    )}
+
+                    {/* ── FLOATING DROPDOWN MENU ── */}
+                    {isMobileMenuOpen && (
+                        <div
+                            role="menu"
+                            style={{
+                                position: 'absolute',
+                                top: 'calc(100% + 8px)',
+                                right: 20,
+                                width: 240,
+                                maxWidth: 'calc(100vw - 32px)',
+                                maxHeight: 'calc(100vh - 100px)',
+                                overflowY: 'auto',
+                                background: '#ffffff',
+                                border: '1px solid #e2eaf3',
+                                borderRadius: 12,
+                                boxShadow: '0 14px 36px rgba(7, 17, 46, 0.12)',
+                                padding: '10px 8px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 2,
+                                zIndex: 250,
+                                animation: 'oejaDropdownIn 0.2s ease-out forwards',
+                            }}
+                        >
+                            {(() => {
+                                const dropdownItemStyle = {
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.86rem',
+                                    fontWeight: 500,
+                                    color: '#12345f',
+                                    textDecoration: 'none',
+                                    padding: '9px 14px',
+                                    borderRadius: 8,
+                                    border: 'none',
+                                    background: 'none',
+                                    cursor: 'pointer',
+                                    textAlign: 'left',
+                                    transition: 'color 0.15s, background 0.15s',
+                                    display: 'block',
+                                    width: '100%',
+                                };
+
+                                return !isAuthenticated ? (
                                     <>
-                                        <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Team</Link>
-                                        <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Research</Link>
-                                        <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={navLinkStyle}>Career</Link>
-                                        <div style={{ height: 1, background: '#eef3f8', margin: '4px 0' }} />
+                                        <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('')} style={dropdownItemStyle}>Home</button>
+                                        <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={dropdownItemStyle}>Products</button>
+                                        <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('platform')} style={dropdownItemStyle}>Platform</button>
+                                        <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={dropdownItemStyle}>About Us</button>
+                                        <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Team</Link>
+                                        <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Vision & Mission</Link>
+                                        <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Career</Link>
+                                        <div style={{ height: 1, background: '#eef3f8', margin: '6px 8px' }} />
+                                        {showAskDocCta && (
+                                            <Link className="oeja-mobile-link" to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0d9488' }}>AskDoc</Link>
+                                        )}
+                                        <Link className="oeja-mobile-link" to="/login" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Sign In</Link>
+                                        <Link className="oeja-mobile-link" to="/register" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Register</Link>
+                                        <Link
+                                            to="/careers"
+                                            onClick={() => setIsMobileMenuOpen(false)}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                marginTop: 6,
+                                                height: '38px',
+                                                padding: '0 14px',
+                                                background: '#0047ab',
+                                                color: '#fff',
+                                                borderRadius: 8,
+                                                textDecoration: 'none',
+                                                fontFamily: "'DM Sans', sans-serif",
+                                                fontSize: '0.74rem',
+                                                fontWeight: 700,
+                                                letterSpacing: '0.1em',
+                                                textTransform: 'uppercase',
+                                            }}
+                                        >
+                                            Connect with us
+                                        </Link>
                                     </>
-                                )}
-                                {showAskDocCta && (
-                                    <Link to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <MessageCircle size={14} /> AskDoc
-                                    </Link>
-                                )}
-                                <Link to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...navLinkStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <LayoutDashboard size={14} /> Dashboard
-                                </Link>
-                                <button onClick={handleLogout} style={{
-                                    fontFamily: "'DM Sans',sans-serif", fontSize: '0.72rem', fontWeight: 700,
-                                    letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fff',
-                                    background: '#e11d48', padding: '10px 20px', borderRadius: 4,
-                                    border: 'none', cursor: 'pointer', textAlign: 'center',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                                }}>
-                                    <LogOut size={14} /> Logout
-                                </button>
-                            </>
-                        )}
-                    </div>
-                )}
+                                ) : (
+                                    <>
+                                        {!isDashboardRoute && (
+                                            <>
+                                                <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Team</Link>
+                                                <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Vision & Mission</Link>
+                                                <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Career</Link>
+                                                <div style={{ height: 1, background: '#eef3f8', margin: '6px 8px' }} />
+                                            </>
+                                        )}
+                                        {showAskDocCta && (
+                                            <Link className="oeja-mobile-link" to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                <MessageCircle size={14} /> AskDoc
+                                            </Link>
+                                        )}
+                                        <Link className="oeja-mobile-link" to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                            <LayoutDashboard size={14} /> Dashboard
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={handleLogout}
+                                            style={{
+                                                marginTop: 6,
+                                                fontFamily: "'DM Sans', sans-serif",
+                                                fontSize: '0.74rem',
+                                                fontWeight: 700,
+                                                letterSpacing: '0.1em',
+                                                textTransform: 'uppercase',
+                                                color: '#fff',
+                                                background: '#e11d48',
+                                                padding: '9px 14px',
+                                                borderRadius: 8,
+                                                border: 'none',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: 6,
+                                            }}
+                                        >
+                                            <LogOut size={14} /> Logout
+                                        </button>
+                                    </>
+                                );
+                            })()}
+                        </div>
+                    )}
+                </div>
             </nav>
         </>
     );

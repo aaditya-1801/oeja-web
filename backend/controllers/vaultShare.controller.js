@@ -1,23 +1,23 @@
-
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-
 import mongoose from 'mongoose';
 import Patient from '../models/Patient.js';
 import MedicalRecord from '../models/MedicalRecord.js';
 import ShareLink from '../models/ShareLink.js';
-import AuditLog from '../models/AuditLog.js';
 import storage from '../adapters/storage/index.js';
 import logger from '../utils/logger.js';
-
 import {
+  VAULT_SHARE_EXPIRY_HOURS,
+  VAULT_SIGNED_URL_TTL_SECONDS,
+} from '../constants/vault.js';
+import { maskPhone, recordVaultAudit } from '../utils/vaultFileSecurity.js';
+import {
+  hashCanonicalPhone,
   sendShareOtp as sendVaultShareOtp,
   verifyShareOtp,
 } from '../services/vaultShareOtp.service.js';
 
-const ALLOWED_EXPIRY_HOURS = [24, 24 * 7, 24 * 30];
 const SHARE_SESSION_TTL = '10m';
-const SIGNED_URL_TTL = 300;
 
 const hashToken = (token) =>
   crypto.createHash('sha256').update(token).digest('hex');
@@ -27,6 +27,7 @@ const getActiveShareLink = async (token) => {
 
   return ShareLink.findOne({
     tokenHash: hashToken(token),
+    revokedAt: null,
     expiresAt: { $gt: new Date() },
     $expr: { $lt: ['$opens', '$maxOpens'] },
   });
@@ -34,7 +35,6 @@ const getActiveShareLink = async (token) => {
 
 const getShareSession = (req, shareLinkId) => {
   const authorization = req.headers.authorization || '';
-
   if (!authorization.startsWith('Bearer ')) return null;
 
   try {
@@ -63,7 +63,7 @@ const getShareSession = (req, shareLinkId) => {
 
 /**
  * POST /api/vault/share-links
- * Patient creates a share link for selected records.
+ * Patient creates a share link for selected records (24h, 7d, or 30d).
  */
 export const createShareLink = async (req, res) => {
   try {
@@ -73,7 +73,14 @@ export const createShareLink = async (req, res) => {
       });
     }
 
-    const { recordIds, expiresInHours = 24, maxOpens = 5 } = req.body;
+    const {
+      recordIds,
+      expiresInHours = 24,
+      maxOpens = 5,
+      label = '',
+      allowedPhone = '',
+      allowDownload = true,
+    } = req.body;
 
     if (
       !Array.isArray(recordIds) ||
@@ -87,7 +94,7 @@ export const createShareLink = async (req, res) => {
       });
     }
 
-    if (!ALLOWED_EXPIRY_HOURS.includes(Number(expiresInHours))) {
+    if (!VAULT_SHARE_EXPIRY_HOURS.includes(Number(expiresInHours))) {
       return res.status(400).json({
         message: 'Expiry must be 24 hours, 7 days, or 30 days.',
       });
@@ -111,15 +118,23 @@ export const createShareLink = async (req, res) => {
     }
 
     const patient = await Patient.findOne({ user: req.user._id });
-
     if (!patient) {
       return res.status(404).json({
         message: 'Patient profile not found.',
       });
     }
 
-    // Only records owned by this patient and backed by a stored file
-    // can be shared.
+    let allowedPhoneHash = '';
+    if (String(allowedPhone || '').trim()) {
+      try {
+        allowedPhoneHash = hashCanonicalPhone(allowedPhone).phoneHash;
+      } catch {
+        return res.status(400).json({
+          message: 'Enter a valid 10-digit recipient phone number or leave blank.',
+        });
+      }
+    }
+
     const records = await MedicalRecord.find({
       _id: { $in: recordIds },
       patient: patient._id,
@@ -137,34 +152,44 @@ export const createShareLink = async (req, res) => {
       Date.now() + Number(expiresInHours) * 60 * 60 * 1000
     );
 
-    await ShareLink.create({
+    const createdLink = await ShareLink.create({
       tokenHash: hashToken(rawToken),
       patient: patient._id,
       recordIds: records.map((record) => record._id),
       expiresAt,
       maxOpens: Number(maxOpens),
       opens: 0,
+      label: String(label || '').trim().slice(0, 120),
+      allowedPhoneHash,
+      allowDownload: Boolean(allowDownload),
     });
 
     const frontendUrl = (
       process.env.FRONTEND_URL || 'http://localhost:5173'
     ).replace(/\/+$/, '');
-
     const shareUrl = `${frontendUrl}/s/${rawToken}`;
 
-    await AuditLog.create({
+    await recordVaultAudit({
+      req,
       action: 'SHARE_LINK_CREATED',
-      performedBy: req.user._id,
       targetPatient: patient._id,
-      details: `Created a share link for ${records.length} Vault record(s).`,
+      details: `Created OTP share link for ${records.length} Vault record(s) (${expiresInHours}h).`,
+      metadata: {
+        shareLinkId: createdLink._id,
+        recordCount: records.length,
+        expiresInHours: Number(expiresInHours),
+        recipientLocked: Boolean(allowedPhoneHash),
+      },
     });
 
     return res.status(201).json({
       message: 'Share link created successfully.',
+      id: createdLink._id,
       shareUrl,
       expiresAt,
       maxOpens: Number(maxOpens),
       recordCount: records.length,
+      recipientLocked: Boolean(allowedPhoneHash),
     });
   } catch (error) {
     logger.error('Vault createShareLink failed', {
@@ -179,35 +204,126 @@ export const createShareLink = async (req, res) => {
 };
 
 /**
+ * GET /api/vault/share-links
+ * Patient lists their active & historical share links.
+ */
+export const listShareLinks = async (req, res) => {
+  try {
+    const patient = await Patient.findOne({ user: req.user._id }).select('_id');
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient profile not found.' });
+    }
+
+    const links = await ShareLink.find({ patient: patient._id })
+      .populate('recordIds', 'title type source')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const now = new Date();
+    const formatted = links.map((link) => {
+      let status = 'active';
+      if (link.revokedAt) status = 'revoked';
+      else if (new Date(link.expiresAt) <= now) status = 'expired';
+      else if (link.opens >= link.maxOpens) status = 'exhausted';
+
+      return {
+        _id: link._id,
+        label: link.label || '',
+        status,
+        records: link.recordIds || [],
+        recordCount: (link.recordIds || []).length,
+        opens: link.opens,
+        maxOpens: link.maxOpens,
+        remainingOpens: Math.max(0, link.maxOpens - link.opens),
+        recipientLocked: Boolean(link.allowedPhoneHash),
+        allowDownload: link.allowDownload !== false,
+        expiresAt: link.expiresAt,
+        revokedAt: link.revokedAt,
+        lastOpenedAt: link.lastOpenedAt,
+        verifiedPhones: link.verifiedPhones || [],
+        createdAt: link.createdAt,
+      };
+    });
+
+    return res.json({ count: formatted.length, links: formatted });
+  } catch (error) {
+    logger.error('Vault listShareLinks failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: 'Unable to load share links.' });
+  }
+};
+
+/**
+ * DELETE /api/vault/share-links/:id
+ * Patient revokes an active share link immediately.
+ */
+export const revokeShareLink = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid share link ID.' });
+    }
+    const patient = await Patient.findOne({ user: req.user._id }).select('_id');
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient profile not found.' });
+    }
+
+    const link = await ShareLink.findOneAndUpdate(
+      { _id: req.params.id, patient: patient._id, revokedAt: null },
+      { $set: { revokedAt: new Date(), revokedBy: req.user._id } },
+      { new: true }
+    );
+    if (!link) {
+      return res.status(404).json({ message: 'Active share link not found.' });
+    }
+
+    await recordVaultAudit({
+      req,
+      action: 'SHARE_LINK_REVOKED',
+      targetPatient: patient._id,
+      details: 'Patient revoked an active Vault share link.',
+      metadata: { shareLinkId: link._id },
+    });
+
+    return res.json({ message: 'Share link revoked successfully.' });
+  } catch (error) {
+    logger.error('Vault revokeShareLink failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: 'Unable to revoke share link.' });
+  }
+};
+
+/**
  * POST /api/share/:token/otp
- * Receiver requests an OTP on their phone.
  */
 export const sendShareOtp = async (req, res) => {
   try {
     const shareLink = await getActiveShareLink(req.params.token);
-
     if (!shareLink) {
       return res.status(410).json({
-        message: 'This share link has expired or reached its open limit.',
+        message: 'This share link has expired, been revoked, or reached its open limit.',
       });
     }
 
     const { phone } = req.body;
-
     if (typeof phone !== 'string' || !phone.trim()) {
       return res.status(400).json({
         message: 'Receiver phone number is required.',
       });
     }
 
-    const result = await sendVaultShareOtp(
-      String(shareLink._id),
-      phone
-    );
+    if (shareLink.allowedPhoneHash) {
+      const { phoneHash } = hashCanonicalPhone(phone);
+      if (phoneHash !== shareLink.allowedPhoneHash) {
+        return res.status(403).json({
+          message: 'This share link is locked to a different recipient phone number.',
+        });
+      }
+    }
+
+    const result = await sendVaultShareOtp(String(shareLink._id), phone);
 
     return res.status(200).json({
       message: 'OTP sent successfully.',
       expiresIn: result.expiresIn,
+      ...(result.devOtp ? { devOtp: result.devOtp } : {}),
     });
   } catch (error) {
     logger.warn('Vault share OTP send failed', {
@@ -222,33 +338,40 @@ export const sendShareOtp = async (req, res) => {
 
 /**
  * POST /api/share/:token/verify
- * Receiver verifies OTP and receives a short-lived share session.
  */
 export const verifyShareOtpForLink = async (req, res) => {
   try {
     const shareLink = await getActiveShareLink(req.params.token);
-
     if (!shareLink) {
       return res.status(410).json({
-        message: 'This share link has expired or reached its open limit.',
+        message: 'This share link has expired, been revoked, or reached its open limit.',
       });
     }
 
     const { phone, otp } = req.body;
-
     if (typeof phone !== 'string' || !phone.trim()) {
-      return res.status(400).json({
-        message: 'Phone number is required.',
-      });
+      return res.status(400).json({ message: 'Phone number is required.' });
     }
-
     if (typeof otp !== 'string') {
-      return res.status(400).json({
-        message: 'OTP is required.',
-      });
+      return res.status(400).json({ message: 'OTP is required.' });
     }
 
-    await verifyShareOtp(String(shareLink._id), phone, otp);
+    if (shareLink.allowedPhoneHash) {
+      const { phoneHash } = hashCanonicalPhone(phone);
+      if (phoneHash !== shareLink.allowedPhoneHash) {
+        return res.status(403).json({
+          message: 'This share link is locked to a different recipient phone number.',
+        });
+      }
+    }
+
+    const verified = await verifyShareOtp(String(shareLink._id), phone, otp);
+    const masked = maskPhone(verified.phone);
+
+    await ShareLink.updateOne(
+      { _id: shareLink._id },
+      { $push: { verifiedPhones: { maskedPhone: masked, verifiedAt: new Date() } } }
+    );
 
     if (!process.env.JWT_SECRET) {
       return res.status(500).json({
@@ -260,6 +383,7 @@ export const verifyShareOtpForLink = async (req, res) => {
       {
         purpose: 'vault-share',
         shareLinkId: String(shareLink._id),
+        maskedPhone: masked,
       },
       process.env.JWT_SECRET,
       {
@@ -288,43 +412,40 @@ export const verifyShareOtpForLink = async (req, res) => {
 
 /**
  * GET /api/share/:token/records
- * Receiver retrieves shared records after OTP verification.
  */
 export const getSharedRecords = async (req, res) => {
   try {
     const shareLink = await getActiveShareLink(req.params.token);
-
     if (!shareLink) {
       return res.status(410).json({
-        message: 'This share link has expired or reached its open limit.',
+        message: 'This share link has expired, been revoked, or reached its open limit.',
       });
     }
 
     const session = getShareSession(req, shareLink._id);
-
     if (!session) {
       return res.status(401).json({
         message: 'Phone verification is required.',
       });
     }
 
-    // Atomically consume one open. Concurrent requests cannot exceed
-    // the configured maximum.
     const consumedLink = await ShareLink.findOneAndUpdate(
       {
         _id: shareLink._id,
+        revokedAt: null,
         expiresAt: { $gt: new Date() },
         $expr: { $lt: ['$opens', '$maxOpens'] },
       },
       {
         $inc: { opens: 1 },
+        $set: { lastOpenedAt: new Date() },
       },
       { new: true }
     );
 
     if (!consumedLink) {
       return res.status(410).json({
-        message: 'This share link has expired or reached its open limit.',
+        message: 'This share link has expired, been revoked, or reached its open limit.',
       });
     }
 
@@ -332,55 +453,131 @@ export const getSharedRecords = async (req, res) => {
       _id: { $in: consumedLink.recordIds },
       patient: consumedLink.patient,
       fileKey: { $exists: true, $ne: '' },
-    }).select('_id type source createdAt fileKey');
+    }).select('_id title type source mimeType ocrStatus extractedValues createdAt fileKey');
 
-    if (records.length !== consumedLink.recordIds.length) {
+    if (records.length === 0) {
       return res.status(404).json({
-        message: 'One or more shared records are no longer available.',
+        message: 'Shared records are no longer available.',
       });
     }
 
     const sharedRecords = await Promise.all(
       records.map(async (record) => ({
         id: record._id,
+        title: record.title || record.type,
         type: record.type,
         source: record.source,
+        ocrStatus: record.ocrStatus,
+        extractedValues: record.extractedValues || {},
         createdAt: record.createdAt,
         downloadUrl: await storage.getUrl(
           record.fileKey,
-          SIGNED_URL_TTL
+          VAULT_SIGNED_URL_TTL_SECONDS,
+          {
+            inline: !consumedLink.allowDownload,
+            filename: record.title || `${record.type}-${record._id}`,
+            contentType: record.mimeType || undefined,
+          }
         ),
-        urlExpiresIn: SIGNED_URL_TTL,
+        urlExpiresIn: VAULT_SIGNED_URL_TTL_SECONDS,
       }))
     );
 
-    // Audit each record that was opened.
-    await AuditLog.insertMany(
-      records.map((record) => ({
-        action: 'SHARE_OPENED',
-        targetPatient: consumedLink.patient,
-        recordId: record._id,
-        details: 'A receiver accessed a shared Vault record after OTP verification.',
-      }))
+    await Promise.all(
+      records.map((record) =>
+        recordVaultAudit({
+          req,
+          action: 'SHARE_OPENED',
+          actorRole: 'ShareRecipient',
+          targetPatient: consumedLink.patient,
+          recordId: record._id,
+          details: `Verified receiver (${session.maskedPhone || 'OTP'}) accessed shared Vault record.`,
+          metadata: {
+            shareLinkId: consumedLink._id,
+            maskedPhone: session.maskedPhone || '',
+          },
+        })
+      )
     );
 
     return res.status(200).json({
       message: 'Shared records retrieved successfully.',
       records: sharedRecords,
-      urlExpiresIn: SIGNED_URL_TTL,
+      allowDownload: consumedLink.allowDownload !== false,
+      urlExpiresIn: VAULT_SIGNED_URL_TTL_SECONDS,
       linkExpiresAt: consumedLink.expiresAt,
-      remainingOpens: Math.max(
-        0,
-        consumedLink.maxOpens - consumedLink.opens
-      ),
+      remainingOpens: Math.max(0, consumedLink.maxOpens - consumedLink.opens),
     });
   } catch (error) {
-    logger.error('Vault getSharedRecords failed', {
-      error,
-    });
-
+    logger.error('Vault getSharedRecords failed', { error });
     return res.status(500).json({
       message: 'Unable to retrieve shared records.',
     });
+  }
+};
+
+/**
+ * GET /api/share/:token/records/:recordId/download
+ * Refreshes a 5-minute signed URL during an active OTP session without consuming another open.
+ */
+export const refreshSharedRecordUrl = async (req, res) => {
+  try {
+    const shareLink = await ShareLink.findOne({
+      tokenHash: hashToken(req.params.token),
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!shareLink) {
+      return res.status(410).json({ message: 'Share link is expired or revoked.' });
+    }
+
+    const session = getShareSession(req, shareLink._id);
+    if (!session) {
+      return res.status(401).json({ message: 'Phone verification session expired.' });
+    }
+
+    const { recordId } = req.params;
+    if (
+      !mongoose.isValidObjectId(recordId) ||
+      !shareLink.recordIds.some((id) => String(id) === String(recordId))
+    ) {
+      return res.status(404).json({ message: 'Record is not part of this share link.' });
+    }
+
+    const record = await MedicalRecord.findOne({
+      _id: recordId,
+      patient: shareLink.patient,
+      fileKey: { $exists: true, $ne: '' },
+    }).lean();
+    if (!record) {
+      return res.status(404).json({ message: 'Record no longer available.' });
+    }
+
+    const downloadUrl = await storage.getUrl(
+      record.fileKey,
+      VAULT_SIGNED_URL_TTL_SECONDS,
+      {
+        inline: !shareLink.allowDownload,
+        filename: record.title || `${record.type}-${record._id}`,
+        contentType: record.mimeType || undefined,
+      }
+    );
+
+    await recordVaultAudit({
+      req,
+      action: 'SHARE_FILE_REFRESHED',
+      actorRole: 'ShareRecipient',
+      targetPatient: shareLink.patient,
+      recordId: record._id,
+      details: `Verified receiver (${session.maskedPhone || 'OTP'}) refreshed 5-min link.`,
+    });
+
+    return res.json({
+      downloadUrl,
+      expiresIn: VAULT_SIGNED_URL_TTL_SECONDS,
+    });
+  } catch (error) {
+    logger.error('Vault refreshSharedRecordUrl failed', { error });
+    return res.status(500).json({ message: 'Unable to refresh download URL.' });
   }
 };

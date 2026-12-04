@@ -67,9 +67,10 @@ export const createRekhaBookingSchema = Joi.object({
 
 export const grantFamilyAccessSchema = Joi.object({
   email: Joi.string().email().max(254).required(),
-  canBook: Joi.boolean().required(),
-  canTrack: Joi.boolean().required(),
-}).custom((value, helpers) => value.canBook || value.canTrack ? value : helpers.error('any.invalid')).unknown(false);
+  canBook: Joi.boolean().default(false),
+  canTrack: Joi.boolean().default(false),
+  canView: Joi.boolean().default(false),
+}).custom((value, helpers) => (value.canBook || value.canTrack || value.canView ? value : helpers.error('any.invalid'))).unknown(false);
 
 export const validateDate = (date) => {
   const parsed = new Date(`${date}T00:00:00.000Z`);

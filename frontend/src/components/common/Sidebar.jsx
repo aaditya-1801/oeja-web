@@ -17,9 +17,11 @@ const Sidebar = () => {
     { name: 'My Rekha Bookings', path: '/patient/rekha/bookings', icon: Calendar },
     { name: 'Chat with Bot',   path: '/patient/chat',        icon: MessageCircle },
     { name: 'AI Analysis',     path: '/patient/ai-analysis', icon: Brain },
+    { name: 'Oeja Vault & ABHA', path: '/patient/vault',     icon: ShieldCheck },
     { name: 'Medical Records', path: '/patient/records',      icon: FileText },
     { name: 'Vault Access', path: '/patient/vault/access', icon: ShieldCheck },
     { name: 'ABHA', path: '/patient/abha', icon: BadgeCheck },
+    
     { name: 'My Profile', path: '/patient/profile', icon: User },
   ];
 

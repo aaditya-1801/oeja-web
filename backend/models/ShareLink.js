@@ -48,6 +48,51 @@ const shareLinkSchema = new mongoose.Schema(
       min: 0,
       default: 0,
     },
+
+    // Optional label/note so the patient remembers who they shared this with.
+    label: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: '',
+    },
+
+    // Optional SHA-256 hash of intended recipient canonical phone number.
+    allowedPhoneHash: {
+      type: String,
+      default: '',
+    },
+
+    // Whether receiver may download or view-only.
+    allowDownload: {
+      type: Boolean,
+      default: true,
+    },
+
+    // Explicit patient revocation timestamp.
+    revokedAt: {
+      type: Date,
+      default: null,
+    },
+
+    revokedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+
+    lastOpenedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // Masked verified receiver phones for patient visibility.
+    verifiedPhones: [
+      {
+        maskedPhone: { type: String },
+        verifiedAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   {
     timestamps: true,

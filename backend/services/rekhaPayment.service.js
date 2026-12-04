@@ -11,6 +11,7 @@ import { appendLedgerJournal, withMongoTransaction } from './ledger.service.js';
 import { isBookingPaymentEligible } from './rekhaPricing.service.js';
 import { getRekhaRazorpay, getRazorpayEnvironment, verifyRazorpayPaymentSignature, verifyRazorpayWebhookSignature } from './rekhaRazorpay.service.js';
 import { assertPaymentInfrastructureReady } from './paymentDatabaseReadiness.service.js';
+import { startResilientWorkerLoop } from '../utils/rekhaWorkerLoop.js';
 
 const safeIdempotencyKey = (key) => typeof key === 'string' && key.length >= 8 && key.length <= 128 && /^[A-Za-z0-9._:-]+$/.test(key);
 const orderCreationLeaseMs = () => {
@@ -290,3 +291,10 @@ export const processPendingRekhaWebhooks = async ({ batchSize = 20, now = new Da
   }
   return processed;
 };
+
+export const startRekhaWebhookWorker = ({ intervalMs = Number(process.env.REKHA_WEBHOOK_WORKER_INTERVAL_MS) || 5_000 } = {}) =>
+  startResilientWorkerLoop({
+    name: 'Rekha webhook worker',
+    task: () => processPendingRekhaWebhooks(),
+    intervalMs,
+  });

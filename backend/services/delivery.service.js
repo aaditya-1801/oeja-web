@@ -14,6 +14,7 @@ import pdfReportService from './pdfReport.service.js';
 import { linkSignedReportToAbhaM2 } from './scanAbha.service.js';
 import { getActiveScanConfig } from './scanConfig.service.js';
 import { recordScanAuditEvent } from './scanAudit.service.js';
+import { ingestBufferToVault } from './vaultIngest.service.js';
 import ScanCase from '../models/ScanCase.js';
 import ScanItem from '../models/ScanItem.js';
 import ScanIdentityVault from '../models/ScanIdentityVault.js';
@@ -124,24 +125,60 @@ export class DeliveryService {
       }
     }
 
-    const vaultRecord = new MedicalRecord({
-      patient: patientDoc ? patientDoc._id : scanCase.patient,
-      fileUrl: report.pdfUrl,
-      fileKey: pdfKey,
-      type: 'Report',
-      source: 'scan',
-      recordType: 'Uploaded Document',
-      condition: (report.impression || 'OejaScan Second-Opinion Report').substring(0, 80),
-      diagnosis: report.impression,
-      doctorNotes: `Signed Second-Opinion Report by ${report.reviewerName} (${report.reviewerQualification || 'Radiologist'}, Reg: ${report.reviewerRegistrationNumber})`,
-      notes: summaryEnglish,
-      extractedValues: {
-        caseNo: scanCase.caseNo,
-        oejaCode: scanCase.oejaCode,
-        comparisonCategory: report.centreComparison?.category || '',
-      },
-    });
-    await vaultRecord.save();
+    let vaultRecord = null;
+    if (patientDoc) {
+      try {
+        const ingested = await ingestBufferToVault({
+          patientId: patientDoc._id,
+          buffer: reportPdfContent,
+          mimeType: 'application/pdf',
+          type: 'Report',
+          source: 'scan',
+          title: `OejaScan Second-Opinion Report (${scanCase.caseNo})`,
+          diagnosis: report.impression || '',
+          notes: summaryEnglish,
+          hiTypeOverride: 'DiagnosticReport',
+          uploadedBy: scanCase.patient,
+          metadata: {
+            caseNo: scanCase.caseNo,
+            oejaCode: scanCase.oejaCode,
+            comparisonCategory: report.centreComparison?.category || '',
+            reviewerName: report.reviewerName,
+          },
+          extractedValues: {
+            caseNo: scanCase.caseNo,
+            oejaCode: scanCase.oejaCode,
+            comparisonCategory: report.centreComparison?.category || '',
+          },
+          skipMagicCheck: true,
+        });
+        vaultRecord = ingested.record;
+      } catch (vaultErr) {
+        console.warn('Unified Vault ingest fallback for OejaScan:', vaultErr.message);
+      }
+    }
+
+    if (!vaultRecord) {
+      vaultRecord = new MedicalRecord({
+        patient: patientDoc ? patientDoc._id : scanCase.patient,
+        fileUrl: report.pdfUrl,
+        fileKey: pdfKey,
+        type: 'Report',
+        source: 'scan',
+        recordType: 'Uploaded Document',
+        title: `OejaScan Second-Opinion Report (${scanCase.caseNo})`,
+        condition: (report.impression || 'OejaScan Second-Opinion Report').substring(0, 80),
+        diagnosis: report.impression,
+        doctorNotes: `Signed Second-Opinion Report by ${report.reviewerName} (${report.reviewerQualification || 'Radiologist'}, Reg: ${report.reviewerRegistrationNumber})`,
+        notes: summaryEnglish,
+        extractedValues: {
+          caseNo: scanCase.caseNo,
+          oejaCode: scanCase.oejaCode,
+          comparisonCategory: report.centreComparison?.category || '',
+        },
+      });
+      await vaultRecord.save();
+    }
 
     scanCase.vaultRecordId = vaultRecord._id;
     scanCase.savedToVault = true;

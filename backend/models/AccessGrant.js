@@ -37,6 +37,13 @@ const accessGrantSchema = new mongoose.Schema(
       max: 365,
     },
 
+    reason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
+
     expiresAt: {
       type: Date,
     },

@@ -39,16 +39,36 @@ function Update-FrontendApiUrl {
 
     $EnvFile = Join-Path $PSScriptRoot $config.frontend.env
 
-    # 1. Read existing content
-    $Content = Get-Content $EnvFile
+    # 1. Read existing lines safely (handles missing or empty .env files)
+    $Lines = @()
+    if (Test-Path $EnvFile) {
+        $RawLines = Get-Content $EnvFile -ErrorAction SilentlyContinue
+        if ($null -ne $RawLines) {
+            $Lines = @($RawLines)
+        }
+    }
 
-    # 2. Modify content (append /api to match backend route)
+    # 2. Replace existing VITE_API_URL or append it if absent/empty
     $ApiUrlWithPath = "$ApiUrl/api"
-    $Content = $Content -replace '^VITE_API_URL=.*$', "VITE_API_URL=$ApiUrlWithPath"
+    $Replaced = $false
+    $UpdatedLines = @()
+
+    foreach ($Line in $Lines) {
+        if ($Line -match '^VITE_API_URL=') {
+            $UpdatedLines += "VITE_API_URL=$ApiUrlWithPath"
+            $Replaced = $true
+        } else {
+            $UpdatedLines += $Line
+        }
+    }
+
+    if (-not $Replaced) {
+        $UpdatedLines += "VITE_API_URL=$ApiUrlWithPath"
+    }
 
     # 3. Write to a temp file first (Atomic Write)
     $TempFile = "$EnvFile.tmp"
-    Set-Content $TempFile $Content
+    Set-Content -Path $TempFile -Value $UpdatedLines -Encoding UTF8
 
     # 4. Rename temp file to actual file (crash-safe atomic swap)
     Move-Item $TempFile $EnvFile -Force

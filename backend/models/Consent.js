@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
 import { OEJA_SCAN_CONSENT_TYPES } from '../constants/oejaScan.js';
+import { VAULT_CONSENT_PURPOSES } from '../constants/vault.js';
+
+const ALL_CONSENT_TYPES = Object.freeze([
+  ...new Set([...OEJA_SCAN_CONSENT_TYPES, ...VAULT_CONSENT_PURPOSES]),
+]);
 
 const consentSchema = new mongoose.Schema(
   {
@@ -9,6 +14,11 @@ const consentSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    patientProfile: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Patient',
+      index: true,
+    },
     case: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'ScanCase',
@@ -16,7 +26,7 @@ const consentSchema = new mongoose.Schema(
     },
     purpose: {
       type: String,
-      enum: OEJA_SCAN_CONSENT_TYPES,
+      enum: ALL_CONSENT_TYPES,
       required: true,
       index: true,
     },
