@@ -8,6 +8,9 @@ import Notification from "../models/Notification.js";
 import Appointment from "../models/Appointment.js";
 import logger from "../utils/logger.js";
 
+/** A doctor may ask for record access only with a live or past (not rejected/cancelled) appointment. */
+export const ACCESS_ELIGIBLE_APPOINTMENT_STATUSES = ["Scheduled", "Accepted", "Completed"];
+
 const clientMessage = (err) =>
   process.env.NODE_ENV === "production" ? "Internal Server Error" : err.message;
 
@@ -195,7 +198,7 @@ export const requestAccess = async (req, res) => {
     const hasAppointment = await Appointment.findOne({
       doctor: doctor._id,
       patient: patientId,
-      status: { $in: ["Completed", "Confirmed", "Scheduled"] },
+      status: { $in: ACCESS_ELIGIBLE_APPOINTMENT_STATUSES },
     });
 
     if (!hasAppointment) {

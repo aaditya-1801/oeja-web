@@ -100,11 +100,12 @@ export class SessionService {
     }
   }
 
-  async staff(userId, phone, deviceInfo) {
+  /** Session after a verified SMS code (mfa = true). `roles` is STAFF_ROLES for staff, or the patient set for patient 2FA. */
+  async staff(userId, phone, deviceInfo, roles = STAFF_ROLES) {
     const result = await transaction(async session => {
       const user = await User.findById(userId).session(session);
       allowed(user, true);
-      if (!STAFF_ROLES.has(user.role) || canonicalPhone(user.phone) !== phone) throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
+      if (!roles.has(user.role) || canonicalPhone(user.phone) !== phone) throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
       return { user, ...await createFamily(user, deviceInfo, true, session) };
     });
     return { ...result, accessToken: signAccess(result.user, true) };

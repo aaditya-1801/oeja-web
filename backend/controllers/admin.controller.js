@@ -36,6 +36,7 @@ export const approvePartner = async (req, res) => {
 
     // 2. Mark the partner profile as verified
     partner.isVerified = true;
+    partner.verificationStatus = 'Fully Operational';
     await partner.save();
 
     // 3. Update the Base User status to 'Approved' so they can log in
@@ -61,6 +62,10 @@ export const rejectPartner = async (req, res) => {
     if (!partner) {
       return res.status(404).json({ message: 'Partner profile not found' });
     }
+
+    partner.isVerified = false;
+    partner.verificationStatus = 'Rejected';
+    await partner.save();
 
     // Mark the Base User as Rejected so they are permanently locked out
     const updatedUser = await User.findByIdAndUpdate(

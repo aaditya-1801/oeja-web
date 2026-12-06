@@ -50,6 +50,10 @@ are returned only as the `refreshToken` HTTP-only cookie, scoped to `/api/auth/p
 | `/api/auth/phone/otp/verify` | `{ "phone": "+919876543210", "otp": "123456" }` | `user`, `patient`, `accessToken`, refresh cookie |
 | `/api/auth/phone/staff/login` | `{ "email": "staff@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` |
 | `/api/auth/phone/staff/otp` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
+| `/api/auth/phone/patient/login` | `{ "email": "patient@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` (SMS code sent to the account's mobile; no session yet) |
+| `/api/auth/phone/patient/otp` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
+| `/api/auth/phone/password/forgot` | `{ "email": "user@example.com" }` | Always the same generic message; the SMS code goes only to a real account's mobile |
+| `/api/auth/phone/password/reset` | `{ "email": "...", "otp": "123456", "newPassword": "..." }` | Password updated and all sessions revoked |
 | `/api/auth/phone/refresh` | `{}` | `user`, `accessToken`, replacement refresh cookie |
 
 Refresh requires `X-Requested-With: XMLHttpRequest` and the cookie. Browsers must

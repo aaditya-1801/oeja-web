@@ -10,6 +10,7 @@ import { createAuthRouter, readRefreshCookie } from '../auth.routes.js';
 import { createAuthModule } from '../index.js';
 import { SmsAdapter } from '../sms.adapter.js';
 import { AuthError, OtpStore } from '../otp.store.js';
+import { RefreshToken } from '../models.js';
 import { hashOtp, equalHash, signAccess, verifyAccess, STAFF_ROLES } from '../crypto.js';
 import { attachActorFromToken } from '../access.js';
 import { randomOejaId } from '../utils/oejaId.generator.js';
@@ -181,7 +182,7 @@ test('verification issues only a cookie refresh token and a JSON access token', 
 test('Redis outage blocks new authentication and refresh', async t => {
   const { post, dependencies, calls } = await harness(t);
   dependencies.redis.status = 'reconnecting';
-  for (const path of ['/otp/send', '/otp/verify', '/staff/login', '/staff/otp', '/refresh']) {
+  for (const path of ['/otp/send', '/otp/verify', '/staff/login', '/staff/otp', '/patient/login', '/patient/otp', '/refresh']) {
     assert.equal((await post(path, validBody)).status, 503);
   }
   assert.equal(calls.length, 0);
@@ -266,6 +267,81 @@ test('staff OTP resolves only its challenge and cannot issue on failed verificat
   dependencies.otpStore.verify = async () => { throw new AuthError(429, 'OTP_LOCKED'); };
   assert.equal((await post('/staff/otp', body)).status, 429);
   assert.equal(issued, 1);
+});
+
+test('patient login sends a challenge only for approved patients and never issues a session', async t => {
+  const passwordHash = await bcrypt.hash('correct-password', 4);
+  let current = { ...user, role: 'Patient', password: passwordHash };
+  t.mock.method(User, 'findOne', async () => current);
+  const { post, calls } = await harness(t);
+  const credentials = { email: 'patient@example.test', password: 'correct-password' };
+  assert.equal((await post('/patient/login', { ...credentials, password: 'wrong' })).status, 401);
+  current = { ...current, role: 'Admin' };
+  assert.equal((await post('/patient/login', credentials)).status, 401);
+  current = { ...current, role: 'Patient' };
+  const response = await post('/patient/login', credentials);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.match(body.challengeToken, /^[a-f0-9]{64}$/);
+  assert.equal(body.accessToken, undefined);
+  assert.equal(response.headers.get('set-cookie'), null);
+  assert.equal(calls.find(call => call[0] === 'send')[3], 'staff');
+});
+
+test('patient and staff challenges cannot be redeemed at each other\'s routes', async t => {
+  const { post, dependencies } = await harness(t);
+  const stored = new Map();
+  dependencies.redis.set = async (key, value) => { stored.set(key, value); };
+  dependencies.redis.get = async key => stored.get(key) ?? null;
+  const passwordHash = await bcrypt.hash('correct-password', 4);
+  t.mock.method(User, 'findOne', async () => ({ ...user, role: 'Patient', password: passwordHash }));
+  const login = await post('/patient/login', { email: 'patient@example.test', password: 'correct-password' });
+  const { challengeToken } = await login.json();
+  // The patient challenge is unknown to the staff route.
+  assert.equal((await post('/staff/otp', { challengeToken, otp: '123456' })).status, 400);
+  let issuedFor;
+  dependencies.sessions.staff = async (id, phone, info, roles) => {
+    issuedFor = roles;
+    return { ...sessionResult, user: { ...user, role: 'Patient' } };
+  };
+  const verified = await post('/patient/otp', { challengeToken, otp: '123456' });
+  assert.equal(verified.status, 200);
+  assert.equal(issuedFor.has('Patient'), true);
+  assert.equal(issuedFor.has('Admin'), false);
+});
+
+test('forgot password gives the same answer for known and unknown emails and sends a code only for real accounts', async t => {
+  let account = { ...user, email: 'a@example.test', isActive: true, authMethod: 'password' };
+  t.mock.method(User, 'findOne', async () => account);
+  const { post, calls } = await harness(t);
+  const known = await post('/password/forgot', { email: 'a@example.test' });
+  const knownBody = await known.json();
+  assert.equal(calls.filter(call => call[0] === 'send').length, 1);
+  assert.equal(calls.find(call => call[0] === 'send')[3], 'reset');
+  account = null;
+  const unknown = await post('/password/forgot', { email: 'nobody@example.test' });
+  assert.equal(unknown.status, known.status);
+  assert.deepEqual(await unknown.json(), knownBody);
+  assert.equal(calls.filter(call => call[0] === 'send').length, 1);
+});
+
+test('password reset needs a valid code, saves the new password and revokes sessions', async t => {
+  let saved = 0;
+  const account = { ...user, email: 'a@example.test', isActive: true, authMethod: 'password', authSessionSerial: 0, save: async () => { saved++; } };
+  t.mock.method(User, 'findOne', async () => account);
+  const revoked = [];
+  t.mock.method(RefreshToken, 'updateMany', async (...args) => { revoked.push(args); return {}; });
+  const { post, dependencies } = await harness(t);
+  const body = { email: 'a@example.test', otp: '123456', newPassword: 'NewPassw0rd!' };
+  assert.equal((await post('/password/reset', { ...body, newPassword: 'short' })).status, 400);
+  dependencies.otpStore.verify = async () => { throw new AuthError(400, 'OTP_INVALID'); };
+  assert.equal((await post('/password/reset', body)).status, 400);
+  assert.equal(saved, 0);
+  dependencies.otpStore.verify = async () => {};
+  assert.equal((await post('/password/reset', body)).status, 200);
+  assert.equal(saved, 1);
+  assert.equal(account.password, 'NewPassw0rd!');
+  assert.equal(revoked.length, 1);
 });
 
 test('production session cookies carry Secure and HTTP-only flags', async t => {

@@ -2,10 +2,12 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import User from '../../../models/User.js';
 import { AuthError, LIMIT_LUA } from './otp.store.js';
+import { RefreshToken } from './models.js';
 import { OPAQUE_TOKEN, OTP, PHONE, STAFF_ROLES, opaqueToken, sha256 } from './crypto.js';
 import { safeUser } from './session.service.js';
 import { canonicalPhone } from './phone.js';
 
+const PATIENT_ROLES = new Set(['Patient']);
 const deviceInfo = req => ({ userAgent: String(req.get('user-agent') || '').slice(0, 512), ip: req.ip });
 const validate = (condition, message) => { if (!condition) throw new AuthError(400, 'VALIDATION_ERROR', message); };
 const validPhone = phone => typeof phone === 'string' && PHONE.test(phone);
@@ -80,25 +82,30 @@ export function createAuthRouter({ redis, otpStore, sessions, sms, dummyPassword
     res.sendStatus(204);
   }));
 
-  router.post('/staff/login', run(async (req, res) => {
+  /**
+   * Two-factor sign-in: password first (answers with a challenge token and sends an SMS code), then the code.
+   * Staff and patients use the same flow with separate routes, rate-limit keys and challenge keys, so a
+   * challenge issued for one cannot be redeemed at the other.
+   */
+  const challengeLogin = ({ roles, limitKey, challengeKey, canonical }) => run(async (req, res) => {
     const { email, password } = req.body || {};
     validate(typeof email === 'string' && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
       typeof password === 'string' && password.length > 0 && Buffer.byteLength(password, 'utf8') <= 72,
     'A valid email and password are required');
     const normalizedEmail = email.toLowerCase().trim();
-    // Limits apply before bcrypt, including unknown and non-staff accounts.
-    const permitted = await redis.eval(LIMIT_LUA, 2, `staff:login:email:${sha256(normalizedEmail)}`,
-      `staff:login:ip:${req.ip}`, 10, 30);
+    // Limits apply before bcrypt, including unknown and wrong-role accounts.
+    const permitted = await redis.eval(LIMIT_LUA, 2, `${limitKey}:email:${sha256(normalizedEmail)}`,
+      `${limitKey}:ip:${req.ip}`, 10, 30);
     if (!permitted) throw new AuthError(429, 'STAFF_RATE_LIMITED', 'Too many login attempts');
     const user = await User.findOne({ email: normalizedEmail });
     const passwordMatches = await bcrypt.compare(password, user?.password || dummyPasswordHash);
-    if (!passwordMatches || !user || !STAFF_ROLES.has(user.role) || !user.isActive || user.status !== 'Approved') {
+    if (!passwordMatches || !user || !roles.has(user.role) || !user.isActive || user.status !== 'Approved') {
       throw new AuthError(401, 'AUTH_INVALID', 'Invalid email or password');
     }
     const challengeToken = opaqueToken();
     const challengeHash = sha256(challengeToken);
-    const phone = canonicalPhone(user.phone);
-    await redis.set(`staff:challenge:${challengeHash}`, JSON.stringify({ userId: String(user._id), phone }), 'EX', 300);
+    const phone = canonical(user.phone);
+    await redis.set(`${challengeKey}:${challengeHash}`, JSON.stringify({ userId: String(user._id), phone }), 'EX', 300);
     await otpStore.send(phone, req.ip, 'staff', challengeHash);
     const devOtp = latestDevOtpFor(phone);
     res.status(200).json({
@@ -107,20 +114,79 @@ export function createAuthRouter({ redis, otpStore, sessions, sms, dummyPassword
       expiresIn: 300,
       ...(devOtp ? { devOtp } : {}),
     });
-  }));
+  });
 
-  router.post('/staff/otp', run(async (req, res) => {
+  const challengeVerify = ({ roles, challengeKey }) => run(async (req, res) => {
     const { challengeToken, otp } = req.body || {};
     validate(typeof challengeToken === 'string' && OPAQUE_TOKEN.test(challengeToken) && typeof otp === 'string' && OTP.test(otp),
       'A valid challengeToken and six-digit otp string are required');
     const challengeHash = sha256(challengeToken);
-    const key = `staff:challenge:${challengeHash}`;
+    const key = `${challengeKey}:${challengeHash}`;
     const data = await redis.get(key);
     if (!data) throw new AuthError(400, 'OTP_INVALID', 'OTP expired or invalid');
     const { userId, phone } = JSON.parse(data);
     await otpStore.verify(phone, otp, 'staff', challengeHash);
     await redis.del(key);
-    respondSession(res, await sessions.staff(userId, phone, deviceInfo(req)));
+    respondSession(res, await sessions.staff(userId, phone, deviceInfo(req), roles));
+  });
+
+  router.post('/staff/login', challengeLogin({ roles: STAFF_ROLES, limitKey: 'staff:login', challengeKey: 'staff:challenge', canonical: canonicalPhone }));
+  router.post('/staff/otp', challengeVerify({ roles: STAFF_ROLES, challengeKey: 'staff:challenge' }));
+
+  // Patients: the mobile app signs patients in through these two routes so the SMS code is required.
+  // A patient without a usable phone number gets 400 PHONE_UNAVAILABLE instead of a server error.
+  const patientPhone = phone => {
+    try { return canonicalPhone(phone); } catch { throw new AuthError(400, 'PHONE_UNAVAILABLE', 'No verified mobile number is on this account'); }
+  };
+  router.post('/patient/login', challengeLogin({ roles: PATIENT_ROLES, limitKey: 'patient:login', challengeKey: 'patient:challenge', canonical: patientPhone }));
+  router.post('/patient/otp', challengeVerify({ roles: PATIENT_ROLES, challengeKey: 'patient:challenge' }));
+
+  /**
+   * Forgot password (every role). The answer never says whether the email has an account: a code is sent only when it does,
+   * and send failures (cooldown, quota, SMS errors) for a real account are swallowed so they cannot reveal it either.
+   * The code goes to the mobile number registered on the account. Resetting also revokes every cookie session.
+   */
+  const emailOk = email => typeof email === 'string' && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const resetGeneration = email => sha256(`reset:${email}`);
+
+  router.post('/password/forgot', run(async (req, res) => {
+    const { email } = req.body || {};
+    validate(emailOk(email), 'A valid email is required');
+    const normalizedEmail = email.toLowerCase().trim();
+    const permitted = await redis.eval(LIMIT_LUA, 2, `reset:forgot:email:${sha256(normalizedEmail)}`, `reset:forgot:ip:${req.ip}`, 5, 30);
+    if (!permitted) throw new AuthError(429, 'RESET_RATE_LIMITED', 'Too many password reset requests');
+    const user = await User.findOne({ email: normalizedEmail });
+    if (user && user.isActive && user.authMethod !== 'phone') {
+      try {
+        const phone = canonicalPhone(user.phone);
+        await otpStore.send(phone, req.ip, 'reset', resetGeneration(normalizedEmail));
+      } catch (error) {
+        req.log?.warn?.('Password reset code not sent', { code: error?.code });
+      }
+    }
+    res.status(200).json({ success: true, message: 'If an account exists for this email, a code has been sent to its registered mobile number.' });
+  }));
+
+  router.post('/password/reset', run(async (req, res) => {
+    const { email, otp, newPassword } = req.body || {};
+    validate(emailOk(email) && typeof otp === 'string' && OTP.test(otp) &&
+      typeof newPassword === 'string' && newPassword.length >= 8 && Buffer.byteLength(newPassword, 'utf8') <= 72,
+    'A valid email, six-digit otp string and a new password of 8 to 72 bytes are required');
+    const normalizedEmail = email.toLowerCase().trim();
+    const permitted = await redis.eval(LIMIT_LUA, 2, `reset:submit:email:${sha256(normalizedEmail)}`, `reset:submit:ip:${req.ip}`, 10, 30);
+    if (!permitted) throw new AuthError(429, 'RESET_RATE_LIMITED', 'Too many password reset attempts');
+    const user = await User.findOne({ email: normalizedEmail });
+    // An unknown account gets the same answer as a wrong code.
+    if (!user || !user.isActive || user.authMethod === 'phone') throw new AuthError(400, 'OTP_INVALID', 'OTP expired or invalid');
+    let phone;
+    try { phone = canonicalPhone(user.phone); } catch { throw new AuthError(400, 'OTP_INVALID', 'OTP expired or invalid'); }
+    await otpStore.verify(phone, otp, 'reset', resetGeneration(normalizedEmail));
+    user.password = newPassword; // hashed by the model's pre-save hook
+    user.authSessionSerial = (user.authSessionSerial || 0) + 1;
+    await user.save();
+    await RefreshToken.updateMany({ userId: user._id }, { $set: { state: 'revoked' } });
+    res.clearCookie('refreshToken', cookieOptions());
+    res.status(200).json({ success: true, message: 'Password updated. Please sign in with your new password.' });
   }));
 
   router.use((error, req, res, next) => {

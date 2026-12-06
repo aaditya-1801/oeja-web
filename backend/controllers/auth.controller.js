@@ -5,6 +5,7 @@ import Partner from '../models/Partner.js';
 import Volunteer from '../models/Volunteer.js';
 import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
+import { validatePartnerRegistration } from '../validations/partner.validation.js';
 import logger from '../utils/logger.js';
 import { STAFF_ROLES } from '../src/modules/auth/crypto.js';
 
@@ -65,6 +66,14 @@ export const registerUser = async (req, res) => {
       }),
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0];
+      const isPhone = field === 'phone' || field === 'authPhone';
+      logger.warn('User registration conflict', { field });
+      return res.status(409).json({
+        message: isPhone ? 'An account with this phone number already exists' : 'User already exists',
+      });
+    }
     logger.error('User registration failed', { email: req.body?.email, error });
     res.status(500).json({ message: clientMessage(error) });
   }
@@ -219,8 +228,12 @@ export const registerDoctor = async (req, res) => {
 // @route   POST /api/auth/register-partner
 // @access  Public
 export const registerPartner = async (req, res) => {
+  let createdUserId = null;
   try {
-    const formData = { ...req.body };
+    const { value: formData, errors } = validatePartnerRegistration(req.body);
+    if (errors) {
+      return res.status(400).json({ message: errors[0].message, errors });
+    }
 
     // 1. Verify that files were actually uploaded
     if (!req.files || !req.files.governmentIdProof || !req.files.medicalRegistrationCert) {
@@ -238,16 +251,17 @@ export const registerPartner = async (req, res) => {
     }
 
     // 2. Split the contact's full name into first and last name for the Base User Model
-    const nameParts  = formData.contactFullName ? formData.contactFullName.trim().split(' ') : ['Partner'];
-    const firstName  = nameParts[0] || 'Unknown';
-
-    // ---> THE FIX: Safely handle the Last Name to prevent Mongoose validation crash <---
+    const nameParts  = formData.contactFullName.split(/\s+/);
+    const firstName  = nameParts[0];
+    // The User model requires a last name; single-word names get a placeholder.
     const lastName   = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '.';
 
-    // 3. Check if email already exists
-    const userExists = await User.findOne({ email: formData.contactEmail });
-    if (userExists) {
-      return res.status(400).json({ message: 'Email is already registered' });
+    // 3. Reject duplicates up front (the unique indexes are the final guard, see the 11000 handler below)
+    if (await User.findOne({ email: formData.contactEmail })) {
+      return res.status(409).json({ message: 'Email is already registered' });
+    }
+    if (await User.findOne({ phone: formData.contactPhone })) {
+      return res.status(409).json({ message: 'An account with this phone number already exists' });
     }
 
     // 4. Create the Base User
@@ -259,10 +273,7 @@ export const registerPartner = async (req, res) => {
       phone:    formData.contactPhone,
       role:     'Partner'
     });
-
-    if (!user) {
-      return res.status(400).json({ message: 'Failed to create user account' });
-    }
+    createdUserId = user._id;
 
     // 5. Create the Partner Profile linking to the Base User
     const partner = await Partner.create({
@@ -271,7 +282,7 @@ export const registerPartner = async (req, res) => {
       clinicName:       formData.orgName,
       partnerType:      formData.partnerType,
       licenseNumber:    formData.registrationNumber,
-      establishmentYear: formData.establishmentYear ? parseInt(formData.establishmentYear) : null,
+      establishmentYear: typeof formData.establishmentYear === 'number' ? formData.establishmentYear : null,
       description:      formData.description,
       officialPhone:    formData.officialPhone,
       officialEmail:    formData.officialEmail,
@@ -285,14 +296,10 @@ export const registerPartner = async (req, res) => {
       registrationDocuments: {
         governmentIdProof:     { url: govIdUrl,        uploadedAt: new Date() },
         medicalRegistrationCert: { url: medicalCertUrl, uploadedAt: new Date() },
-        drugLicenseNumber:     formData.drugLicenseNumber || ''
+        drugLicenseNumber:     formData.drugLicenseNumber
       }
     });
-
-    if (!partner) {
-      await User.findByIdAndDelete(user._id);
-      return res.status(400).json({ message: 'Failed to create partner organization profile' });
-    }
+    createdUserId = null; // both records exist; nothing to roll back
 
     // 6. Return Success
     res.status(201).json({
@@ -307,7 +314,27 @@ export const registerPartner = async (req, res) => {
     });
 
   } catch (error) {
-    logger.error('Partner registration failed', { email: req.body?.contactEmail, error });
+    // Never leave a login behind without its partner profile: a retry would then fail with "Email is already registered".
+    if (createdUserId) {
+      try {
+        await User.findByIdAndDelete(createdUserId);
+      } catch (rollbackError) {
+        logger.error('Partner registration rollback failed', { userId: createdUserId, error: rollbackError });
+      }
+    }
+    if (error?.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0];
+      const isPhone = field === 'phone' || field === 'authPhone';
+      logger.warn('Partner registration conflict', { field });
+      return res.status(409).json({
+        message: isPhone ? 'An account with this phone number already exists' : 'Email is already registered',
+      });
+    }
+    if (error?.name === 'ValidationError') {
+      logger.warn('Partner registration rejected by model validation', { fields: Object.keys(error.errors || {}) });
+      return res.status(400).json({ message: 'Some registration details are invalid. Please check the form and try again.' });
+    }
+    logger.error('Partner registration failed', { error });
     res.status(500).json({ message: clientMessage(error) });
   }
 };

@@ -6,6 +6,9 @@ import logger from '../utils/logger.js';
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
+// Medicine sellers register as either type; both can offer home delivery.
+const HOME_DELIVERY_TYPES = ['Chemist', 'Pharmacy'];
+
 // @desc    Get Partner profile and associated data
 // @route   GET /api/partner/profile
 // @access  Private (Partner only)
@@ -133,8 +136,10 @@ export const updatePartnerProfile = async (req, res) => {
     } else if (partner.partnerType === 'Ambulance' && ambulanceDetails) {
       partner.ambulanceDetails.vehicleNumber = ambulanceDetails.vehicleNumber ?? partner.ambulanceDetails.vehicleNumber;
       partner.ambulanceDetails.isAvailable   = ambulanceDetails.isAvailable   ?? partner.ambulanceDetails.isAvailable;
-    } else if (partner.partnerType === 'Chemist' && chemistDetails) {
-      partner.chemistDetails.homeDeliveryAvailable = chemistDetails.homeDeliveryAvailable ?? partner.chemistDetails.homeDeliveryAvailable;
+    } else if (HOME_DELIVERY_TYPES.includes(partner.partnerType) && chemistDetails) {
+      if (typeof chemistDetails.homeDeliveryAvailable === 'boolean') {
+        partner.chemistDetails.homeDeliveryAvailable = chemistDetails.homeDeliveryAvailable;
+      }
     }
 
     const updatedPartner = await partner.save();

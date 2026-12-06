@@ -92,7 +92,7 @@ export const getMyPatients = async (req, res) => {
         path:    'patient',
         populate: {
           path:   'user',
-          select: 'firstName lastName email phone'
+          select: 'firstName lastName email phone gender'
         }
       });
 
