@@ -40,7 +40,7 @@ const Footer = () => {
         fontFamily: "'DM Sans', sans-serif",
         fontSize: '0.88rem',
         fontWeight: 300,
-        color: 'rgba(200,222,244,0.6)',
+        color: 'rgba(200,222,244,0.82)',
         textDecoration: 'none',
         background: 'none',
         border: 'none',
@@ -57,7 +57,7 @@ const Footer = () => {
         fontWeight: 700,
         letterSpacing: '0.15em',
         textTransform: 'uppercase',
-        color: 'rgba(200,222,244,0.3)',
+        color: 'rgba(200,222,244,0.74)',
         marginBottom: 20,
         display: 'block',
         paddingBottom: 12,
@@ -70,7 +70,7 @@ const Footer = () => {
         fontWeight: 700,
         letterSpacing: '0.12em',
         textTransform: 'uppercase',
-        color: 'rgba(200,222,244,0.28)',
+        color: 'rgba(200,222,244,0.66)',
         marginBottom: 4,
         display: 'block',
     };
@@ -101,7 +101,7 @@ const Footer = () => {
                     {/* Main grid*/}
                     <div className="ft-grid" style={{
                         display: 'grid',
-                        gridTemplateColumns: '2.6fr 1.2fr 1.2fr 1.2fr 1.5fr',
+                        gridTemplateColumns: '2.6fr 1.2fr 1.2fr 1.5fr',
                         gap: '40px 50px',
                         width: '100%',
                         alignItems: 'start',
@@ -149,7 +149,7 @@ const Footer = () => {
                         <div>
                             <span style={colLabelStyle}>Products</span>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                {['OejaSymp', 'OejaScan', 'OejaRekha', 'Platform'].map(item => (
+                                {['OejaScan', 'OejaRekha', 'OejaVault'].map(item => (
                                     <button key={item} className="ft-link" style={linkStyle}
                                         onClick={() => handleNavClick('products')}>
                                         {item}
@@ -167,17 +167,6 @@ const Footer = () => {
                                 <Link to="/team" className="ft-link" style={linkStyle}>Founder</Link>
                                 <Link to="/careers" className="ft-link" style={linkStyle}>Careers</Link>
                                 <Link to="/research" className="ft-link" style={linkStyle}>R&D</Link>
-                            </div>
-                        </div>
-
-                        {/* ── Services ── */}
-                        <div>
-                            <span style={colLabelStyle}>Services</span>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                <Link to="/consultation" className="ft-link" style={linkStyle}>General Consultation</Link>
-                                <Link to="/diagnostics" className="ft-link" style={linkStyle}>Lab Diagnostics</Link>
-                                <Link to="/emergency" className="ft-link" style={linkStyle}>Emergency Care</Link>
-                                <Link to="/cardiology" className="ft-link" style={linkStyle}>Cardiology</Link>
                             </div>
                         </div>
 
@@ -254,13 +243,13 @@ const Footer = () => {
                         padding: '18px 0', flexWrap: 'wrap', gap: 10,
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.2)' }}>
+                            <span style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.58)' }}>
                                 © 2025 Oeja Swasthsetu Pvt. Ltd. All rights reserved.
                             </span>
-                            <a href="#" style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.2)', textDecoration: 'none' }}>Privacy Policy</a>
-                            <a href="#" style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.2)', textDecoration: 'none' }}>Terms of Use</a>
+                            <a href="#" style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.76)', textDecoration: 'none' }}>Privacy Policy</a>
+                            <a href="#" style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.76)', textDecoration: 'none' }}>Terms of Use</a>
                         </div>
-                        <span style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.15)', fontStyle: 'italic' }}>
+                        <span style={{ fontSize: '0.72rem', color: 'rgba(200,222,244,0.52)', fontStyle: 'italic' }}>
                             Built with purpose · Uttarakhand, India
                         </span>
                     </div>
