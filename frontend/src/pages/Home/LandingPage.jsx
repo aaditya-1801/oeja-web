@@ -85,14 +85,14 @@ export default function LandingPage() {
   }, [draggingCard]);
 
   const heroCards = [
-    { emoji: '🤖', tag: 'ARTIFICIAL INTELLIGENCE', title: 'Screening & Triage System & Routing', desc: 'AI-powered multi-disease detection and symptom routing', bg: 'linear-gradient(145deg,#081a52,#0d2d89)' },
+    { emoji: '🩻', tag: 'RADIOLOGY SERVICES', title: 'Radiology Case Review', desc: 'DICOM imaging intake and a structured workflow for partner radiologist review', bg: 'linear-gradient(145deg,#081a52,#0d2d89)' },
     { emoji: '🤝', tag: 'HUMAN NETWORK', title: 'Verified Care Volunteers', desc: 'Police-verified, background-checked caregivers across India', bg: 'linear-gradient(145deg,#1565c0,#0d47a1)' },
     { emoji: '📋', tag: 'HEALTHTECH PLATFORM', title: 'ABHA-Linked Records', desc: 'Patients, doctors, hospitals — one connected system', bg: 'linear-gradient(145deg,#18a999,#0d9488)' },
   ];
 
   const mission = [
     { title: 'The Problem', body: 'India has 0.7 doctors per 1,000 people. 65% of the population lives in rural areas with no reliable path to diagnosis, records, or verified care.' },
-    { title: 'Our Approach', body: 'We are not building another health app. We are building the trust layer — AI triage, verified human networks, and seamless records for every Indian patient.' },
+    { title: 'Our Approach', body: 'We are not building another health app. We are building the trust layer — radiology services, verified human networks, and connected health records for patients.' },
     { title: 'The Vision', body: 'A future where geography and income are no longer barriers to accurate diagnosis, timely care, and a lifetime of health continuity.' },
   ];
 
@@ -320,10 +320,14 @@ export default function LandingPage() {
           .lp-hero-side { display:none !important; }
           .oeja-hero { grid-template-columns: 1fr; min-height: auto; }
           .oeja-copy { padding: 90px 6vw 30px; }
-          .lp-products-grid { grid-template-columns:1fr !important; }
+          .lp-products-header { grid-template-columns:1fr !important; gap:24px !important; }
+          .lp-products-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
           .lp-platform-grid { grid-template-columns:1fr !important; }
           .lp-stats-grid { grid-template-columns:repeat(2,1fr) !important; }
           .lp-mission-grid { grid-template-columns:1fr !important; }
+        }
+        @media(max-width:540px) {
+          .lp-products-grid { grid-template-columns:1fr !important; }
         }
       `}</style>
 
@@ -344,7 +348,7 @@ export default function LandingPage() {
             </h1>
 
             <p className="oeja-subtext">
-              We are building the trust layer. Screening &amp; Triage System, verified human care networks, and seamless health records for every Indian patient.
+              We are building the trust layer: radiology services, verified human care networks, and connected health records for patients.
             </p>
 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -419,7 +423,7 @@ export default function LandingPage() {
             { num: '12K+', label: 'Patients Served' },
             { num: '2,400+', label: 'Verified Volunteers' },
             { num: '18', label: 'States Covered' },
-            { num: '4', label: 'Products in Development' },
+            { num: '3', label: 'Products' },
           ].map((s, i) => (
             <div key={i} className="sr" style={{ textAlign: 'center' }}>
               <div style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2.0rem', fontWeight: 400, color: '#e4bf47', lineHeight: 1, marginBottom: 6 }}>{s.num}</div>
@@ -489,6 +493,7 @@ export default function LandingPage() {
         >
           {/* top heading */}
           <div
+            className="lp-products-header"
             style={{
               display: 'grid',
               gridTemplateColumns: '1.1fr 1fr',
@@ -509,7 +514,7 @@ export default function LandingPage() {
                   marginBottom: 24
                 }}
               >
-                Our Four Products
+                Our Three Products
               </span>
 
               <h2
@@ -524,7 +529,7 @@ export default function LandingPage() {
                   maxWidth: 620
                 }}
               >
-                One integrated platform. Four powerful layers.
+                One connected platform. Three focused products.
               </h2>
             </div>
 
@@ -538,9 +543,7 @@ export default function LandingPage() {
                   maxWidth: 520
                 }}
               >
-                Research, first by design, patents filed before publishing,
-                proprietary Indian health datasets, and a long term vision
-                that prioritises infrastructure over quick growth.
+                Tools for radiology review, hospital visit support, and secure health records, designed to work together around patient care.
               </p>
             </div>
           </div>
@@ -550,50 +553,50 @@ export default function LandingPage() {
             className="lp-products-grid"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(4,1fr)',
+              gridTemplateColumns: 'repeat(3,minmax(0,1fr))',
               gap: 25
             }}
           >
             {[
               {
-                emoji: '🧠',
-                title: 'OejaSymp',
-                desc:
-                  'An Screening & Triage System symptom router that understands what a patient is experiencing and connects them to the right specialist in their language, in their city.',
-                bg: 'linear-gradient(145deg,#071a5a,#14286d)',
-                text: '#ffffff',
-                border: 'none'
-              },
-              {
-                emoji: '🔬',
+                emoji: '🩻',
                 title: 'OejaScan',
                 desc:
-                  'Reads DICOM MRI files in minutes, not days directly addressing India’s critical radiologist shortage through AI models trained on Indian datasets.',
+                  'DICOM imaging intake with a structured workflow for partner radiologist second opinions and signed reports.',
                 bg: 'linear-gradient(145deg,#0d4fb3,#1565c0)',
                 text: '#ffffff',
+                bodyColor: 'rgba(255,255,255,.84)',
+                decoration: 'rgba(255,255,255,.08)',
+                shadow: '0 20px 60px rgba(12,25,60,.12)',
                 border: 'none'
               },
               {
                 emoji: '🤝',
                 title: 'OejaRekha',
                 desc:
-                  "India's first police verified freelance healthcare volunteer network. Structured, accountable, and accessible during emergencies.",
-                bg: '#f7f7f8',
+                  'Hospital visit assistance delivered by approved Helpers, with patient booking and visit tracking.',
+                bg: '#ffffff',
                 text: '#1d2433',
+                bodyColor: '#445066',
+                decoration: 'rgba(13,148,136,.10)',
+                shadow: '0 10px 30px rgba(12,25,60,.04)',
                 border: '1px solid #cfe0ec'
               },
               {
                 emoji: '📁',
                 title: 'OejaVault',
                 desc:
-                  'ABHA-linked health records platform enabling secure lifetime medical continuity between patients, doctors, diagnostics and hospitals.',
-                bg: 'linear-gradient(145deg,#c49a7e,#e0b84f)',
-                text: '#ffffff',
-                border: 'none'
+                  'A secure place for patients to access and share their health records with approved care providers.',
+                bg: 'linear-gradient(145deg,#fff9df,#f2e9bd)',
+                text: '#343326',
+                bodyColor: '#4b4a3f',
+                decoration: 'rgba(177,143,39,.12)',
+                shadow: '0 10px 30px rgba(88,72,20,.08)',
+                border: '1px solid #eadfae'
               }
-            ].map((card, i) => (
+            ].map((card) => (
               <div
-                key={i}
+                key={card.title}
                 className="sr"
                 style={{
                   position: 'relative',
@@ -604,10 +607,7 @@ export default function LandingPage() {
                   background: card.bg,
                   color: card.text,
                   border: card.border,
-                  boxShadow:
-                    i === 2
-                      ? '0 10px 30px rgba(12,25,60,.04)'
-                      : '0 20px 60px rgba(12,25,60,.12)',
+                  boxShadow: card.shadow,
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'flex-start'
@@ -622,10 +622,7 @@ export default function LandingPage() {
                     borderRadius: '50%',
                     right: -45,
                     bottom: -60,
-                    background:
-                      i === 2
-                        ? 'rgba(13,148,136,.10)'
-                        : 'rgba(255,255,255,.08)'
+                    background: card.decoration,
                   }}
                 />
 
@@ -670,10 +667,7 @@ export default function LandingPage() {
                     fontSize: '1rem',
                     lineHeight: 1.6,
                     fontWeight: 300,
-                    color:
-                      i === 2
-                        ? '#445066'
-                        : 'rgba(255,255,255,.84)',
+                    color: card.bodyColor,
                     position: 'relative',
                     zIndex: 2,
                     maxWidth: 420
@@ -695,7 +689,7 @@ export default function LandingPage() {
               The Platform
             </span>
             <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(2.2rem,3.5vw,3.2rem)', fontWeight: 700, color: '#040e2c', lineHeight: 1.05, letterSpacing: '-.03em', margin: 0 }}>
-              ABHA-linked. Screening &amp; Triage System. Human-delivered.
+              ABHA-linked. Human-delivered care.
             </h2>
           </div>
 
@@ -705,9 +699,8 @@ export default function LandingPage() {
             <div className="sr" style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
               {[
                 { emoji: '📊', title: 'Smart Health Dashboard', desc: 'Connects patients, doctors, and hospitals with intelligent booking, teleconsultation, and government-linked ABHA health records, all unified in one place.', bg: '#0d9488' },
-                { emoji: '🧠', title: 'Intelligent Triage & Clinical Insights', desc: 'OejaSymp routes patients to the right specialist. OejaScan reads MRI files with precision. Both built on proprietary Indian health datasets.', bg: '#1565c0' },
-                { emoji: '🤝', title: 'OejaRekha Volunteer Network', desc: 'Asset light, community powered, dignity first. A verified human network for healthcare assistance, structured, accountable, and human at its core.', bg: '#185FA5' },
-                { emoji: '📋', title: 'Research-First Strategy', desc: 'Filing patents before publishing. Building proprietary datasets. Creating durable competitive moats that protect patients and the platform long term.', bg: '#07112e' },
+                { emoji: '🩻', title: 'Radiology Services & Clinical Review', desc: 'OejaScan supports DICOM imaging intake and a structured workflow for partner radiologist review and signed reports.', bg: '#1565c0' },
+                { emoji: '🤝', title: 'OejaRekha Hospital Visit Support', desc: 'Approved Helpers support hospital visits through structured booking, assignment, and visit tracking.', bg: '#185FA5' },
               ].map((f, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
                   <div style={{ width: 38, height: 38, borderRadius: '50%', background: f.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: '1rem' }}>
@@ -728,9 +721,8 @@ export default function LandingPage() {
               </span>
               {[
                 { name: 'Health Dashboard + ABHA Integration', bar: 62, dot: '#0d9488', badge: 'In Development', badgeBg: 'rgba(13,148,136,.18)', badgeColor: '#5eead4' },
-                { name: 'OejaSymp — Symptom Router', bar: 45, dot: '#c9a84c', badge: 'Research Phase', badgeBg: 'rgba(201,168,76,.18)', badgeColor: '#e3c778' },
-                { name: 'OejaScan — Radiology AI', bar: 38, dot: '#c9a84c', badge: 'Research Phase', badgeBg: 'rgba(201,168,76,.18)', badgeColor: '#e3c778' },
-                { name: 'OejaRekha — Volunteer Network', bar: 15, dot: 'rgba(200,220,244,.25)', badge: 'Planning', badgeBg: 'rgba(200,220,244,.08)', badgeColor: 'rgba(200,220,244,.4)' },
+                { name: 'OejaScan — Radiology', bar: 38, dot: '#c9a84c', badge: 'Research Phase', badgeBg: 'rgba(201,168,76,.18)', badgeColor: '#e3c778' },
+                { name: 'OejaRekha — Hospital Visit Support', bar: 15, dot: 'rgba(200,220,244,.25)', badge: 'Planning', badgeBg: 'rgba(200,220,244,.08)', badgeColor: 'rgba(200,220,244,.4)' },
                 { name: 'Pan India Rollout', bar: 5, dot: 'rgba(200,220,244,.15)', badge: 'Roadmap', badgeBg: 'rgba(200,220,244,.06)', badgeColor: 'rgba(200,220,244,.3)' },
               ].map((s, i, arr) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', borderBottom: i < arr.length - 1 ? '1px solid rgba(255,255,255,.06)' : 'none' }}>
@@ -746,40 +738,6 @@ export default function LandingPage() {
               ))}
             </div>
 
-          </div>
-        </section>
-
-        {/* ── PLATFORM / SERVICES ── */}
-        <section id="services" style={{ background: '#f0f5fb', padding: '88px 7vw' }}>
-          <div className="lp-platform-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '60px 8vw', alignItems: 'center' }}>
-            <div className="sr">
-              <span style={{ fontSize: '.68rem', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: '#0047ab', display: 'block', marginBottom: 16 }}>Platform</span>
-              <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 'clamp(1.8rem,3.2vw,2.8rem)', fontWeight: 400, lineHeight: 1.2, letterSpacing: '-.02em', color: '#0a1628', margin: '0 0 16px' }}>
-                Built for <em style={{ fontStyle: 'italic', color: '#0047ab' }}>low-bandwidth</em> India
-              </h2>
-              <p style={{ fontSize: '.95rem', fontWeight: 300, lineHeight: 1.85, color: '#536274', marginBottom: 36 }}>
-                Offline-first PWA, sub-200ms AI inference, 8 Indian language support. Designed for the 65% living outside urban centres.
-              </p>
-              <Link to="/research" className="lp-btn-solid">View R&D Progress →</Link>
-            </div>
-            <div className="sr d2">
-              {[
-                { label: 'AI Diagnostic Accuracy (Target)', val: 94, color: '#0047ab' },
-                { label: 'Platform Development', val: 65, color: '#0d9488' },
-                { label: 'Language Coverage (of 10)', val: 80, color: '#7c3aed' },
-                { label: 'Volunteer Network Reach', val: 72, color: '#c9a84c' },
-              ].map((b, i) => (
-                <div key={i} style={{ marginBottom: 22 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 7 }}>
-                    <span style={{ fontSize: '.78rem', fontWeight: 500, color: '#536274' }}>{b.label}</span>
-                    <span style={{ fontSize: '.82rem', fontWeight: 700, color: b.color }}>{b.val}%</span>
-                  </div>
-                  <div style={{ height: 5, borderRadius: 2.5, background: '#d4e2ef' }}>
-                    <div style={{ height: '100%', width: `${b.val}%`, borderRadius: 2.5, background: b.color }} />
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         </section>
 
@@ -814,7 +772,7 @@ export default function LandingPage() {
               Your health, <em style={{ fontStyle: 'italic', color: '#0047ab' }}>your records,</em><br /> always with you.
             </h2>
             <p style={{ fontSize: '.95rem', fontWeight: 300, lineHeight: 1.85, color: '#536274', marginBottom: 36 }}>
-              Book an appointment, upload your health records, or connect with a verified care volunteer — all in one place.
+              Book an appointment, upload your health records, or request hospital visit support from an approved Helper — all in one place.
             </p>
             <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
               <a href="#" onClick={handleBookAppointment} className="lp-btn-solid">Book Appointment →</a>

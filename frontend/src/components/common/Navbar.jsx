@@ -79,6 +79,9 @@ const Navbar = () => {
     const [scrolled, setScrolled] = useState(false);
     const notificationRef = useRef(null);
     const navRef = useRef(null);
+    const greetingName = typeof user?.firstName === 'string'
+        ? user.firstName.trim().replace(/\s+Demo$/i, '').trim() || 'there'
+        : 'there';
 
     const isMobileMenuOpen = menuOpenPath === location.pathname;
     const setIsMobileMenuOpen = useCallback((valueOrUpdater) => {
@@ -255,6 +258,20 @@ const Navbar = () => {
         .oeja-nav-link:hover { color: #0047ab !important; }
         .oeja-notif-item:hover { background: #f0f6ff !important; }
         .oeja-mobile-link:hover { color: #0047ab !important; background: #f4f8fd !important; }
+        @media (max-width: 1579px) {
+          .oeja-primary-links { display: none !important; }
+        }
+        @media (min-width: 768px) and (max-width: 1199px) {
+          .oeja-desktop-actions { display: none !important; }
+        }
+        .oeja-connect-cta { display: none !important; }
+        @media (min-width: 640px) {
+          .oeja-connect-cta { display: inline-flex !important; }
+        }
+        .oeja-compact-only { display: none; }
+        @media (max-width: 1199px) {
+          .oeja-compact-only { display: block; }
+        }
         @keyframes oejaDropdownIn {
           from { opacity: 0; transform: translateY(-6px) scale(0.98); }
           to { opacity: 1; transform: translateY(0) scale(1); }
@@ -277,7 +294,7 @@ const Navbar = () => {
                 }}>
 
                     <div
-                        className="min-w-0 md:min-w-[320px]"
+                        className="oeja-brand min-w-0 md:min-w-[320px]"
                         style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', flexShrink: 0 }}
                         onClick={() => handleNavClick('')}
                     >
@@ -296,7 +313,7 @@ const Navbar = () => {
                     </div>
 
                     {!isDashboardRoute && (
-                        <div className="hidden md:flex" style={{ alignItems: 'center', gap: 28, justifyContent: 'center', flex: 1, whiteSpace: 'nowrap' }}>
+                        <div className="oeja-primary-links hidden md:flex" style={{ alignItems: 'center', gap: 28, justifyContent: 'center', flex: 1, whiteSpace: 'nowrap' }}>
                             <button type="button" onClick={() => handleNavClick('products')} className="oeja-nav-link" style={navLinkStyle}>Products</button>
                             <button type="button" onClick={() => handleNavClick('platform')} className="oeja-nav-link" style={navLinkStyle}>Platform</button>
                             <Link to="/team" className="oeja-nav-link" style={location.pathname === '/team' ? activeNavLinkStyle : navLinkStyle}>Team</Link>
@@ -306,14 +323,19 @@ const Navbar = () => {
                         </div>
                     )}
 
-                    <div className="hidden md:flex" style={{ alignItems: 'center', gap: 16, minWidth: 294, justifyContent: 'flex-end' }}>
+                    <div className="oeja-desktop-actions hidden md:flex" style={{ alignItems: 'center', gap: 12, minWidth: 0, justifyContent: 'flex-end' }}>
                         {isAuthenticated ? (
                             <>
-                                <span style={{
+                                <span
+                                    className="oeja-user-greeting"
+                                    title={`Hello, ${greetingName}`}
+                                    style={{
                                     fontFamily: "'DM Sans', sans-serif",
                                     fontSize: '0.82rem', fontWeight: 500, color: '#3d5070',
+                                    flex: '0 1 150px', minWidth: 0, maxWidth: 150,
+                                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                                 }}>
-                                    Hello, {user?.firstName}
+                                    Hello, {greetingName}
                                 </span>
 
                                 {role === 'Patient' && (
@@ -499,12 +521,11 @@ const Navbar = () => {
                     </div>
 
                     {!isDashboardRoute && !isAuthenticated && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div className="oeja-public-menu-controls" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <Link
                                 to="/careers"
-                                className="hidden sm:inline-flex"
+                                className="oeja-connect-cta"
                                 style={{
-                                    display: 'inline-flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                     height: '44px',
@@ -528,6 +549,7 @@ const Navbar = () => {
 
                             <button
                                 type="button"
+                                className="oeja-nav-toggle"
                                 aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                                 aria-expanded={isMobileMenuOpen}
                                 onClick={() => setIsMobileMenuOpen(v => !v)}
@@ -555,7 +577,7 @@ const Navbar = () => {
                     {(isDashboardRoute || isAuthenticated) && (
                         <button
                             type="button"
-                            className="md:hidden"
+                            className="oeja-nav-toggle"
                             aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                             aria-expanded={isMobileMenuOpen}
                             onClick={() => setIsMobileMenuOpen(v => !v)}
@@ -626,7 +648,8 @@ const Navbar = () => {
                                         <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('')} style={dropdownItemStyle}>Home</button>
                                         <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={dropdownItemStyle}>Products</button>
                                         <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('platform')} style={dropdownItemStyle}>Platform</button>
-                                        <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={dropdownItemStyle}>About Us</button>
+                                        <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('about')} style={dropdownItemStyle}>About section</button>
+                                        <Link className="oeja-mobile-link" to="/about" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>About us</Link>
                                         <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Team</Link>
                                         <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Vision & Mission</Link>
                                         <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Career</Link>
@@ -662,19 +685,74 @@ const Navbar = () => {
                                     </>
                                 ) : (
                                     <>
+                                        <div
+                                            title={`Hello, ${greetingName}`}
+                                            style={{
+                                                padding: '9px 14px',
+                                                color: '#536274',
+                                                fontFamily: "'DM Sans', sans-serif",
+                                                fontSize: '0.84rem',
+                                                fontWeight: 600,
+                                                whiteSpace: 'nowrap',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                            }}
+                                        >
+                                            Hello, {greetingName}
+                                        </div>
                                         {!isDashboardRoute && (
                                             <>
+                                                <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('products')} style={dropdownItemStyle}>Products</button>
+                                                <button type="button" className="oeja-mobile-link" onClick={() => handleNavClick('platform')} style={dropdownItemStyle}>Platform</button>
                                                 <Link className="oeja-mobile-link" to="/team" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Team</Link>
                                                 <Link className="oeja-mobile-link" to="/research" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Vision & Mission</Link>
                                                 <Link className="oeja-mobile-link" to="/careers" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Career</Link>
+                                                <Link className="oeja-mobile-link" to="/about" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>About us</Link>
                                                 <div style={{ height: 1, background: '#eef3f8', margin: '6px 8px' }} />
                                             </>
+                                        )}
+                                        {role === 'Patient' && (
+                                            <Link className="oeja-mobile-link" to="/scan" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>OejaScan</Link>
+                                        )}
+                                        {(role === 'Doctor' || role === 'Admin') && (
+                                            <Link className="oeja-mobile-link" to="/radiology" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Scan Doctor</Link>
                                         )}
                                         {showAskDocCta && (
                                             <Link className="oeja-mobile-link" to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 8 }}>
                                                 <MessageCircle size={14} /> AskDoc
                                             </Link>
                                         )}
+                                        <div className="oeja-compact-only">
+                                            <button
+                                                type="button"
+                                                className="oeja-mobile-link"
+                                                aria-expanded={showNotifications}
+                                                onClick={() => setShowNotifications((value) => !value)}
+                                                style={{ ...dropdownItemStyle, display: 'flex', alignItems: 'center', gap: 8 }}
+                                            >
+                                                <Bell size={14} /> Notifications{unreadCount > 0 ? ` (${unreadCount} unread)` : ''}
+                                            </button>
+                                            {showNotifications && (
+                                                <div style={{ maxHeight: 190, overflowY: 'auto', padding: '0 8px 8px' }}>
+                                                    {notifications.length === 0 ? (
+                                                        <p style={{ margin: 0, padding: 8, color: '#64748b', fontSize: '0.8rem' }}>No notifications yet.</p>
+                                                    ) : notifications.map((notification) => (
+                                                        <button
+                                                            key={notification._id}
+                                                            type="button"
+                                                            onClick={() => handleMarkAsRead(notification._id, notification.isRead)}
+                                                            style={{
+                                                                display: 'block', width: '100%', padding: 8, border: 0, borderBottom: '1px solid #eef3f8',
+                                                                background: notification.isRead ? '#fff' : '#f4f8fd', color: '#12345f', textAlign: 'left',
+                                                                fontSize: '0.78rem', cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            {notification.message}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
                                         <Link className="oeja-mobile-link" to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 8 }}>
                                             <LayoutDashboard size={14} /> Dashboard
                                         </Link>
