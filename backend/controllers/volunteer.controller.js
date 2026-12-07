@@ -1,24 +1,23 @@
 import Volunteer from '../models/Volunteer.js';
 import EmergencyRequest from '../models/EmergencyRequest.js';
+import { OPEN_VOLUNTEER_ACTIONS } from '../services/emergency.service.js';
 import logger from '../utils/logger.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
 const getOrCreateVolunteerProfile = async (req) => {
-  let volunteer = await Volunteer.findOne({ user: req.user._id });
+  const query = { user: req.user._id };
+  const volunteer = await Volunteer.findOne(query);
 
-  if (!volunteer) {
-    volunteer = await Volunteer.create({
-      user: req.user._id,
+  return volunteer || Volunteer.findOneAndUpdate(query, {
+    $setOnInsert: {
       contact: {
         phone: req.user.phone || '',
         email: req.user.email || '',
       },
-    });
-  }
-
-  return volunteer;
+    },
+  }, { upsert: true, new: true, setDefaultsOnInsert: true });
 };
 
 export const updateVolunteerAvailability = async (req, res) => {
@@ -109,30 +108,42 @@ export const getVolunteerActiveAssignment = async (req, res) => {
   try {
     const volunteer = await getOrCreateVolunteerProfile(req);
 
-    if (!volunteer.activeEmergency) {
-      return res.json({ assignment: null });
+    if (volunteer.activeEmergency) {
+      const emergency = await EmergencyRequest.findOne({
+        _id: volunteer.activeEmergency,
+        acceptedVolunteer: volunteer._id,
+        status: 'Accepted',
+      }).select('status resolvedAddress location medicalSummary acceptedAt').lean();
+
+      if (emergency) {
+        const { _id, status, resolvedAddress, location, medicalSummary, acceptedAt } = emergency;
+        return res.json({
+          assignment: { emergencyId: _id, status, resolvedAddress, location, medicalSummary, acceptedAt },
+          offers: [],
+        });
+      }
+
+      await Volunteer.updateOne(
+        { _id: volunteer._id, activeEmergency: volunteer.activeEmergency },
+        { $set: { activeEmergency: null, isOnAssignment: false } },
+      );
     }
 
-    const emergency = await EmergencyRequest.findById(volunteer.activeEmergency)
-      .populate({ path: 'acceptedVolunteer', populate: { path: 'user', select: 'firstName lastName phone email' } });
+    const dispatch = { volunteer: volunteer._id, action: { $in: OPEN_VOLUNTEER_ACTIONS } };
+    const requests = await EmergencyRequest.find({
+      status: 'Notified',
+      acceptedVolunteer: null,
+      dispatchLogs: { $elemMatch: dispatch },
+    }, { dispatchLogs: { $elemMatch: dispatch } }).sort({ createdAt: -1 }).limit(25).lean();
 
-    if (!emergency) {
-      volunteer.activeEmergency = null;
-      volunteer.isOnAssignment  = false;
-      await volunteer.save();
-      return res.json({ assignment: null });
-    }
-
-    return res.json({
-      assignment: {
-        emergencyId:     emergency._id,
-        status:          emergency.status,
-        resolvedAddress: emergency.resolvedAddress,
-        location:        emergency.location,
-        medicalSummary:  emergency.medicalSummary,
-        acceptedAt:      emergency.acceptedAt,
-      },
-    });
+    // Only the accepted volunteer receives the exact location and medical summary.
+    const offers = requests.map(({ _id, dispatchLogs: [offer] }) => ({
+      emergencyId: _id,
+      action: offer.action,
+      distanceKm: offer.distanceKm,
+      notifiedAt: offer.notifiedAt,
+    }));
+    return res.json({ assignment: null, offers });
   } catch (error) {
     logger.error('getVolunteerActiveAssignment failed', { userId: req.user?._id, error });
     return res.status(500).json({ message: clientMessage(error) });

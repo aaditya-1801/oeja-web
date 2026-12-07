@@ -17,7 +17,7 @@ const safeHospital = (hospital) => {
   return result;
 };
 
-const publicFields = 'name address location timeZone departments opdHours gates rekhaEnabled hfrId bookingConfig';
+const publicFields = 'name partnerType address location timeZone departments opdHours gates rekhaEnabled hfrId bookingConfig';
 const clientError = (error) => process.env.NODE_ENV === 'production' ? 'Internal Server Error' : error.message;
 
 export const validHospitalOperationalConfig = (data) => {

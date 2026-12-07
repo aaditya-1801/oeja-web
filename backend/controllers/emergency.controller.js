@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Volunteer from '../models/Volunteer.js';
 import EmergencyRequest from '../models/EmergencyRequest.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js';
@@ -8,6 +9,8 @@ import {
   findOpenDuplicateEmergency,
   markVolunteerAction,
   notifyRequesterAccepted,
+  notifyVolunteerAssignmentChanged,
+  OPEN_VOLUNTEER_ACTIONS,
 } from '../services/emergency.service.js';
 import logger from '../utils/logger.js';
 
@@ -178,116 +181,122 @@ export const getEmergencyStatus = async (req, res) => {
   }
 };
 
-export const respondToEmergency = async (req, res) => {
-  try {
-    const volunteer = await Volunteer.findOne({ user: req.user._id }).populate('user', 'firstName lastName phone email');
-    if (!volunteer) {
-      return res.status(404).json({ message: 'Volunteer profile not found' });
-    }
+const emergencyResponse = (statusCode, message) => ({ statusCode, body: { message } });
 
-    const emergency = await EmergencyRequest.findById(req.params.id)
-      .populate({ path: 'acceptedVolunteer', populate: { path: 'user', select: 'firstName lastName phone email' } });
+const acceptedAssignment = (emergency) => ({
+  status: emergency.status,
+  emergencyId: emergency._id,
+  assignment: 'accepted',
+  details: {
+    resolvedAddress: emergency.resolvedAddress,
+    location: emergency.location,
+    medicalSummary: emergency.medicalSummary,
+  },
+});
 
-    if (!emergency) {
-      return res.status(404).json({ message: 'Emergency request not found' });
-    }
+const recordClosure = async (emergency, volunteer, req, session, metadata, details) => {
+  emergency.status = 'Closed';
+  emergency.closedAt = new Date();
+  emergency.timeline.push({ event: 'emergency.closed', metadata, occurredAt: new Date() });
+  appendAuditForActor(emergency, 'emergency.closed', req, details);
+  await emergency.save({ session });
 
-    const dispatchLog = emergency.dispatchLogs.find(
-      (entry) => entry.volunteer.toString() === volunteer._id.toString()
+  if (volunteer) {
+    await Volunteer.updateOne(
+      { _id: volunteer, activeEmergency: emergency._id },
+      { $set: { isOnAssignment: false, activeEmergency: null } },
+      { session },
     );
+  }
+};
 
-    if (!dispatchLog && req.body.action !== 'close') {
-      return res.status(403).json({ message: 'You are not part of this emergency dispatch' });
-    }
+export const respondToEmergency = async (req, res) => {
+  const { action } = req.body;
+  try {
+    // Claiming an emergency and marking the volunteer busy must succeed together.
+    // A concurrent accept or cancellation retries against the committed records.
+    const result = await mongoose.connection.transaction(async (session) => {
+      const volunteer = await Volunteer.findOne({ user: req.user._id }).session(session);
+      if (!volunteer) return emergencyResponse(404, 'Volunteer profile not found');
 
-    if (req.body.action === 'acknowledge') {
-      markVolunteerAction(emergency, volunteer._id, 'acknowledge');
-      appendAuditForActor(emergency, 'emergency.acknowledged', req, 'Volunteer acknowledged request');
-      await emergency.save();
+      const emergency = await EmergencyRequest.findById(req.params.id).session(session);
+      if (!emergency) return emergencyResponse(404, 'Emergency request not found');
 
-      return res.json({
-        status:     emergency.status,
-        assignment: 'acknowledged',
-      });
-    }
+      const isAcceptedVolunteer = emergency.acceptedVolunteer?.equals(volunteer._id);
+      if (action === 'close') {
+        if (!isAcceptedVolunteer) return emergencyResponse(403, 'Only the accepted volunteer can close this emergency');
+        if (emergency.status === 'Closed') {
+          return { statusCode: 200, body: { status: emergency.status, emergencyId: emergency._id } };
+        }
+        if (emergency.status !== 'Accepted') return emergencyResponse(409, 'This assignment is no longer active');
 
-    if (req.body.action === 'decline') {
-      markVolunteerAction(emergency, volunteer._id, 'decline');
-      appendAuditForActor(emergency, 'emergency.declined', req, 'Volunteer declined request');
-      await emergency.save();
-
-      return res.json({
-        status:     emergency.status,
-        assignment: 'declined',
-      });
-    }
-
-    if (req.body.action === 'accept') {
-      if (emergency.acceptedVolunteer && emergency.acceptedVolunteer._id.toString() !== volunteer._id.toString()) {
-        return res.status(409).json({ message: 'Emergency already accepted by another volunteer' });
+        await recordClosure(emergency, volunteer._id, req, session, { volunteerId: volunteer._id }, 'Emergency closed by volunteer');
+        return { statusCode: 200, body: { status: emergency.status, emergencyId: emergency._id }, changed: emergency };
       }
 
-      emergency.acceptedVolunteer = volunteer._id;
-      emergency.acceptedAt        = new Date();
-      emergency.status            = 'Accepted';
-      markVolunteerAction(emergency, volunteer._id, 'accept');
-      emergency.timeline.push({ event: 'emergency.accepted', metadata: { volunteerId: volunteer._id }, occurredAt: new Date() });
-      appendAuditForActor(emergency, 'emergency.accepted', req, 'Volunteer accepted emergency');
+      const dispatch = emergency.dispatchLogs.find((entry) => entry.volunteer.equals(volunteer._id));
+      if (!dispatch) return emergencyResponse(403, 'You are not part of this emergency dispatch');
 
-      volunteer.isOnAssignment  = true;
-      volunteer.activeEmergency = emergency._id;
-      volunteer.isAvailable     = false;
-      await volunteer.save();
-      await emergency.save();
-
-      await notifyRequesterAccepted(emergency, volunteer.user);
-
-      // Full details are released in-app only after acceptance.
-      sendRealTimeNotification(volunteer.user._id.toString(), `Emergency accepted. Full details: ${emergency.resolvedAddress}. ${emergency.medicalSummary || ''}`.trim());
-
-      return res.json({
-        status:     emergency.status,
-        emergencyId: emergency._id,
-        assignment: 'accepted',
-        details: {
-          resolvedAddress: emergency.resolvedAddress,
-          location:        emergency.location,
-          medicalSummary:  emergency.medicalSummary,
-        },
-      });
-    }
-
-    if (req.body.action === 'close') {
-      if (!emergency.acceptedVolunteer || emergency.acceptedVolunteer._id.toString() !== volunteer._id.toString()) {
-        return res.status(403).json({ message: 'Only the accepted volunteer can close this emergency' });
+      if (action === 'accept' && isAcceptedVolunteer && emergency.status === 'Accepted') {
+        return { statusCode: 200, body: acceptedAssignment(emergency) };
+      }
+      if (emergency.status !== 'Notified' || emergency.acceptedVolunteer) {
+        return emergencyResponse(409, 'This emergency offer is no longer available');
       }
 
-      emergency.status   = 'Closed';
-      emergency.closedAt = new Date();
-      emergency.timeline.push({ event: 'emergency.closed', metadata: { volunteerId: volunteer._id }, occurredAt: new Date() });
-      appendAuditForActor(emergency, 'emergency.closed', req, 'Emergency closed by volunteer');
-      await emergency.save();
-
-      volunteer.isOnAssignment  = false;
-      volunteer.activeEmergency = null;
-      await volunteer.save();
-
-      if (emergency.requesterUser) {
-        sendRealTimeNotification(emergency.requesterUser.toString(), 'Your emergency request has been marked as closed.');
+      const completedAction = action === 'acknowledge' ? 'Acknowledged' : 'Declined';
+      if (action !== 'accept' && dispatch.action === completedAction) {
+        return { statusCode: 200, body: { status: emergency.status, assignment: completedAction.toLowerCase() } };
+      }
+      if (!OPEN_VOLUNTEER_ACTIONS.includes(dispatch.action)) {
+        return emergencyResponse(409, 'This emergency offer is no longer available');
       }
 
-      return res.json({
-        status:      emergency.status,
-        emergencyId: emergency._id,
-      });
+      if (action === 'accept') {
+        if (volunteer.isOnAssignment || volunteer.activeEmergency) {
+          return emergencyResponse(409, 'Close your active assignment before accepting another offer');
+        }
+
+        emergency.acceptedVolunteer = volunteer._id;
+        emergency.acceptedAt = new Date();
+        emergency.status = 'Accepted';
+        markVolunteerAction(emergency, volunteer._id, action);
+        emergency.timeline.push({ event: 'emergency.accepted', metadata: { volunteerId: volunteer._id }, occurredAt: new Date() });
+        appendAuditForActor(emergency, 'emergency.accepted', req, 'Volunteer accepted emergency');
+
+        volunteer.isOnAssignment = true;
+        volunteer.activeEmergency = emergency._id;
+        volunteer.isAvailable = false;
+        await volunteer.save({ session });
+        await emergency.save({ session });
+        return { statusCode: 200, body: acceptedAssignment(emergency), changed: emergency };
+      }
+
+      markVolunteerAction(emergency, volunteer._id, action);
+      const response = completedAction.toLowerCase();
+      appendAuditForActor(emergency, `emergency.${response}`, req, `Volunteer ${response} request`);
+      await emergency.save({ session });
+      return { statusCode: 200, body: { status: emergency.status, assignment: response }, changed: emergency };
+    });
+
+    if (result.changed) {
+      await notifyVolunteerAssignmentChanged(result.changed);
+      if (action === 'accept') {
+        // Deliver notifications after commit, without turning a committed acceptance into an error.
+        await notifyRequesterAccepted(result.changed, req.user).catch((error) => {
+          logger.warn('Could not notify requester of accepted emergency', { emergencyId: result.changed._id, error });
+        });
+      } else if (action === 'close' && result.changed.requesterUser) {
+        sendRealTimeNotification(result.changed.requesterUser.toString(), 'Your emergency request has been marked as closed.');
+      }
     }
 
-    return res.status(400).json({ message: 'Unsupported action' });
+    return res.status(result.statusCode).json(result.body);
   } catch (error) {
     logger.error('respondToEmergency failed', {
       emergencyId: req.params.id,
-      userId:      req.user?._id,
-      action:      req.body?.action,
+      userId: req.user?._id,
+      action,
       error,
     });
     return res.status(500).json({ message: clientMessage(error) });
@@ -296,62 +305,43 @@ export const respondToEmergency = async (req, res) => {
 
 export const stopEmergencyRequest = async (req, res) => {
   try {
-    const emergency = await EmergencyRequest.findById(req.params.id)
-      .populate({ path: 'acceptedVolunteer', populate: { path: 'user', select: 'firstName lastName phone email' } });
+    const result = await mongoose.connection.transaction(async (session) => {
+      const emergency = await EmergencyRequest.findById(req.params.id).session(session);
+      if (!emergency) return emergencyResponse(404, 'Emergency request not found');
 
-    if (!emergency) {
-      return res.status(404).json({ message: 'Emergency request not found' });
-    }
-
-    const trackingKey = req.headers['x-emergency-tracking-key'];
-
-    if (!canStopEmergency(req, emergency, trackingKey)) {
-      return res.status(403).json({ message: 'Not authorized to stop this emergency' });
-    }
-
-    if (emergency.status === 'Closed') {
-      return res.status(200).json({
-        message:     'Emergency is already closed',
-        emergencyId: emergency._id,
-        status:      emergency.status,
-      });
-    }
-
-    if (emergency.acceptedVolunteer?._id) {
-      const volunteer = await Volunteer.findById(emergency.acceptedVolunteer._id);
-      if (volunteer) {
-        volunteer.isOnAssignment  = false;
-        volunteer.activeEmergency = null;
-        await volunteer.save();
-
-        if (volunteer.user) {
-          sendRealTimeNotification(
-            volunteer.user.toString(),
-            'Emergency request was stopped by the requester.'
-          );
-        }
+      if (!canStopEmergency(req, emergency, req.headers['x-emergency-tracking-key'])) {
+        return emergencyResponse(403, 'Not authorized to stop this emergency');
       }
-    }
+      if (emergency.status === 'Closed') {
+        return {
+          statusCode: 200,
+          body: { message: 'Emergency is already closed', emergencyId: emergency._id, status: emergency.status },
+        };
+      }
 
-    emergency.status   = 'Closed';
-    emergency.closedAt = new Date();
-    emergency.timeline.push({
-      event:    'emergency.closed',
-      metadata: { closedBy: req.user ? 'Patient' : 'Requester', reason: 'Stopped by requester' },
-      occurredAt: new Date(),
-    });
-    appendAuditForActor(emergency, 'emergency.closed', req, 'Emergency stopped by requester');
-    await emergency.save();
+      const volunteer = emergency.acceptedVolunteer
+        ? await Volunteer.findById(emergency.acceptedVolunteer).select('user').session(session)
+        : null;
+      await recordClosure(emergency, volunteer?._id, req, session, {
+        closedBy: req.user ? 'Patient' : 'Requester',
+        reason: 'Stopped by requester',
+      }, 'Emergency stopped by requester');
 
-    return res.json({
-      message:     'Emergency stopped successfully',
-      emergencyId: emergency._id,
-      status:      emergency.status,
+      return {
+        statusCode: 200,
+        body: { message: 'Emergency stopped successfully', emergencyId: emergency._id, status: emergency.status },
+        changed: emergency,
+        notifyUser: volunteer?.user,
+      };
     });
+
+    if (result.changed) await notifyVolunteerAssignmentChanged(result.changed);
+    if (result.notifyUser) sendRealTimeNotification(String(result.notifyUser), 'Emergency request was stopped by the requester.');
+    return res.status(result.statusCode).json(result.body);
   } catch (error) {
     logger.error('stopEmergencyRequest failed', {
       emergencyId: req.params.id,
-      userId:      req.user?._id,
+      userId: req.user?._id,
       error,
     });
     return res.status(500).json({ message: clientMessage(error) });

@@ -185,7 +185,7 @@ export const opsRefundCase = async (req, res) => {
     if (!scanCase) return res.status(404).json({ message: 'Case not found' });
 
     await ingestService.rejectAndAutoRefund(scanCase, reason, req.user._id, 'Admin');
-    res.json({ success: true, message: 'Case refunded and audit logged.', case: await ScanCase.findById(id) });
+    res.json({ success: true, message: 'Case closed and payment status updated. Check the case for the provider outcome.', case: await ScanCase.findById(id) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

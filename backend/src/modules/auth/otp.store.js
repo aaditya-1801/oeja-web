@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { equalHash, hashOtp } from './crypto.js';
 
+export const OTP_COOLDOWN_SECONDS = 30;
+const PUBLIC_SEND_WINDOW_SECONDS = 3600;
+
 // A single Redis primary is required: phone + IP keys must execute in one script.
 export const SEND_LUA = `
 if redis.call('EXISTS', KEYS[1]) == 1 then return {'OTP_LOCKED', redis.call('PTTL', KEYS[1])} end
@@ -8,9 +11,9 @@ if redis.call('EXISTS', KEYS[2]) == 1 then return {'OTP_COOLDOWN', redis.call('P
 if tonumber(redis.call('GET', KEYS[3]) or '0') >= 5 then return {'OTP_RATE_LIMITED', redis.call('PTTL', KEYS[3])} end
 if tonumber(redis.call('GET', KEYS[4]) or '0') >= 20 then return {'OTP_RATE_LIMITED', redis.call('PTTL', KEYS[4])} end
 for i=3,4 do
-  if redis.call('INCR', KEYS[i]) == 1 then redis.call('EXPIRE', KEYS[i], 3600) end
+  if redis.call('INCR', KEYS[i]) == 1 then redis.call('EXPIRE', KEYS[i], ARGV[3]) end
 end
-redis.call('SET', KEYS[2], '1', 'EX', 30)
+redis.call('SET', KEYS[2], '1', 'EX', ${OTP_COOLDOWN_SECONDS})
 redis.call('SET', KEYS[5], ARGV[1], 'EX', 300)
 redis.call('SET', KEYS[6], '0', 'EX', 300)
 redis.call('SET', KEYS[7], ARGV[2], 'EX', 300)
@@ -46,6 +49,14 @@ end
 return 1
 `;
 
+/** Records one failed sign-in on every key (INCR, expiring an hour after the first failure). */
+export const FAIL_LUA = `
+for i=1,#KEYS do
+  if redis.call('INCR', KEYS[i]) == 1 then redis.call('EXPIRE', KEYS[i], 3600) end
+end
+return 1
+`;
+
 export class AuthError extends Error {
   constructor(status, code, message = code, retryAfter) {
     super(message); this.status = status; this.code = code; this.retryAfter = retryAfter;
@@ -67,9 +78,13 @@ export class OtpStore {
   async send(phone, ip, scope = 'patient', generation = crypto.randomUUID()) {
     const otp = String(crypto.randomInt(100000, 1000000));
     const [lock, hash, attempts, version] = this.keys(phone, scope);
+    // Both email sign-in routes use the challenge scope after verifying the password.
+    const passwordVerified = scope === 'staff';
+    const countPrefix = passwordVerified ? 'otp:challenge:count' : 'otp:count';
+    const sendWindow = passwordVerified ? OTP_COOLDOWN_SECONDS : PUBLIC_SEND_WINDOW_SECONDS;
     checked(await this.redis.eval(SEND_LUA, 7, lock, `otp:cooldown:${phone}`,
-      `otp:count:phone:${phone}`, `otp:count:ip:${ip}`, hash, attempts, version,
-      hashOtp(phone, otp, this.secret), generation));
+      `${countPrefix}:phone:${phone}`, `${countPrefix}:ip:${ip}`, hash, attempts, version,
+      hashOtp(phone, otp, this.secret), generation, sendWindow));
     // A failed delivery retains limits and propagates to the error handler.
     await this.sms.sendOtp(phone, otp);
   }

@@ -28,6 +28,7 @@ import Notification from '../models/Notification.js';
 import Refund from '../models/Refund.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import ScanOpsTask from '../models/ScanOpsTask.js';
+import { rejectScanPayment } from './scanPayment.service.js';
 
 export class IngestService {
   /**
@@ -382,11 +383,12 @@ export class IngestService {
     scanCase.status = 'rejected';
     scanCase.rejectionReason = reason;
 
-    // Auto-refund if payment hold exists
-    if (
+    if (scanCase.paymentHold?.provider === 'razorpay') await rejectScanPayment(scanCase);
+    // Legacy holds are local accounting records and never enter the provider lifecycle.
+    if (scanCase.paymentHold?.provider !== 'razorpay' && (
       scanCase.paymentHold?.status === 'authorized_hold' ||
       scanCase.paymentHold?.status === 'captured'
-    ) {
+    )) {
       const amount = scanCase.paymentHold.amountInr || scanCase.quote?.price || 0;
       scanCase.paymentHold.status = 'refunded';
       scanCase.paymentHold.refundedAt = new Date();

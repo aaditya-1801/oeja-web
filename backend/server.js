@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import http from 'http'; // Required for Socket.io
 import connectDB from './config/db.js';
 import { startPrivateObjectCleanupWorker } from './services/privateObjectCleanup.service.js';
+import { startAppointmentReminderWorker } from './services/appointmentReminder.service.js';
 import { startRekhaBookingExpiryWorker } from './services/rekhaBookingExpiry.service.js';
 import { startHospitalAuditOutboxWorker } from './services/rekhaAdminAuditOutbox.service.js';
 import { startRekhaWebhookWorker } from './services/rekhaPayment.service.js';
@@ -14,11 +15,13 @@ import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
 import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
 import { startVaultLifecycleWorker } from './services/vaultPlan.service.js';
+import { startVolunteerPushWorker } from './services/volunteerPush.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
+import { createAskDocOtpStore } from './services/askdocOtp.service.js';
 import { createAuthModule, initializeAuthDatabase } from './src/modules/auth/index.js';
 
 // Load environment variables
@@ -59,12 +62,14 @@ await connectDB();
 await initializeAuthDatabase();
 startPrivateObjectCleanupWorker();
 startRekhaBookingExpiryWorker();
+startAppointmentReminderWorker();
 startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
 startRekhaRefundWorker();
 startOejaScanLifecycleWorker();
 startVaultLifecycleWorker();
 startRekhaWebhookWorker();
+const volunteerPushWorker = startVolunteerPushWorker();
 
 const app = express();
 app.disable('x-powered-by');
@@ -82,6 +87,7 @@ app.set('trust proxy', trustProxy);
 // ── Security Headers ─────────────────────────────────────────────────────────
 // Helmet sets a collection of HTTP response headers to help protect against
 // common web vulnerabilities (clickjacking, MIME-sniffing, XSS, etc.).
+app.locals.askDocOtp = createAskDocOtpStore(authModule.redis, authModule.sms, process.env.OTP_SECRET);
 app.use(helmet());
 
 // ── Development Security & CORS ─────────────────────────────────────────────
@@ -163,10 +169,12 @@ const getISTDateString = () => {
 };
 
 morgan.token('ist-date', getISTDateString);
-const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
+const isCheckoutRequest = (req) => /^(?:\/api\/askdoc\/checkout\/callback\/?$|\/api\/scan\/checkout\/)/i.test(req.path);
+morgan.token('redacted-url', (req) => isCheckoutRequest(req) ? '[checkout]' : req.originalUrl);
+const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :redacted-url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
 app.use(morgan(istCombinedFormat, { stream: logger.stream }));
 if (process.env.NODE_ENV !== 'production') {
-  app.use(morgan('dev')); // also keep the coloured dev output in the terminal
+  app.use(morgan('dev', { skip: isCheckoutRequest })); // also keep the coloured dev output in the terminal
 }
 
 app.use((req, res, next) => {
@@ -233,6 +241,7 @@ httpServer.listen(PORT, () => {
 // Capture stop events (SIGINT = Ctrl+C, SIGTERM = Stop-Oeja.ps1 kill)
 const gracefulShutdown = (signal) => {
   logger.info(`Server stopping`, { signal, port: PORT });
+  volunteerPushWorker.stop();
   httpServer.close(() => {
     authModule.redis.disconnect();
     logger.info('Server stopped cleanly');

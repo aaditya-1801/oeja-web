@@ -7,6 +7,8 @@ import {
 } from '../controllers/partner.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
+import pharmacyRoutes from './pharmacy.routes.js';
+import labBookingRoutes from './labBooking.routes.js';
 
 const router = express.Router();
 
@@ -18,5 +20,7 @@ router.get('/profile', getPartnerProfile);
 router.get('/stats', getPartnerStats);
 router.post('/doctors', addDoctorToPartner);
 router.put('/profile', updatePartnerProfile); // Renamed to handle full profile/facility updates
+router.use('/pharmacy', pharmacyRoutes);
+router.use('/lab', labBookingRoutes);
 
 export default router;

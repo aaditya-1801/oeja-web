@@ -7,6 +7,7 @@ import { sendEmailNotification } from '../services/email.service.js';
 import { sendSms } from '../services/sms.service.js';
 import { createZoomMeeting } from '../services/zoom.service.js';
 import logger from '../utils/logger.js';
+import { bookingDates, dayStartUtc, dayEndUtc, slotsForDate } from '../utils/appointmentSlots.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
@@ -30,7 +31,10 @@ export const bookAppointment = async (req, res) => {
   try {
     // FIX: Accept both 'doctor' and 'doctorId' to match the frontend payload perfectly
     const doctorId = req.body.doctorId || req.body.doctor;
-    const { date, timeSlot, testName } = req.body;
+    const { timeSlot, testName } = req.body;
+    const mode = req.body.mode || 'Offline';
+    const dateStr = new Date(req.body.date).toISOString().slice(0, 10);
+    const date = dayStartUtc(dateStr); // the calendar day, stored as UTC midnight
 
     const patient = await Patient.findOne({ user: req.user._id });
     if (!patient) {
@@ -42,15 +46,26 @@ export const bookAppointment = async (req, res) => {
       return res.status(404).json({ message: 'Doctor not found' });
     }
 
-    const existingAppointment = await Appointment.findOne({
-      doctor: doctorId,
-      date,
-      timeSlot,
-      status: { $in: ['Scheduled', 'Accepted'] },
-    });
+    if (!bookingDates().includes(dateStr)) {
+      return res.status(400).json({ message: 'Appointments can only be booked for the next 7 days.' });
+    }
 
-    if (existingAppointment) {
+    const modes = doctor.consultationModes?.length ? doctor.consultationModes : ['Online', 'Offline'];
+    if (!modes.includes(mode)) {
+      return res.status(400).json({ message: `This doctor does not offer ${mode.toLowerCase()} appointments.` });
+    }
+
+    // Booked slots are read from the db for that day; the slot must be one the doctor actually offers.
+    const sameDay = await Appointment.find({
+      doctor: doctorId,
+      date: { $gte: date, $lt: dayEndUtc(dateStr) },
+      status: { $in: ['Scheduled', 'Accepted'] },
+    }).select('timeSlot');
+    if (sameDay.some((a) => a.timeSlot === timeSlot)) {
       return res.status(400).json({ message: 'This time slot is already booked.' });
+    }
+    if (!slotsForDate(doctor, dateStr).includes(timeSlot)) {
+      return res.status(400).json({ message: 'The doctor is not available at that date and time.' });
     }
 
     const appointment = await Appointment.create({
@@ -58,11 +73,15 @@ export const bookAppointment = async (req, res) => {
       doctor:  doctorId,
       date,
       timeSlot,
+      mode,
       testName
     });
 
     res.status(201).json(appointment);
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(400).json({ message: 'This time slot is already booked.' });
+    }
     logger.error('bookAppointment failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
   }
@@ -81,7 +100,7 @@ export const getPatientAppointments = async (req, res) => {
       .populate({
         path: 'doctor',
         // FIX: Added all the new fields so the frontend can see the hospital details!
-        select: 'specialization designation hospitalName workingLocation consultationFee',
+        select: 'specialization designation hospitalName clinicName clinicAddress workingLocation consultationFee',
         populate: {
           path:   'user',
           select: 'firstName lastName email phone',
@@ -194,7 +213,8 @@ export const updateAppointmentStatus = async (req, res) => {
     await Notification.create({
       recipient: appointment.patient.user._id,
       message,
-      type: 'Appointment'
+      type: 'Appointment',
+      relatedId: appointment._id,
     });
 
     // 3. Emit Real-time Socket Event
@@ -208,6 +228,7 @@ export const updateAppointmentStatus = async (req, res) => {
         recipient: appointment.doctor.user._id,
         message:   doctorMessage,
         type:      'Appointment',
+        relatedId: appointment._id,
       });
 
       sendRealTimeNotification(appointment.doctor.user._id.toString(), doctorMessage);

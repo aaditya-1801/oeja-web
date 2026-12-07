@@ -18,6 +18,10 @@ const appointmentSchema = new mongoose.Schema({
   },
   date: { type: Date, required: true },
   timeSlot: { type: String, required: true },
+  mode: { type: String, enum: ['Online', 'Offline'], default: 'Offline' },
+  reminderSentAt: { type: Date, default: null }, // online attendees and clinic doctors
+  clinicReminder4hSentAt: { type: Date, default: null },
+  clinicReminder1hSentAt: { type: Date, default: null },
   symptoms: { type: String, default: '' },          // added for AskDoc flow
   meetingLink: { type: String, default: '' },       // generated after doctor selection
   meetingId: { type: String, default: '' },
@@ -25,11 +29,19 @@ const appointmentSchema = new mongoose.Schema({
   password: { type: String, default: '' },
   provider: { type: String, default: 'zoom' },
   testName: { type: String },
+  consultationFee: { type: Number }, // captured fee for AskDoc
   status: {
     type: String,
     enum: ['Scheduled', 'Accepted', 'Rejected', 'Completed', 'Cancelled'],
     default: 'Scheduled',
   },
 }, { timestamps: true });
+
+// One active appointment per doctor, day and slot, whatever the mode: two patients can never hold the same slot,
+// even if they confirm at the same instant. (Cancelled / rejected / completed ones free the slot.)
+appointmentSchema.index(
+  { doctor: 1, date: 1, timeSlot: 1 },
+  { unique: true, partialFilterExpression: { status: { $in: ['Scheduled', 'Accepted'] } } }
+);
 
 export default mongoose.model('Appointment', appointmentSchema);

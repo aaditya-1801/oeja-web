@@ -25,6 +25,7 @@ import User from '../models/User.js';
 import Payment from '../models/Payment.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import Notification from '../models/Notification.js';
+import { captureScanPayment } from './scanPayment.service.js';
 
 export class DeliveryService {
   static async deliverCase(caseId) {
@@ -184,7 +185,17 @@ export class DeliveryService {
     scanCase.savedToVault = true;
 
     // 5. Capture Razorpay Payment Hold if authorized
-    if (scanCase.paymentHold?.status === 'authorized_hold') {
+    let captureVerified = false;
+    if (scanCase.paymentHold?.status === 'authorized_hold' && scanCase.paymentHold.provider === 'razorpay') {
+      try { captureVerified = await captureScanPayment(scanCase); }
+      catch {
+        await recordScanAuditEvent({
+          action: 'VERIFIED_SCAN_CAPTURE_PENDING', caseId: scanCase._id, caseNo: scanCase.caseNo,
+          actorUser: report.reviewer, actorRole: 'system', copyType: 'none', reason: 'Provider capture requires reconciliation.',
+        });
+      }
+    }
+    if (captureVerified) {
       const amount = scanCase.paymentHold.amountInr || scanCase.quote?.price || 299;
       let payment = scanCase.paymentId ? await Payment.findById(scanCase.paymentId) : null;
       if (!payment) {
@@ -280,7 +291,9 @@ export class DeliveryService {
     // 9. Zero-Medical-Detail Notification (Build Plan Step 10: "Your report is ready", NO medical details!)
     try {
       await Notification.create({
-        user: scanCase.patient,
+        recipient: scanCase.patient,
+        type: 'System',
+        relatedId: scanCase._id,
         message: `Your OejaScan report (${scanCase.caseNo}) is ready to view in Oeja Vault.`,
         isRead: false,
       });

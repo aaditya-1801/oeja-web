@@ -49,6 +49,7 @@ export const bookAppointmentSchema = Joi.object({
       'any.required': 'Time slot is required',
     }),
 
+  mode: Joi.string().valid('Online', 'Offline').default('Offline'),
   testName: Joi.string().trim().max(200).optional(),
   symptoms: Joi.string().trim().max(1000).optional(),
 })

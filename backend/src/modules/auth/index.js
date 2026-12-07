@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import User from '../../../models/User.js';
 import Patient from '../../../models/Patient.js';
+import VolunteerPushDevice from '../../../models/VolunteerPushDevice.js';
 import logger from '../../../utils/logger.js';
 import { opaqueToken } from './crypto.js';
 import { canonicalPhone } from './phone.js';
@@ -97,6 +98,7 @@ export async function initializeAuthDatabase() {
 
     await Patient.createIndexes();
     await RefreshToken.createIndexes();
+    await VolunteerPushDevice.createIndexes();
     await AuthAudit.createCollection();
     // Preserve unique email enforcement while allowing phone-only users. Build
     // the partial unique replacement first, then remove only the old known index.

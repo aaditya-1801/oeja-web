@@ -29,6 +29,10 @@ const dispatchLogSchema = new mongoose.Schema(
       default: 'Pending',
     },
     actionAt: { type: Date, default: null },
+    pushNotification: {
+      nextAttemptAt: { type: Date, default: null },
+      attempts: { type: Number, default: 0 },
+    },
   },
   { _id: false }
 );
@@ -164,6 +168,8 @@ const emergencyRequestSchema = new mongoose.Schema(
 );
 
 emergencyRequestSchema.index({ location: '2dsphere' });
+emergencyRequestSchema.index({ 'dispatchLogs.volunteer': 1, status: 1, createdAt: -1 });
+emergencyRequestSchema.index({ status: 1, 'dispatchLogs.pushNotification.nextAttemptAt': 1 });
 emergencyRequestSchema.index(
   { requesterUser: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { requesterUser: { $type: 'objectId' } } }

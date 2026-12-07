@@ -1,6 +1,8 @@
+import mongoose from 'mongoose';
 import Doctor from '../models/Doctor.js';
 import Appointment from '../models/Appointment.js';
 import logger from '../utils/logger.js';
+import { bookingDates, dayStartUtc, dayEndUtc, openingSlots, weekdayOf } from '../utils/appointmentSlots.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
@@ -61,13 +63,19 @@ export const getAllDoctors = async (req, res) => {
   try {
     // Only return doctors that have been approved and verified by Admin.
     // This prevents patients from seeing or booking with pending/rejected doctors.
-    const doctors = await Doctor.find({
+    const isPatient = req.user?.role === 'Patient';
+    let query = Doctor.find({
       verificationStatus: 'Approved',
       isVerified: true,
-    }).populate(
-      'user',
-      'firstName lastName email phone'
-    );
+    });
+    // Patients only get public profile fields: never registration documents (licence / ID proofs) or the doctor's contact details.
+    if (isPatient) {
+      query = query.select('specialization designation clinicName clinicAddress workingLocation qualifications experienceYears consultationFee bio averageRating totalReviews consultationModes')
+        .populate('user', 'firstName lastName');
+    } else {
+      query = query.populate('user', 'firstName lastName email phone');
+    }
+    const doctors = await query;
 
     res.json(doctors);
   } catch (error) {
@@ -222,6 +230,54 @@ export const toggleOnlineStatus = async (req, res) => {
     });
   } catch (error) {
     logger.error('toggleOnlineStatus failed', { userId: req.user?._id, error });
+    res.status(500).json({ message: clientMessage(error) });
+  }
+};
+
+// @desc    Bookable dates and time slots for ONE doctor, from that doctor's own schedule and existing bookings
+// @route   GET /api/doctors/:id/availability  (today + next 6 days)
+// @access  Private (Patient)
+export const getDoctorAvailability = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid doctor id' });
+    }
+    const doctor = await Doctor.findOne({ _id: req.params.id, verificationStatus: 'Approved', isVerified: true });
+    if (!doctor) return res.status(404).json({ message: 'Doctor not found' });
+
+    const now = new Date();
+    const dates = bookingDates(now); // today + the next 6 days
+
+    const booked = await Appointment.find({
+      doctor: doctor._id,
+      date: { $gte: dayStartUtc(dates[0]), $lt: dayEndUtc(dates[dates.length - 1]) },
+      status: { $in: ['Scheduled', 'Accepted'] },
+    }).select('date timeSlot');
+    const bookedByDate = new Map();
+    for (const a of booked) {
+      const key = a.date.toISOString().slice(0, 10);
+      if (!bookedByDate.has(key)) bookedByDate.set(key, new Set());
+      bookedByDate.get(key).add(a.timeSlot);
+    }
+
+    const days = [];
+    for (const date of dates) {
+      const slots = openingSlots(doctor, date, now);
+      if (!slots.length) continue;
+      const taken = bookedByDate.get(date) || new Set();
+      const rule = doctor.availability.find((a) => a.day === weekdayOf(date));
+      // Every slot of the day is listed; booked ones (online OR clinic, the same slot) are flagged so the app shows them as booked.
+      days.push({ date, day: rule.day, startTime: rule.startTime, endTime: rule.endTime, slots, bookedSlots: slots.filter((t) => taken.has(t)) });
+    }
+
+    res.json({
+      doctorId: String(doctor._id),
+      slotDuration: doctor.slotDuration,
+      modes: doctor.consultationModes?.length ? doctor.consultationModes : ['Online', 'Offline'],
+      days,
+    });
+  } catch (error) {
+    logger.error('getDoctorAvailability failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
   }
 };

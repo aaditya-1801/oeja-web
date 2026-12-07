@@ -1,4 +1,4 @@
-import { LIMIT_LUA, SEND_LUA, VERIFY_LUA } from './otp.store.js';
+import { FAIL_LUA, LIMIT_LUA, OTP_COOLDOWN_SECONDS, SEND_LUA, VERIFY_LUA } from './otp.store.js';
 import logger from '../../../utils/logger.js';
 
 /**
@@ -97,15 +97,22 @@ export function createDevResilientRedis(realRedis) {
       return 1;
     }
 
+    if (script === FAIL_LUA) {
+      for (const key of keys) {
+        if (incrKey(key) === 1) expireKey(key, 3600);
+      }
+      return 1;
+    }
+
     if (script === SEND_LUA) {
       if (getEntry(keys[0])) return ['OTP_LOCKED', pttl(keys[0])];
       if (getEntry(keys[1])) return ['OTP_COOLDOWN', pttl(keys[1])];
       if ((Number(getVal(keys[2])) || 0) >= 5) return ['OTP_RATE_LIMITED', pttl(keys[2])];
       if ((Number(getVal(keys[3])) || 0) >= 20) return ['OTP_RATE_LIMITED', pttl(keys[3])];
       for (let i = 2; i <= 3; i += 1) {
-        if (incrKey(keys[i]) === 1) expireKey(keys[i], 3600);
+        if (incrKey(keys[i]) === 1) expireKey(keys[i], argv[2]);
       }
-      setVal(keys[1], '1', 30);
+      setVal(keys[1], '1', OTP_COOLDOWN_SECONDS);
       setVal(keys[4], argv[0], 300);
       setVal(keys[5], '0', 300);
       setVal(keys[6], argv[1], 300);

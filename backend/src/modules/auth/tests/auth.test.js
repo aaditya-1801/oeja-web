@@ -10,6 +10,7 @@ import { createAuthRouter, readRefreshCookie } from '../auth.routes.js';
 import { createAuthModule } from '../index.js';
 import { SmsAdapter } from '../sms.adapter.js';
 import { AuthError, OtpStore } from '../otp.store.js';
+import { createDevResilientRedis } from '../dev.redis.js';
 import { RefreshToken } from '../models.js';
 import { hashOtp, equalHash, signAccess, verifyAccess, STAFF_ROLES } from '../crypto.js';
 import { attachActorFromToken } from '../access.js';
@@ -24,6 +25,30 @@ const user = { _id: '507f1f77bcf86cd799439011', role: 'Patient', isActive: true,
 const validBody = { phone: user.phone, otp: '123456' };
 const sessionResult = { user, patient: { user: user._id, oejaId: '0123456789' }, accessToken: signAccess(user),
   refreshToken: 'a'.repeat(64), expiresAt: new Date(Date.now() + 86_400_000) };
+
+test('password-verified OTP requests recover after 30 seconds on a shared IP', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
+  const redis = createDevResilientRedis();
+  const sent = [];
+  const otp = new OtpStore(redis, { sendOtp: async phone => sent.push(phone) }, 'test-secret');
+  const phoneAt = index => '+91900000' + String(index).padStart(4, '0');
+
+  for (let index = 0; index < 20; index += 1) await otp.send(phoneAt(index), 'shared-ip');
+  await assert.rejects(otp.send(phoneAt(20), 'shared-ip'), error =>
+    error.code === 'OTP_RATE_LIMITED' && error.retryAfter === 3_600_000);
+
+  for (let index = 30; index < 50; index += 1) await otp.send(phoneAt(index), 'shared-ip', 'staff');
+  await assert.rejects(otp.send(phoneAt(30), 'another-ip', 'staff'), error =>
+    error.code === 'OTP_COOLDOWN' && error.retryAfter === 30_000);
+  await assert.rejects(otp.send(phoneAt(50), 'shared-ip', 'staff'), error =>
+    error.code === 'OTP_RATE_LIMITED' && error.retryAfter === 30_000);
+  t.mock.timers.tick(29_999);
+  await assert.rejects(otp.send(phoneAt(50), 'shared-ip', 'staff'), error => error.retryAfter === 1);
+  t.mock.timers.tick(1);
+  await otp.send(phoneAt(50), 'shared-ip', 'staff');
+  await otp.send(phoneAt(30), 'shared-ip', 'staff');
+  assert.equal(sent.length, 42);
+});
 
 async function harness(t, overrides = {}) {
   const calls = [];

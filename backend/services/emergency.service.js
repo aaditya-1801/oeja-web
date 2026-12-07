@@ -11,6 +11,7 @@ import logger from '../utils/logger.js';
 
 const TOP_VOLUNTEER_CAP = Number(process.env.EMERGENCY_TOP_VOLUNTEER_CAP || 5);
 const TIER_RADII_KM = [5, 10, 20];
+export const OPEN_VOLUNTEER_ACTIONS = ['Pending', 'Acknowledged'];
 
 export const createTrackingKey = () => crypto.randomBytes(16).toString('hex');
 
@@ -87,6 +88,7 @@ export const findNearbyVolunteers = async ({
     user:          { $in: approvedUserIds },
     isAvailable:   true,
     isOnAssignment: false,
+    lastLocationUpdatedAt: { $type: 'date' },
     _id:           { $nin: excludeVolunteerIds || [] },
     location: {
       $nearSphere: {
@@ -104,21 +106,9 @@ export const findNearbyVolunteers = async ({
   }));
 };
 
-const buildPrivacyLocation = (resolvedAddress) => {
-  if (!resolvedAddress) return 'near your area';
-  const parts = resolvedAddress.split(',').map((part) => part.trim());
-  return parts.slice(0, 2).join(', ');
-};
-
-/**
- * Notifies a single volunteer across all configured channels (in-app, SMS, email).
- *
- * Each channel is attempted independently so a failure in one (e.g. email)
- * does not prevent the others from delivering. Errors are stored in the dispatch
- * log (for audit) AND logged via the structured logger (for observability).
- */
-const notifyVolunteer = async ({ emergency, volunteer, distanceKm, tierKm }) => {
-  const dispatch = {
+const createDispatch = ({ volunteer, distanceKm, tierKm }) => {
+  const notifiedAt = new Date();
+  return {
     volunteer: volunteer._id,
     distanceKm,
     tierKm,
@@ -127,14 +117,18 @@ const notifyVolunteer = async ({ emergency, volunteer, distanceKm, tierKm }) => 
       sms:   { attempted: false, delivered: false, error: '' },
       email: { attempted: false, delivered: false, error: '' },
     },
-    notifiedAt: new Date(),
+    notifiedAt,
     action:     'Pending',
     actionAt:   null,
+    pushNotification: { nextAttemptAt: notifiedAt, attempts: 0 },
   };
+};
 
-  const privacyLocation  = buildPrivacyLocation(emergency.resolvedAddress);
+/** Channel failures are independent and recorded in the dispatch log. */
+const notifyVolunteer = async ({ emergency, volunteer, dispatch }) => {
+  const { distanceKm } = dispatch;
   const roundedDistance  = Math.max(0.1, Number(distanceKm.toFixed(1)));
-  const limitedMessage   = `Emergency alert near ${privacyLocation} (${roundedDistance} km away).`;
+  const limitedMessage   = `Emergency alert ${roundedDistance} km away.`;
 
   // ── In-app notification ───────────────────────────────────────────────────
   if (volunteer.notificationPreferences.inAppEnabled && volunteer.user?._id) {
@@ -200,7 +194,10 @@ const notifyVolunteer = async ({ emergency, volunteer, distanceKm, tierKm }) => 
     }
   }
 
-  return dispatch;
+  await EmergencyRequest.updateOne(
+    { _id: emergency._id, 'dispatchLogs.volunteer': volunteer._id },
+    { $set: { 'dispatchLogs.$.channels': dispatch.channels } },
+  );
 };
 
 const pushTimelineEvent = (emergency, event, metadata = {}) => {
@@ -235,8 +232,23 @@ const emitStatusToRequester = (emergency, event, details = {}) => {
   });
 };
 
+export const notifyVolunteerAssignmentChanged = async (emergency) => {
+  const volunteerIds = emergency.dispatchLogs.map(({ volunteer }) => volunteer);
+  if (emergency.acceptedVolunteer) volunteerIds.push(emergency.acceptedVolunteer);
+  if (!volunteerIds.length) return;
+
+  try {
+    const volunteers = await Volunteer.find({ _id: { $in: volunteerIds } }).select('user').lean();
+    for (const volunteer of volunteers) {
+      emitEmergencyEventToUser(String(volunteer.user), 'volunteer.assignment-changed', {});
+    }
+  } catch (error) {
+    logger.warn('Volunteer assignment update could not be broadcast', { emergencyId: emergency._id, error });
+  }
+};
+
 export const dispatchEmergency = async (emergency) => {
-  let hasNotifiedAny = false;
+  let targets = [];
   const matchedSet   = new Set((emergency.matchedVolunteers || []).map((id) => id.toString()));
 
   for (const tierKm of TIER_RADII_KM) {
@@ -265,50 +277,59 @@ export const dispatchEmergency = async (emergency) => {
     emergency.status = 'Matched';
     pushTimelineEvent(emergency, 'emergency.matched', { tierKm, count: nearby.length });
 
-    const dispatchResults = [];
-    for (const item of nearby) {
+    targets = nearby.map((item) => {
       matchedSet.add(item.volunteer._id.toString());
-      dispatchResults.push(await notifyVolunteer({
-        emergency,
-        volunteer:  item.volunteer,
-        distanceKm: item.distanceKm,
-        tierKm,
-      }));
-    }
+      return { volunteer: item.volunteer, dispatch: createDispatch({ ...item, tierKm }) };
+    });
 
-    emergency.dispatchLogs.push(...dispatchResults);
+    emergency.dispatchLogs.push(...targets.map(({ dispatch }) => dispatch));
     emergency.matchedVolunteers         = Array.from(matchedSet);
     emergency.estimatedNotifiedCount    = emergency.dispatchLogs.length;
     emergency.status                    = 'Notified';
-    hasNotifiedAny                      = true;
 
     pushTimelineEvent(emergency, 'emergency.notified', {
       tierKm,
-      notifiedCount: dispatchResults.length,
+      notifiedCount: targets.length,
     });
 
     emitStatusToRequester(emergency, 'emergency.notified', {
       tierKm,
-      notifiedCount: dispatchResults.length,
+      notifiedCount: targets.length,
     });
 
     logger.info('Emergency dispatched successfully', {
       emergencyId:   emergency._id,
       tierKm,
-      notifiedCount: dispatchResults.length,
+      notifiedCount: targets.length,
     });
 
     break;
   }
 
-  if (!hasNotifiedAny) {
+  if (!targets.length) {
     pushTimelineEvent(emergency, 'emergency.closed', { reason: 'No available volunteers' });
     logger.warn('Emergency dispatch exhausted all tiers — no volunteers available', {
       emergencyId: emergency._id,
     });
   }
 
-  await emergency.save();
+  // Publish the offer before sending alerts so the phone can open it immediately.
+  emergency.$where = { status: 'Created' };
+  try {
+    await emergency.save();
+  } catch (error) {
+    if (error.name === 'DocumentNotFoundError' || error.name === 'VersionError') {
+      const latest = await EmergencyRequest.findById(emergency._id);
+      if (latest?.status === 'Closed') return latest;
+    }
+    throw error;
+  }
+  await notifyVolunteerAssignmentChanged(emergency);
+  await Promise.all(targets.map(({ volunteer, dispatch }) =>
+    notifyVolunteer({ emergency, volunteer, dispatch }).catch((error) => {
+      logger.warn('Could not save volunteer notification results', { emergencyId: emergency._id, errorName: error.name });
+    })
+  ));
   return emergency;
 };
 

@@ -32,6 +32,9 @@ const scanCaseSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    clientRequestId: { type: String },
+    submissionLeaseUntil: Date,
+    expectedModality: String,
     patientProfile: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Patient',
@@ -185,9 +188,12 @@ const scanCaseSchema = new mongoose.Schema(
     paymentHold: {
       status: {
         type: String,
-        enum: ['none', 'order_created', 'authorized_hold', 'captured', 'refunded'],
+        enum: ['none', 'order_created', 'authorized_hold', 'captured', 'refunded', 'release_pending', 'released', 'refund_pending'],
         default: 'none',
       },
+      provider: { type: String, enum: ['razorpay'] },
+      orderLeaseUntil: Date,
+      refundId: String,
       amountInr: { type: Number, default: 0 },
       currency: { type: String, default: 'INR' },
       razorpayOrderId: { type: String, default: '' },
@@ -291,6 +297,10 @@ const scanCaseSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+scanCaseSchema.index({ bookedBy: 1, clientRequestId: 1 }, {
+  unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } },
+});
 
 // Helper method to generate standard case number (OS-XXXXX-XXXX)
 scanCaseSchema.statics.generateCaseNo = async function () {

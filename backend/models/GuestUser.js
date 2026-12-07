@@ -13,6 +13,7 @@ const guestUserSchema = new mongoose.Schema(
       required: [true, 'Phone number is required'],
       trim: true,
     },
+    pendingAskDocName: { type: String, select: false },
     otp: {
       type: String,
     },

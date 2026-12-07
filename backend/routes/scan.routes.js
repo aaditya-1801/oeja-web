@@ -5,6 +5,7 @@ import {
   getIntakeBootstrap,
   createCase,
   authorizePaymentHold,
+  scanCheckout,
   uploadCaseFiles,
   submitCentreLink,
   submitCaseConsents,
@@ -42,7 +43,10 @@ router.get('/bootstrap', protect, getIntakeBootstrap);
 
 // Patient & Linked Family Scan Case Routes (Steps 1-4, 10, 11)
 router.post('/cases', protect, createCase);
+router.get('/cases/:id/payment-hold', protect, authorizePaymentHold);
 router.post('/cases/:id/payment-hold', protect, authorizePaymentHold);
+router.get('/checkout/:id/:expires/:token', scanCheckout);
+router.post('/checkout/:id/:expires/:token', scanCheckout);
 router.post('/cases/:id/upload', protect, memoryUpload.array('files', 30), uploadCaseFiles);
 router.post('/cases/:id/centre-link', protect, submitCentreLink);
 router.post('/cases/:id/consents', protect, submitCaseConsents);

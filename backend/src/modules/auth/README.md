@@ -70,7 +70,9 @@ failures during a request propagate to the existing Express error handler.
   identical send behavior. Invalid input and rate-limit failures are exceptions
   to the generic 200 response, as required by the endpoint contract.
 - OTPs last five minutes. Phone/IP send quotas and the 30-second cooldown are
-  committed atomically. A wrong fifth guess deletes the code and locks the phone
+  committed atomically. Password-verified patient and staff sign-ins share a
+  separate 30-second send quota. Phone-only and password-reset code requests
+  share the hourly send quota. A wrong fifth guess deletes the code and locks the phone
   for 15 minutes. Each freshly sent code starts its own five-attempt counter.
 - HMAC comparison is constant-time in Node. Redis checks the observed hash and
   generation before consuming it or recording a failed attempt. Concurrent

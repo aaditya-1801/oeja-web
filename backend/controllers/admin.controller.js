@@ -1,4 +1,5 @@
 import User from '../models/User.js';
+import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
 import Doctor from '../models/Doctor.js';
 import logger from '../utils/logger.js';
@@ -38,6 +39,7 @@ export const approvePartner = async (req, res) => {
     partner.isVerified = true;
     partner.verificationStatus = 'Fully Operational';
     await partner.save();
+    await syncPartnerFacility(partner); // creates / enables the matching `hospitals` record
 
     // 3. Update the Base User status to 'Approved' so they can log in
     const updatedUser = await User.findByIdAndUpdate(
@@ -66,6 +68,7 @@ export const rejectPartner = async (req, res) => {
     partner.isVerified = false;
     partner.verificationStatus = 'Rejected';
     await partner.save();
+    await syncPartnerFacility(partner);
 
     // Mark the Base User as Rejected so they are permanently locked out
     const updatedUser = await User.findByIdAndUpdate(

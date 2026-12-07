@@ -1,6 +1,7 @@
 import User from '../models/User.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
+import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
 import Volunteer from '../models/Volunteer.js';
 import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
@@ -300,6 +301,7 @@ export const registerPartner = async (req, res) => {
       }
     });
     createdUserId = null; // both records exist; nothing to roll back
+    await syncPartnerFacility(partner); // every partner type also gets a record in `hospitals`
 
     // 6. Return Success
     res.status(201).json({

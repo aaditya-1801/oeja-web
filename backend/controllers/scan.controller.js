@@ -17,8 +17,6 @@ import Consent from '../models/Consent.js';
 import ScanOpsTask from '../models/ScanOpsTask.js';
 import ScanComplaint from '../models/ScanComplaint.js';
 import ScanResearchWithdrawal from '../models/ScanResearchWithdrawal.js';
-import Payment from '../models/Payment.js';
-import LedgerEntry from '../models/LedgerEntry.js';
 import AuditLog from '../models/AuditLog.js';
 import storageService from '../services/storage.service.js';
 import queueService from '../services/queue.service.js';
@@ -32,6 +30,7 @@ import {
   revokeAbhaConsent,
 } from '../services/scanConsent.service.js';
 import { verifyAbhaM1 } from '../services/scanAbha.service.js';
+import { renderScanCheckout, scanCheckoutFromTicket, scanPaymentAvailable, scanPaymentStatus, startScanPayment, verifyScanPayment } from '../services/scanPayment.service.js';
 import { recordScanAuditEvent } from '../services/scanAudit.service.js';
 import { OEJA_SCAN_ELEVEN_STEPS, OEJA_SCAN_COMPARISON_META } from '../constants/oejaScan.js';
 
@@ -101,6 +100,7 @@ export const getIntakeBootstrap = async (req, res) => {
     res.json({
       success: true,
       config,
+      paymentAvailable: scanPaymentAvailable(),
       policies,
       steps: OEJA_SCAN_ELEVEN_STEPS,
       comparisonMeta: OEJA_SCAN_COMPARISON_META,
@@ -117,7 +117,18 @@ export const getIntakeBootstrap = async (req, res) => {
  * Step 1: Create case (self or linked family with 'canBook'), 3 intake questions,
  * turnaround tier (24h/1h), optional ABHA M1 verification, and optional Razorpay hold.
  */
+function creationResponse(scanCase) {
+  return { success: true, case: scanCase, paymentHoldOrder: null,
+    redFlagAlert: scanCase.redFlagTriage?.triggered ? {
+      urgent: true, call108: true,
+      messageEn: 'If this is an emergency, call 108 immediately. The case was moved to the urgent review tier.',
+      messageHi: 'आपात स्थिति में तुरंत 108 पर कॉल करें। इस केस को तत्काल समीक्षा में भेजा गया है।',
+    } : null,
+  };
+}
+
 export const createCase = async (req, res) => {
+  let requestId;
   try {
     if (req.user.role === 'Researcher') {
       return res.status(403).json({ message: 'Researchers cannot create clinical scan cases.' });
@@ -136,7 +147,20 @@ export const createCase = async (req, res) => {
       filmPhotoWarningAccepted = false,
       consents,
       language = 'en',
+      clientRequestId,
+      paidVaultRequested = false,
     } = req.body;
+
+    if (clientRequestId !== undefined) {
+      if (typeof clientRequestId !== 'string' || !/^[a-z0-9-]{15,80}$/.test(clientRequestId)) {
+        return res.status(400).json({ message: 'Invalid scan request reference.' });
+      }
+      requestId = clientRequestId;
+      if (req.user.role !== 'Patient') return res.status(403).json({ message: 'OejaScan intake requires a patient account.' });
+      await ScanCase.init();
+      const previous = await ScanCase.findOne({ bookedBy: req.user._id, clientRequestId: requestId });
+      if (previous) return res.json(creationResponse(previous));
+    }
 
     let targetPatientUserId = req.user._id;
     let targetPatientProfile = await Patient.findOne({ user: req.user._id });
@@ -163,7 +187,23 @@ export const createCase = async (req, res) => {
     // Optional ABHA M1 verification (never blocks service if omitted!)
     const abhaCheck = verifyAbhaM1({ abhaAddress, abhaNumber });
 
+    if (requestId && !targetPatientProfile) return res.status(403).json({ message: 'The patient profile is unavailable.' });
+    let identity = actingFor;
+    if (resolvedFamilyAccess) {
+      const owner = await User.findById(targetPatientUserId).select('firstName lastName gender');
+      const dob = targetPatientProfile?.dateOfBirth;
+      const age = dob ? Math.max(0, Math.floor((Date.now() - dob.getTime()) / (365.25 * 86400000))) : undefined;
+      identity = {
+        isActingForOther: true, relationship: 'family',
+        patientName: [owner?.firstName, owner?.lastName].filter(Boolean).join(' '),
+        patientGender: owner?.gender || '', patientAge: age, isMinor: age !== undefined && age < 18,
+      };
+    }
     const config = await getActiveScanConfig();
+    if (requestId && !config.acceptedModalities.includes(expectedModality)) {
+      return res.status(400).json({ message: 'That imaging modality is unavailable.' });
+    }
+    const verifiedPayment = scanPaymentAvailable();
     const caseNo = await ScanCase.generateCaseNo();
     const normalizedTier = turnaroundTier === 'urgent_1h' ? 'urgent_1h' : 'normal_24h';
 
@@ -179,7 +219,7 @@ export const createCase = async (req, res) => {
     );
 
     const effectiveTier = redFlagPrecheck.triggered ? 'urgent_1h' : normalizedTier;
-    const includePaidVault = Boolean(consents?.paid_vault);
+    const includePaidVault = verifiedPayment && Boolean(paidVaultRequested || consents?.paid_vault);
     const quote = calculateCaseQuoteInr({
       modality: expectedModality,
       turnaroundTier: effectiveTier,
@@ -191,11 +231,13 @@ export const createCase = async (req, res) => {
 
     const scanCase = new ScanCase({
       caseNo,
+      clientRequestId: requestId,
+      expectedModality,
       patient: targetPatientUserId,
       patientProfile: targetPatientProfile?._id,
       bookedBy: req.user._id,
       familyAccessId: resolvedFamilyAccess?._id,
-      actingFor: actingFor || { isActingForOther: Boolean(resolvedFamilyAccess), relationship: resolvedFamilyAccess ? 'family' : 'self' },
+      actingFor: identity || { isActingForOther: false, relationship: 'self' },
       reason: reason || intakeAnswers?.q1Symptoms || '',
       intakeAnswers: {
         q1Symptoms: intakeAnswers?.q1Symptoms || reason || '',
@@ -225,10 +267,10 @@ export const createCase = async (req, res) => {
         : undefined,
       // Payment hold created in Step 1 (captured on delivery, auto-refunded on failure/rejection)
       paymentHold: {
-        status: 'order_created',
+        status: verifiedPayment ? 'order_created' : 'none',
+        provider: verifiedPayment ? 'razorpay' : undefined,
         amountInr: quote.price,
         currency: 'INR',
-        razorpayOrderId: `order_${crypto.randomBytes(8).toString('hex')}`,
       },
       ...(isLegacyPayload ? {} : { quote }),
     });
@@ -268,8 +310,8 @@ export const createCase = async (req, res) => {
         language,
         actorUserId: req.user._id,
         actorRole: req.user.role,
-        givenByRelationship: actingFor?.relationship || 'self',
-        isMinorOrManaged: Boolean(actingFor?.isMinor),
+        givenByRelationship: identity?.relationship || 'self',
+        isMinorOrManaged: Boolean(identity?.isMinor),
         ipAddress: req.ip,
         userAgent: req.headers['user-agent'] || '',
       });
@@ -294,28 +336,13 @@ export const createCase = async (req, res) => {
       metadata: { turnaroundTier: effectiveTier, redFlagTriggered: redFlagPrecheck.triggered },
     });
 
-    res.status(201).json({
-      success: true,
-      case: scanCase,
-      redFlagAlert: redFlagPrecheck.triggered
-        ? {
-            urgent: true,
-            call108: true,
-            matchedKeywords: redFlagPrecheck.matchedKeywords,
-            messageEn:
-              'URGENT SYMPTOM DETECTED: If you or the patient are experiencing a medical emergency, CALL 108 IMMEDIATELY. Your case has been prioritized to the 1-hour urgent queue.',
-            messageHi:
-              'अत्यावश्यक लक्षण मिले हैं: यदि आपात स्थिति है, तो कृपया तुरंत 108 पर कॉल करें। आपका केस 1-घंटे की अर्जेंट कतार में प्राथमिकता पर रखा गया है।',
-          }
-        : null,
-      paymentHoldOrder: {
-        orderId: scanCase.paymentHold?.razorpayOrderId,
-        amountPaise: (scanCase.paymentHold?.amountInr || 0) * 100,
-        currency: 'INR',
-      },
-    });
+    res.status(201).json(creationResponse(scanCase));
   } catch (err) {
-    res.status(err.statusCode || 500).json({ message: err.message });
+    if (err.code === 11000 && requestId) {
+      const previous = await ScanCase.findOne({ bookedBy: req.user._id, clientRequestId: requestId });
+      if (previous) return res.json(creationResponse(previous));
+    }
+    res.status(err.statusCode || 500).json({ message: err.statusCode ? err.message : 'Could not create the scan case.' });
   }
 };
 
@@ -325,58 +352,29 @@ export const createCase = async (req, res) => {
  */
 export const authorizePaymentHold = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { razorpayPaymentId } = req.body;
-    const scanCase = await ScanCase.findById(id);
+    const scanCase = await ScanCase.findById(req.params.id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
-
     const access = await checkCaseAccess(scanCase, req.user, 'canBook');
-    if (!access.allowed) return res.status(403).json({ message: access.reason || 'Access denied' });
-
-    const amount = scanCase.paymentHold?.amountInr || scanCase.quote?.price || 299;
-    const orderId = scanCase.paymentHold?.razorpayOrderId || `order_${crypto.randomBytes(8).toString('hex')}`;
-    const paymentRef = razorpayPaymentId || `pay_hold_${crypto.randomBytes(6).toString('hex')}`;
-
-    const payment = new Payment({
-      patient: scanCase.patient,
-      amount,
-      currency: 'INR',
-      razorpayOrderId: orderId,
-      razorpayPaymentId: paymentRef,
-      status: 'Pending',
-    });
-    await payment.save();
-
-    scanCase.paymentId = payment._id;
-    scanCase.paymentHold = {
-      status: 'authorized_hold',
-      amountInr: amount,
-      currency: 'INR',
-      razorpayOrderId: orderId,
-      razorpayPaymentId: paymentRef,
-      authorizedAt: new Date(),
-    };
-    await scanCase.save();
-
-    await recordScanAuditEvent({
-      action: 'PAYMENT_HOLD_AUTHORIZED',
-      caseId: scanCase._id,
-      caseNo: scanCase.caseNo,
-      actorUser: req.user._id,
-      actorRole: access.actorRole,
-      copyType: 'clinical',
-      reason: 'Razorpay payment hold authorized pending signed report delivery',
-      ipAddress: req.ip,
-      metadata: { amountInr: amount, orderId, paymentRef },
-    });
-
-    res.json({
-      success: true,
-      message: `Payment hold of ₹${amount} authorized. Captured only after signed report delivery (auto-refunded if rejected).`,
-      case: scanCase,
-    });
+    if (!access.allowed) return res.status(403).json({ message: 'Access denied' });
+    const result = req.method === 'GET' ? await scanPaymentStatus(scanCase)
+      : req.body?.action === 'start' ? await startScanPayment(scanCase) : await verifyScanPayment(scanCase, req.body);
+    res.set('Cache-Control', 'no-store').json(result);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.statusCode || 502).json({ message: err.statusCode ? err.message : 'Payment could not be verified. Refresh the case before retrying.' });
+  }
+};
+
+export const scanCheckout = async (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  try {
+    const scanCase = await scanCheckoutFromTicket(req.params, req.method === 'POST');
+    if (!scanCase) return res.status(404).type('text').send('Checkout link expired. Return to OejaScan.');
+    if (req.method === 'POST') return res.json(await verifyScanPayment(scanCase, req.body));
+    const nonce = crypto.randomBytes(16).toString('base64');
+    res.set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}' https://checkout.razorpay.com; frame-src https://*.razorpay.com; connect-src 'self' https://*.razorpay.com; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`);
+    return res.type('html').send(renderScanCheckout(scanCase, nonce));
+  } catch (err) {
+    return res.status(err.statusCode || 502).type('text').send('Return to OejaScan to check payment.');
   }
 };
 
@@ -402,6 +400,13 @@ export const uploadCaseFiles = async (req, res) => {
 
     const itemRole = req.body?.itemRole || 'scan_dicom';
     const uploadChannel = req.body?.uploadChannel || scanCase.uploadChannel || 'phone_file';
+    const retryableUpload = req.body?.idempotentUpload === 'true';
+    if (retryableUpload && !['started', 'created', 'uploading', 'uploaded', 'consented', 'ops_download_pending', 'needs_more', 'prep_failed'].includes(scanCase.status)) {
+      return res.status(409).json({ message: 'This case is not accepting files.' });
+    }
+    if (!['scan_dicom', 'centre_report', 'patient_document', 'film_photo'].includes(itemRole)) {
+      return res.status(400).json({ message: 'Invalid scan file role.' });
+    }
 
     if (itemRole === 'film_photo' && !req.body?.filmPhotoWarningAccepted && !scanCase.filmPhotoWarningAccepted) {
       return res.status(400).json({
@@ -431,6 +436,7 @@ export const uploadCaseFiles = async (req, res) => {
     }
 
     const savedItems = [];
+    let newItemCount = 0;
     const packageHash = crypto.createHash('sha256');
 
     for (const f of files) {
@@ -438,13 +444,21 @@ export const uploadCaseFiles = async (req, res) => {
       const sha256 = storageService.computeHash(buffer);
       packageHash.update(sha256);
 
-      const fileKey = `cases/${scanCase.caseNo}/${itemRole}/${Date.now()}-${path.basename(f.originalname)}`;
+      const stableId = retryableUpload
+        ? crypto.createHash('sha256').update(`${scanCase._id}:${itemRole}:${sha256}`).digest('hex').slice(0, 24)
+        : null;
+      if (stableId) {
+        const prior = await ScanItem.findById(stableId);
+        if (prior) { savedItems.push(prior); continue; }
+      }
+      const fileKey = `cases/${scanCase.caseNo}/${itemRole}/${stableId || Date.now()}-${path.basename(f.originalname)}`;
       await storageService.saveFile(storageService.buckets.CLINICAL, fileKey, buffer);
 
       // Lightweight non-processing type sniff for UI feedback only
       const sniff = detectorService.detect(buffer, f.originalname);
 
       const item = new ScanItem({
+        ...(stableId ? { _id: stableId } : {}),
         case: scanCase._id,
         itemRole,
         fileKey,
@@ -463,8 +477,16 @@ export const uploadCaseFiles = async (req, res) => {
           storedAt: new Date(),
         },
       });
-      await item.save();
-      savedItems.push(item);
+      try {
+        await item.save();
+        newItemCount += 1;
+        savedItems.push(item);
+      } catch (err) {
+        if (!stableId || err.code !== 11000) throw err;
+        const prior = await ScanItem.findById(stableId);
+        if (prior) savedItems.push(prior);
+        else throw err;
+      }
     }
 
     scanCase.uploadChannel = uploadChannel;
@@ -500,7 +522,7 @@ export const uploadCaseFiles = async (req, res) => {
 
     // ONLY process if Step 3 Second-Opinion Consent has ALREADY been granted!
     let pipelineResult = null;
-    if (scanCase.secondOpinionConsented && ['scan_dicom', 'film_photo'].includes(itemRole)) {
+    if (newItemCount && scanCase.secondOpinionConsented && ['scan_dicom', 'film_photo'].includes(itemRole)) {
       pipelineResult = await ingestService.processClinicalCase(scanCase._id, {
         actorUser: req.user._id,
         actorRole: access.actorRole,
@@ -594,9 +616,10 @@ export const submitCentreLink = async (req, res) => {
  * Triggers Step 4 -> 5 -> 6 clinical pipeline once files are uploaded.
  */
 export const submitCaseConsents = async (req, res) => {
+  let lease;
   try {
     const { id } = req.params;
-    const { consents, language = 'en', isMinorOrManaged = false } = req.body;
+    const { consents, language = 'en', isMinorOrManaged = false, resumeSubmission = false } = req.body;
 
     const scanCase = await ScanCase.findById(id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
@@ -604,7 +627,34 @@ export const submitCaseConsents = async (req, res) => {
     const access = await checkCaseAccess(scanCase, req.user, 'canBook');
     if (!access.allowed) return res.status(403).json({ message: access.reason || 'Access denied' });
 
-    const { consents: recorded } = await recordCaseConsents({
+    if (scanCase.paymentHold?.provider === 'razorpay' &&
+        !['authorized_hold', 'captured'].includes(scanCase.paymentHold.status)) {
+      return res.status(409).json({ message: 'A verified payment hold is required for this case.' });
+    }
+    if (consents?.paid_vault === true && (!scanCase.quote?.breakdown?.vaultAddOn ||
+        scanCase.paymentHold?.provider !== 'razorpay' ||
+        !['authorized_hold', 'captured'].includes(scanCase.paymentHold.status))) {
+      return res.status(409).json({ message: 'Paid Vault retention must be included in the verified quote.' });
+    }
+
+    if (resumeSubmission) {
+      const until = new Date(Date.now() + 10 * 60_000);
+      const claim = await ScanCase.updateOne({
+        _id: scanCase._id, $or: [{ submissionLeaseUntil: null }, { submissionLeaseUntil: { $lt: new Date() } }],
+      }, { $set: { submissionLeaseUntil: until } });
+      if (!claim.modifiedCount) return res.status(409).json({ message: 'This case is already being submitted. Refresh its status.' });
+      lease = { id: scanCase._id, until };
+    }
+
+    const consentMatches = resumeSubmission && consents?.second_opinion === true &&
+      ['second_opinion', 'research', 'abha_link', 'paid_vault'].every(type =>
+        scanCase.consentRefs.some(item => item.consentType === type &&
+          item.agreed === (consents[type] === true) && item.language === language));
+    if (resumeSubmission && scanCase.secondOpinionConsented && !['started', 'created', 'uploaded', 'consented'].includes(scanCase.status)) {
+      return consentMatches ? res.json({ success: true, case: scanCase, consents: scanCase.consentRefs })
+        : res.status(409).json({ message: 'Consent was already recorded. Open the case or use Consent Settings.' });
+    }
+    const { consents: recorded } = consentMatches ? { consents: scanCase.consentRefs } : await recordCaseConsents({
       scanCase,
       consentsInput: consents,
       language,
@@ -639,6 +689,8 @@ export const submitCaseConsents = async (req, res) => {
     });
   } catch (err) {
     res.status(err.statusCode || 500).json({ message: err.message, code: err.code });
+  } finally {
+    if (lease) await ScanCase.updateOne({ _id: lease.id, submissionLeaseUntil: lease.until }, { $unset: { submissionLeaseUntil: '' } }).catch(() => {});
   }
 };
 
@@ -670,7 +722,7 @@ export const resolveIdentityMismatch = async (req, res) => {
       );
       return res.json({
         success: true,
-        message: 'Case cancelled due to wrong-patient scan. Payment hold automatically refunded.',
+        message: 'Case cancelled due to wrong-patient scan. Check payment status for any applicable release or refund.',
         case: await ScanCase.findById(scanCase._id),
       });
     }
@@ -1113,98 +1165,11 @@ export const getMyComplaints = async (req, res) => {
 // --- LEGACY COMPATIBILITY HANDLERS ---
 
 export const acceptQuote = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const scanCase = await ScanCase.findById(id).populate('routePlanId');
-    if (!scanCase) return res.status(404).json({ message: 'Case not found' });
-    if (scanCase.status !== 'quoted') {
-      return res.status(400).json({ message: `Cannot accept quote in status '${scanCase.status}'. Expected 'quoted'.` });
-    }
-
-    const price = scanCase.quote?.price;
-    if (!price) return res.status(400).json({ message: 'No server-side quote found on this case' });
-
-    const orderId = `order_${crypto.randomBytes(8).toString('hex')}`;
-    const payment = new Payment({
-      patient: scanCase.patient,
-      amount: price,
-      currency: scanCase.quote?.currency || 'INR',
-      razorpayOrderId: orderId,
-      status: 'Pending',
-    });
-    await payment.save();
-    scanCase.paymentId = payment._id;
-    await scanCase.save();
-
-    res.json({
-      success: true,
-      order: { id: orderId, amount: price * 100, currency: 'INR', receipt: scanCase.caseNo },
-      quote: scanCase.quote,
-    });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  return res.status(410).json({ message: 'Use verified OejaScan checkout for payments.' });
 };
 
 export const verifyPayment = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { razorpayPaymentId } = req.body;
-    const scanCase = await ScanCase.findById(id);
-    if (!scanCase) return res.status(404).json({ message: 'Case not found' });
-
-    let payment = await Payment.findById(scanCase.paymentId);
-    if (!payment) {
-      payment = new Payment({
-        patient: scanCase.patient,
-        amount: scanCase.quote?.price || 299,
-        currency: 'INR',
-        razorpayOrderId: `order_${Date.now()}`,
-        razorpayPaymentId: razorpayPaymentId || `pay_${Date.now()}`,
-        status: 'Completed',
-      });
-    } else {
-      payment.status = 'Completed';
-      payment.razorpayPaymentId = razorpayPaymentId || `pay_${Date.now()}`;
-    }
-    await payment.save();
-
-    const txId = `TX-${Date.now()}`;
-    await LedgerEntry.create([
-      {
-        transactionId: txId,
-        case: scanCase._id,
-        payment: payment._id,
-        type: 'debit',
-        category: 'payment_received',
-        account: 'cash_clearing',
-        amount: payment.amount,
-        notes: `Payment captured for case ${scanCase.caseNo}`,
-      },
-      {
-        transactionId: txId,
-        case: scanCase._id,
-        payment: payment._id,
-        type: 'credit',
-        category: 'payment_received',
-        account: 'revenue_scan',
-        amount: payment.amount,
-        notes: `Recognized revenue for scan case ${scanCase.caseNo}`,
-      },
-    ]);
-
-    scanCase.status = 'paid';
-    await scanCase.save();
-    queueService.enqueue('scan.prepare_and_dispatch', { caseId: scanCase._id });
-
-    res.json({
-      success: true,
-      message: 'Payment captured successfully. Scan preparation started.',
-      case: scanCase,
-    });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  return res.status(410).json({ message: 'Use verified OejaScan checkout for payments.' });
 };
 
 export const saveUnroutableToVault = async (req, res) => {

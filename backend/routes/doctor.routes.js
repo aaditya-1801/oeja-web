@@ -6,7 +6,8 @@ import {
   getDoctorSchedule,     
   updateDoctorSchedule,
   updateDoctorProfile,    // <-- ADD THIS IMPORT
-  toggleOnlineStatus
+  toggleOnlineStatus,
+  getDoctorAvailability
 } from '../controllers/doctor.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -86,6 +87,18 @@ router.get(
   '/', 
   protect, 
   getAllDoctors
+);
+
+/**
+ * @route   GET /api/doctors/:id/availability
+ * @desc    Real-time bookable dates/slots for the chosen doctor (their schedule minus booked slots)
+ * @access  Private (Patient)
+ */
+router.get(
+  '/:id/availability',
+  protect,
+  authorizeRoles('Patient'),
+  getDoctorAvailability
 );
 
 /** 

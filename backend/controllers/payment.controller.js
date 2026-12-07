@@ -31,6 +31,10 @@ export const createOrder = async (req, res) => {
       return res.status(404).json({ message: 'Appointment not found' });
     }
 
+    if (appointment.testName === 'AskDoc consultation') {
+      return res.status(409).json({ message: 'Manage your AskDoc payment through AskDoc checkout.' });
+    }
+
     if (!appointment.doctor) {
       return res.status(400).json({ message: 'No doctor linked to this appointment' });
     }

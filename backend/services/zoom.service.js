@@ -67,6 +67,7 @@ export const createZoomMeeting = async ({
   patientName,
   startTime,
   durationMinutes = 30,
+  allowFallback = true,
 }) => {
   try {
     const accessToken = await getZoomAccessToken();
@@ -109,6 +110,7 @@ export const createZoomMeeting = async ({
     };
   } catch (error) {
     const zoomMessage = error.response?.data?.message || error.message;
+    if (!allowFallback) throw new Error('Zoom meeting could not be created.');
     // Warn (not error) because the fallback keeps the application flow functional.
     logger.warn('Zoom meeting creation failed — falling back to mock meeting', {
       reason: zoomMessage,

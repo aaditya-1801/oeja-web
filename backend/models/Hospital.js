@@ -16,14 +16,17 @@ const hospitalSchema = new mongoose.Schema({
     pinCode: { type: String, required: true, trim: true, maxlength: 12 },
     country: { type: String, trim: true, default: 'India' },
   },
+  // Optional: facilities created from a partner registration have no coordinates until an admin adds them.
   location: {
-    type: { type: String, enum: ['Point'], default: 'Point', required: true },
+    type: { type: String, enum: ['Point'] },
     coordinates: {
-      type: [{ type: Number, required: true }],
-      required: true,
-      validate: { validator: (coordinates) => coordinates.length === 2 && coordinates[0] >= -180 && coordinates[0] <= 180 && coordinates[1] >= -90 && coordinates[1] <= 90, message: 'Location must contain [longitude, latitude].' },
+      type: [Number],
+      default: undefined,
+      validate: { validator: (coordinates) => coordinates === undefined || (coordinates.length === 2 && coordinates[0] >= -180 && coordinates[0] <= 180 && coordinates[1] >= -90 && coordinates[1] <= 90), message: 'Location must contain [longitude, latitude].' },
     },
   },
+  // Which kind of partner this facility came from (every partner type gets a facility record).
+  partnerType: { type: String, enum: ['Hospital', 'Clinic', 'Pharmacy', 'Lab', 'Ambulance', 'Chemist'], default: undefined },
   timeZone: { type: String, required: true, trim: true, maxlength: 64 },
   departments: [{ name: { type: String, required: true, trim: true, maxlength: 100, validate: { validator: (value) => value?.toLowerCase() !== SHARED_CAPACITY_DEPARTMENT_KEY, message: 'This department name is reserved for shared Rekha capacity.' } }, enabled: { type: Boolean, default: true } }],
   opdHours: [{

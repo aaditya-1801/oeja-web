@@ -142,6 +142,12 @@ const doctorSchema = new mongoose.Schema(
         },
       }
     ],
+    // How patients may consult this doctor: 'Online' (video) and/or 'Offline' (visit the clinic).
+    consultationModes: {
+      type: [String],
+      enum: ['Online', 'Offline'],
+      default: ['Online', 'Offline'],
+    },
     isOnline: {
       type: Boolean,
       default: false,

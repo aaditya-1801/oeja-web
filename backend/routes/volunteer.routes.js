@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import {
   getVolunteerProfile,
   getVolunteerActiveAssignment,
@@ -14,11 +15,16 @@ import {
   volunteerLocationSchema,
   volunteerPreferenceSchema,
 } from '../validations/emergency.validation.js';
-import { emergencyActionRateLimit } from '../middleware/rateLimit.middleware.js';
-
 const router = express.Router();
 
-router.use(protect, authorizeRoles('Volunteer'), emergencyActionRateLimit);
+router.use(protect, authorizeRoles('Volunteer'), rateLimit({
+  windowMs: 60_000,
+  limit: 30,
+  keyGenerator: (req) => String(req.user._id),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { message: 'Too many volunteer dashboard requests. Please wait and retry.' },
+}));
 
 router.get('/profile', getVolunteerProfile);
 router.put('/availability', validateRequest(volunteerAvailabilitySchema), updateVolunteerAvailability);

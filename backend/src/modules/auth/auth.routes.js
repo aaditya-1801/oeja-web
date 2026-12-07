@@ -1,11 +1,12 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import User from '../../../models/User.js';
-import { AuthError, LIMIT_LUA } from './otp.store.js';
+import { AuthError, FAIL_LUA, LIMIT_LUA } from './otp.store.js';
 import { RefreshToken } from './models.js';
 import { OPAQUE_TOKEN, OTP, PHONE, STAFF_ROLES, opaqueToken, sha256 } from './crypto.js';
 import { safeUser } from './session.service.js';
 import { canonicalPhone } from './phone.js';
+import { EXPO_PUSH_TOKEN, updateVolunteerPushDevice } from '../../../services/volunteerPushDevices.service.js';
 
 const PATIENT_ROLES = new Set(['Patient']);
 const deviceInfo = req => ({ userAgent: String(req.get('user-agent') || '').slice(0, 512), ip: req.ip });
@@ -82,6 +83,18 @@ export function createAuthRouter({ redis, otpStore, sessions, sms, dummyPassword
     res.sendStatus(204);
   }));
 
+  router.put('/volunteer/push-device', run(async (req, res) => {
+    if (req.get('X-Requested-With') !== 'XMLHttpRequest') throw new AuthError(403, 'CSRF_REQUIRED', 'X-Requested-With: XMLHttpRequest is required');
+    const refreshToken = readRefreshCookie(req.headers.cookie);
+    if (!refreshToken) throw new AuthError(401, 'REFRESH_INVALID', 'Sign in again to manage phone alerts');
+    const { expoToken } = req.body || {};
+    validate(expoToken === null || (typeof expoToken === 'string' && EXPO_PUSH_TOKEN.test(expoToken)), 'Invalid Expo push token');
+    const allowed = await redis.eval(LIMIT_LUA, 2, `volunteer:push:session:${sha256(refreshToken)}`, `volunteer:push:ip:${req.ip}`, 30, 120);
+    if (!allowed) throw new AuthError(429, 'PUSH_RATE_LIMITED', 'Too many phone alert settings updates');
+    await updateVolunteerPushDevice(refreshToken, expoToken);
+    res.sendStatus(204);
+  }));
+
   /**
    * Two-factor sign-in: password first (answers with a challenge token and sends an SMS code), then the code.
    * Staff and patients use the same flow with separate routes, rate-limit keys and challenge keys, so a
@@ -93,13 +106,20 @@ export function createAuthRouter({ redis, otpStore, sessions, sms, dummyPassword
       typeof password === 'string' && password.length > 0 && Buffer.byteLength(password, 'utf8') <= 72,
     'A valid email and password are required');
     const normalizedEmail = email.toLowerCase().trim();
-    // Limits apply before bcrypt, including unknown and wrong-role accounts.
-    const permitted = await redis.eval(LIMIT_LUA, 2, `${limitKey}:email:${sha256(normalizedEmail)}`,
-      `${limitKey}:ip:${req.ip}`, 10, 30);
-    if (!permitted) throw new AuthError(429, 'STAFF_RATE_LIMITED', 'Too many login attempts');
+    // Only FAILED password checks count (10 per email, 30 per IP per hour). A correct password clears the email
+    // counter, so the "try again in about an hour" block appears only after 10 failures in a row.
+    const emailKey = `${limitKey}:email:${sha256(normalizedEmail)}`;
+    const ipKey = `${limitKey}:ip:${req.ip}`;
+    const [emailFails, ipFails] = await Promise.all([redis.get(emailKey), redis.get(ipKey)]);
+    if (Number(emailFails || 0) >= 10 || Number(ipFails || 0) >= 30) throw new AuthError(429, 'STAFF_RATE_LIMITED', 'Too many login attempts');
     const user = await User.findOne({ email: normalizedEmail });
     const passwordMatches = await bcrypt.compare(password, user?.password || dummyPasswordHash);
-    if (!passwordMatches || !user || !roles.has(user.role) || !user.isActive || user.status !== 'Approved') {
+    if (!passwordMatches || !user) {
+      await redis.eval(FAIL_LUA, 2, emailKey, ipKey);
+      throw new AuthError(401, 'AUTH_INVALID', 'Invalid email or password');
+    }
+    await redis.del(emailKey); // correct password: the failure count starts again from 0
+    if (!roles.has(user.role) || !user.isActive || user.status !== 'Approved') {
       throw new AuthError(401, 'AUTH_INVALID', 'Invalid email or password');
     }
     const challengeToken = opaqueToken();
