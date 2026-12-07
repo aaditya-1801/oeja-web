@@ -29,10 +29,10 @@ import {
 
 const router = express.Router();
 
-// Memory upload for intake (up to 100MB per file, up to 30 files per batch / CD folder)
+// Memory upload for intake (up to 1GB per file, up to 30 files per batch / CD folder)
 const memoryUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: 1024 * 1024 * 1024 },
 });
 
 // Storage streaming signed URL route (10-minute RBAC-verified token)
