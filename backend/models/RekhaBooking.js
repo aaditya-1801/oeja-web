@@ -93,7 +93,7 @@ const rekhaBookingSchema = new mongoose.Schema({
   },
 
   // ── Auditable Live Chat Session & Patient Consent (Rekha V2) ──────────────
-  broadcastMode: { type: Boolean, default: true },
+  broadcastMode: { type: Boolean, default: false },
   chatAuditConsent: {
     consented: { type: Boolean, default: false },
     consentedAt: { type: Date, default: null },

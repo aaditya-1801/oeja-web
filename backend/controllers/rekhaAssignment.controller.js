@@ -69,11 +69,25 @@ export const listAvailableRekhaAssignments = async (req, res) => {
   try {
     const mapped = new Map();
 
-    // Broadcast First-to-Accept Open Pool (when MongoDB is connected)
+    // First include targeted assignment offers (preserves exact Phase 3 offer contract)
+    try {
+      assertMeetingCodeConfigured();
+      const offers = await rekhaAssignmentOfferService.listActiveOffers({ helperId: req.helper._id });
+      for (const offer of offers) {
+        if (offer?._id) mapped.set(String(offer._id), offer);
+      }
+    } catch (offerError) {
+      if (offerError.code !== 'MEETING_CODE_NOT_CONFIGURED') throw offerError;
+    }
+
+    // Merge V2 Simple Chat-First open broadcast pool (first-to-accept) when MongoDB is connected
     if (mongoose.connection.readyState === 1) {
       const openBookings = await RekhaBooking.find({
         status: 'confirmed',
         helper: null,
+        broadcastMode: true,
+        activeAssignmentOffer: null,
+        assignmentState: { $ne: 'offered' },
         visitStatus: { $in: ['unassigned', null] },
       })
         .select(bookingProjection)
@@ -83,29 +97,21 @@ export const listAvailableRekhaAssignments = async (req, res) => {
         .lean();
 
       for (const booking of openBookings) {
-        mapped.set(String(booking._id), {
-          ...publicAssignment(booking),
-          openPool: true,
-        });
-      }
-    }
-
-    // Also include legacy targeted offers if meeting-code service is configured
-    try {
-      assertMeetingCodeConfigured();
-      const offers = await rekhaAssignmentOfferService.listActiveOffers({ helperId: req.helper._id });
-      for (const offer of offers) {
-        if (offer?._id && !mapped.has(String(offer._id))) {
-          mapped.set(String(offer._id), offer);
+        if (!mapped.has(String(booking._id))) {
+          const card = publicAssignment(booking);
+          delete card.notes;
+          mapped.set(String(booking._id), {
+            ...card,
+            openPool: true,
+          });
         }
       }
-    } catch {
-      // Legacy offer service optional in broadcast mode
     }
 
     return res.json({ assignments: Array.from(mapped.values()) });
   } catch (error) {
     logger.error('Unable to load Rekha assignments', { error });
+    if (error.code === 'MEETING_CODE_NOT_CONFIGURED') return res.status(503).json({ message: 'Meeting-code service is not configured.' });
     return res.status(500).json({ message: 'Unable to load available assignments.' });
   }
 };
@@ -124,17 +130,53 @@ export const listMyRekhaAssignments = async (req, res) => {
   }
 };
 
+const startInstant = (booking) => {
+  if (!Number.isInteger(booking?.slotOffsetMinutes) || !booking?.date || !booking?.slotStart) return null;
+  const [year, month, day] = booking.date.split('-').map(Number);
+  const [hour, minute] = booking.slotStart.split(':').map(Number);
+  return new Date(Date.UTC(year, month - 1, day, hour, minute) - booking.slotOffsetMinutes * 60_000);
+};
+
 /**
- * Atomic First-to-Accept Claim:
- * Uses a single atomic MongoDB findOneAndUpdate({ _id, status: 'confirmed', helper: null })
- * so two helpers can never claim the same booking simultaneously.
+ * Accepts a Rekha assignment:
+ * - For targeted sequential offers / non-broadcast bookings: delegates to rekhaAssignmentOfferService.acceptOffer
+ *   (enforces targeted helper, generates meeting code, updates RekhaAssignmentOffer atomically in transaction).
+ * - For V2 Simple Chat-First broadcast bookings (broadcastMode === true, no active targeted offer):
+ *   atomically claims first-come-first-served and opens the live auditable chat.
  */
 export const acceptRekhaAssignment = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.bookingId)) {
-      return res.status(404).json({ message: 'Job is no longer available.' });
+      return res.status(404).json({ message: 'Assignment is no longer available.' });
     }
 
+    const target = await RekhaBooking.findById(req.params.bookingId)
+      .select(`${bookingProjection} assignmentState activeAssignmentOffer`)
+      .populate('hospital', 'name address timeZone gates')
+      .lean();
+    if (!target) return res.status(409).json({ message: 'Assignment is no longer available.' });
+
+    // Targeted offer / legacy package flow
+    if (!target.broadcastMode || target.activeAssignmentOffer || target.assignmentState === 'offered') {
+      const startsAt = startInstant(target);
+      if (!startsAt || startsAt <= new Date()) {
+        return res.status(409).json({ message: 'This visit has already started or its time could not be verified.' });
+      }
+      await rekhaAssignmentOfferService.acceptOffer({
+        bookingId: target._id,
+        helperId: req.helper._id,
+        actorUserId: req.user._id,
+        requestId: req.get?.('x-request-id'),
+      });
+      const assigned = await RekhaBooking.findOne({ _id: target._id, helper: req.helper._id })
+        .select(bookingProjection)
+        .populate('hospital', 'name address timeZone gates')
+        .lean();
+      if (!assigned) return res.status(409).json({ message: 'Assignment is no longer available.' });
+      return res.json({ assignment: publicAssignment(assigned), accepted: true });
+    }
+
+    // V2 Simple Chat-First Broadcast Flow (First-to-Accept)
     const now = new Date();
     const helperName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || 'Rekha Helper';
 
@@ -142,6 +184,7 @@ export const acceptRekhaAssignment = async (req, res) => {
       {
         _id: req.params.bookingId,
         status: 'confirmed',
+        broadcastMode: true,
         helper: null,
         visitStatus: { $in: ['unassigned', null] },
       },
@@ -163,7 +206,6 @@ export const acceptRekhaAssignment = async (req, res) => {
       .lean();
 
     if (!claimed) {
-      // Check if this exact helper already owns it (idempotent retry)
       const existing = await RekhaBooking.findOne({
         _id: req.params.bookingId,
         helper: req.helper._id,
@@ -204,7 +246,6 @@ export const acceptRekhaAssignment = async (req, res) => {
       notifyOps: true,
     });
 
-    // Notify all other online helpers immediately so this job disappears from their open pool
     broadcastToRekhaHelpers('rekha:job_claimed', { bookingId: String(claimed._id) });
 
     return res.json({ assignment: publicAssignment(claimed), accepted: true });
