@@ -86,7 +86,8 @@ export const calculateHourlyQuote = ({
   if (!Number.isFinite(hours) || hours < 1 || hours > 24) {
     throw Object.assign(new Error('Expected hours must be between 1 and 24.'), { code: 'REKHA_INVALID_HOURS' });
   }
-  const overThree = hours > hc.prepayThresholdHours;
+  const discountThreshold = hc.rateDiscountThresholdHours ?? 3;
+  const overThree = hours > discountThreshold;
   const dayRatePaise = overThree ? hc.overThreeHoursDayPaise : hc.upToThreeHoursDayPaise;
   const nightRatePaise = overThree ? hc.overThreeHoursNightPaise : hc.upToThreeHoursNightPaise;
 
@@ -99,7 +100,9 @@ export const calculateHourlyQuote = ({
     nightEndHour: hc.nightEndHour,
   });
 
-  const upfrontHours = overThree ? hc.prepayHoursOverThreshold : hours;
+  // Upfront booking deposit: 1 hour for 1h bookings, capped at 2 hours for 2+ hour bookings.
+  const upfrontCapHours = hc.prepayHoursOverThreshold || 2;
+  const upfrontHours = Math.min(hours, upfrontCapHours);
   const upfrontMinutes = Math.round(upfrontHours * 60);
   const upfrontSplit = splitDayNightMinutes({
     startAt,
@@ -189,8 +192,9 @@ export const calculateFinalTripBill = ({
     billableMinutes = bookedMinutes + (extraHalfHourBlocks * blockSize);
   }
 
+  const discountThreshold = hc.rateDiscountThresholdHours ?? 3;
   const effectiveHoursForTier = Math.max(hours, billableMinutes / 60);
-  const overThree = effectiveHoursForTier > hc.prepayThresholdHours;
+  const overThree = effectiveHoursForTier > discountThreshold;
   const dayRatePaise = overThree ? hc.overThreeHoursDayPaise : hc.upToThreeHoursDayPaise;
   const nightRatePaise = overThree ? hc.overThreeHoursNightPaise : hc.upToThreeHoursNightPaise;
 

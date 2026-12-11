@@ -7,8 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const services = vi.hoisted(() => ({
   getRekhaHospitals: vi.fn(), getBookablePatients: vi.fn(), getPatientFamilyAccess: vi.fn(), getPublicRekhaPricing: vi.fn(),
-  getRekhaSlots: vi.fn(), createRekhaBooking: vi.fn(), getRekhaBooking: vi.fn(), getRekhaPaymentStatus: vi.fn(),
+  estimateRekhaPricing: vi.fn(), getRekhaSlots: vi.fn(), createRekhaBooking: vi.fn(), getRekhaBooking: vi.fn(), getRekhaPaymentStatus: vi.fn(),
   createRekhaPaymentOrder: vi.fn(), verifyRekhaPayment: vi.fn(), getMyRekhaBookings: vi.fn(), cancelRekhaBooking: vi.fn(),
+  getRekhaBookingChat: vi.fn(), postRekhaBookingChat: vi.fn(), uploadRekhaChatFile: vi.fn(), getRekhaChatFileUrl: vi.fn(),
+  saveRekhaChatFileToVault: vi.fn(), closeRekhaBookingChat: vi.fn(), confirmDevRekhaPayment: vi.fn(),
+  settleRekhaFinalBalance: vi.fn(), submitRekhaRating: vi.fn(), triggerRekhaEmergency: vi.fn(),
 }));
 const checkout = vi.hoisted(() => ({ loadRazorpaySdk: vi.fn(), openRazorpayCheckout: vi.fn() }));
 
@@ -40,6 +43,7 @@ describe('OejaRekha family booking and checkout', () => {
     services.getBookablePatients.mockResolvedValue({ data: { patients: [{ _id: 'patient-record-1', name: 'Asha Patient' }] } });
     services.getPatientFamilyAccess.mockResolvedValue({ data: { access: [] } });
     services.getPublicRekhaPricing.mockResolvedValue({ data: { pricing: { version: 3, currency: 'INR', components: { REKHA_HALF: { amountPaise: 14900, availableForBooking: true }, REKHA_FULL: { amountPaise: 24900, availableForBooking: true }, REKHA_EXTRA_30: { amountPaise: 4000, availableForBooking: false } } } } });
+    services.estimateRekhaPricing.mockResolvedValue({ data: { quote: { dayRatePaise: 10000, upfrontHours: 2, upfrontServiceFeePaise: 20000, tripProtectionFeePaise: 1500, upfrontTotalPaise: 21500, estimatedFullTotalPaise: 21500 } } });
     services.getRekhaSlots.mockResolvedValue({ data: { slots: [{ slotId: 'slot-1', start: '09:00', end: '10:00', offsetMinutes: 330, offsetLabel: 'UTC+05:30', remainingCapacity: 2 }] } });
     services.createRekhaBooking.mockResolvedValue({ data: { booking: pendingBooking } });
     services.getRekhaBooking.mockResolvedValue({ data: { booking: pendingBooking } });
@@ -47,6 +51,7 @@ describe('OejaRekha family booking and checkout', () => {
     services.createRekhaPaymentOrder.mockResolvedValue({ data: { payment: { id: 'payment-1' }, order: { id: 'order-1', amount: 14900, currency: 'INR' }, keyId: 'rzp_test_public' } });
     services.verifyRekhaPayment.mockResolvedValue({ data: { payment: { state: 'captured', captureState: 'captured' } } });
     services.getMyRekhaBookings.mockResolvedValue({ data: { bookings: [] } });
+    services.getRekhaBookingChat.mockResolvedValue({ data: { messages: [], chatSession: { status: 'open' } } });
     checkout.loadRazorpaySdk.mockResolvedValue(true);
     checkout.openRazorpayCheckout.mockResolvedValue({ razorpay_order_id: 'order-1', razorpay_payment_id: 'pay-1', razorpay_signature: 'signed-callback' });
   });
@@ -60,14 +65,11 @@ describe('OejaRekha family booking and checkout', () => {
 
     renderFlow();
     await screen.findByText('Asha Patient');
-    fireEvent.change(screen.getByLabelText('Search hospitals'), { target: { value: 'Oeja' } });
-    fireEvent.change(screen.getByLabelText('Hospital'), { target: { value: 'hospital-1' } });
-    fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'Cardiology' } });
-    fireEvent.change(screen.getByLabelText('Visit duration'), { target: { value: 'half_day' } });
-    await screen.findByRole('button', { name: /09:00/ });
-    fireEvent.click(screen.getByRole('button', { name: /09:00/ }));
-    expect(screen.getByText(/Price: ₹149.00/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Create booking hold' }));
+    fireEvent.change(screen.getByLabelText(/Hospital \/ Clinic Name/i), { target: { value: 'Oeja Hospital' } });
+    fireEvent.change(screen.getByLabelText(/Pickup Area \/ Locality/i), { target: { value: 'Lajpat Nagar, Delhi' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await screen.findByText('₹215.00');
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Payment & Chat/i }));
     await screen.findByRole('heading', { name: 'Booking details' });
 
     expect(services.createRekhaBooking).toHaveBeenCalledWith(expect.not.objectContaining({ amount: expect.anything(), amountPaise: expect.anything() }), expect.any(String));

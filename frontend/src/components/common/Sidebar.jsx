@@ -13,7 +13,7 @@ const Sidebar = () => {
     { name: 'Scan Consent Settings', path: '/scan/consents', icon: Settings2 },
     { name: 'My Appointments', path: '/patient/appointments', icon: Calendar },
     { name: 'Book Appointment', path: '/patient/appointments/book', icon: CheckSquare },
-    { name: 'Book Rekha Help', path: '/patient/rekha/book', icon: Building2 },
+    { name: 'Book Rekha Helper', path: '/patient/rekha/book', icon: Building2 },
     { name: 'My Rekha Bookings', path: '/patient/rekha/bookings', icon: Calendar },
     { name: 'Chat with Bot',   path: '/patient/chat',        icon: MessageCircle },
     { name: 'AI Analysis',     path: '/patient/ai-analysis', icon: Brain },
@@ -39,7 +39,7 @@ const Sidebar = () => {
   ];
 
   const helperLinks = [
-    { name: 'Rekha Application', path: '/rekha/helper', icon: User },
+    { name: 'Rekha Helper Portal', path: '/rekha/helper', icon: User },
   ];
 
   const researcherLinks = [
@@ -49,9 +49,8 @@ const Sidebar = () => {
   const adminLinks = [
     { name: 'Admin Dashboard', path: '/admin/dashboard', icon: Home },
     { name: 'OejaScan Ops & QA', path: '/admin/oejascan', icon: Sparkles },
-    { name: 'Rekha Ops & Safety', path: '/admin/rekha-ops', icon: Award },
+    { name: 'Rekha Ops & Audit', path: '/admin/rekha-ops', icon: Award },
     { name: 'Verify Rekha Helpers', path: '/admin/rekha-helpers', icon: Users },
-    { name: 'Manage Rekha Hospitals', path: '/admin/rekha-hospitals', icon: Building2 },
     { name: 'Rekha Bookings', path: '/admin/rekha-bookings', icon: Calendar },
     { name: 'Rekha Refunds', path: '/admin/rekha-refunds', icon: FileText },
   ];

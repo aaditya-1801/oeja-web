@@ -60,8 +60,9 @@ export const REKHA_DEFAULT_HOURLY_CONFIG = Object.freeze({
   graceMinutesTwoToSixHours: 10,   // 2 to 6 hrs: 10 min free
   graceMinutesOverSixHours: 20,    // > 6 hrs: 20 min free
   extraBlockMinutes: 30,           // Half-hour blocks; any fraction counts as full block
-  prepayThresholdHours: 3,         // > 3 hrs requires 3 hrs prepaid upfront
-  prepayHoursOverThreshold: 3,
+  rateDiscountThresholdHours: 3,   // > 3 hrs unlocks the discounted hourly rate from hour zero
+  prepayThresholdHours: 2,         // 1-2 hrs upfront booking deposit; extra hours paid at End Job
+  prepayHoursOverThreshold: 2,     // Cap upfront deposit at 2 hours (1h booking -> 1h, >=2h -> 2h)
   tripProtectionFeePaise: 1500,    // ₹15 transparent insurance fee paid by family
   platformFeeBps: 1500,            // 15% draft platform fee
   defaultLockLeadMinutes: 120,     // 2 hours before scheduled start

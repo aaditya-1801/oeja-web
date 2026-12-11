@@ -20,6 +20,14 @@ const qrPaymentSchema = new mongoose.Schema({
   flagReason: { type: String, trim: true, maxlength: 500, default: '' },
 }, { _id: false });
 
+const locationPinSchema = new mongoose.Schema({
+  lat: { type: Number, required: true, min: -90, max: 90 },
+  lng: { type: Number, required: true, min: -180, max: 180 },
+  label: { type: String, trim: true, maxlength: 160, default: 'Pinned Location' },
+  addressText: { type: String, trim: true, maxlength: 500, default: '' },
+  mapUrl: { type: String, trim: true, maxlength: 500, default: '' },
+}, { _id: false });
+
 const rekhaChatMessageSchema = new mongoose.Schema({
   booking: { type: mongoose.Schema.Types.ObjectId, ref: 'RekhaBooking', required: true, index: true },
   senderUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -27,16 +35,25 @@ const rekhaChatMessageSchema = new mongoose.Schema({
   senderName: { type: String, trim: true, maxlength: 120, default: '' },
   messageType: {
     type: String,
-    enum: ['text', 'slip', 'report', 'receipt', 'qr_payment_request', 'system'],
+    enum: ['text', 'location', 'document', 'slip', 'report', 'receipt', 'qr_payment_request', 'system'],
     default: 'text',
   },
   text: { type: String, trim: true, maxlength: 2000, default: '' },
+  locationPin: { type: locationPinSchema, default: undefined },
   attachmentUrl: { type: String, trim: true, maxlength: 500, default: '' },
+  attachmentFileKey: { type: String, trim: true, maxlength: 500, default: '' },
   attachmentName: { type: String, trim: true, maxlength: 200, default: '' },
   attachmentMimeType: { type: String, trim: true, maxlength: 100, default: '' },
+  attachmentSize: { type: Number, min: 0, default: 0 },
   qrPayment: { type: qrPaymentSchema, default: undefined },
   savedToAbha: { type: Boolean, default: false },
+  savedToVault: { type: Boolean, default: false },
   savedMedicalRecordId: { type: mongoose.Schema.Types.ObjectId, ref: 'MedicalRecord', default: null },
+  auditMeta: {
+    ip: { type: String, trim: true, maxlength: 80, default: '' },
+    userAgent: { type: String, trim: true, maxlength: 300, default: '' },
+    recordedAt: { type: Date, default: () => new Date() },
+  },
 }, { timestamps: true });
 
 rekhaChatMessageSchema.index({ booking: 1, createdAt: 1 });

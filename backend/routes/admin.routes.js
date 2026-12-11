@@ -30,6 +30,7 @@ import { listAdminRekhaBookings } from '../controllers/adminRekhaBooking.control
 import { listAdminRekhaRefunds } from '../controllers/adminRekhaRefund.controller.js';
 import {
   createAdminWorkerPayout,
+  getAdminBookingAuditChat,
   getAdminRekhaLiveDesk,
   handleAdminEmergencyUpdate,
   listAdminInsuranceClaims,
@@ -95,6 +96,7 @@ router.put('/rekha-payouts/:payoutId/paid', requireActiveAdmin, markAdminWorkerP
 // Rekha hospital operations are separate from Partner organization approval.
 router.get('/rekha-hospitals', requireActiveAdmin, requireRekhaIndexes, listHospitalsForAdmin);
 router.get('/rekha-bookings', requireActiveAdmin, requireRekhaIndexes, listAdminRekhaBookings);
+router.get('/rekha-bookings/:bookingId/audit-chat', requireActiveAdmin, getAdminBookingAuditChat);
 router.get('/rekha-refunds', requireActiveAdmin, requirePaymentInfrastructureReady, listAdminRekhaRefunds);
 router.post('/rekha-hospitals', requireActiveAdmin, requireRekhaIndexes, validateRequest(createHospitalSchema), createHospital);
 router.put('/rekha-hospitals/:hospitalId', requireActiveAdmin, requireRekhaIndexes, validateRequest(updateHospitalSchema), updateHospital);

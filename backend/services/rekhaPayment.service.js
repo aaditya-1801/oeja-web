@@ -8,6 +8,7 @@ import LedgerEntry from '../models/LedgerEntry.js';
 import RefundOperation from '../models/RefundOperation.js';
 import RekhaPaymentAuditEvent from '../models/RekhaPaymentAuditEvent.js';
 import { appendLedgerJournal, withMongoTransaction } from './ledger.service.js';
+import { broadcastToRekhaHelpers } from './rekhaNotification.service.js';
 import { isBookingPaymentEligible } from './rekhaPricing.service.js';
 import { getRekhaRazorpay, getRazorpayEnvironment, verifyRazorpayPaymentSignature, verifyRazorpayWebhookSignature } from './rekhaRazorpay.service.js';
 import { assertPaymentInfrastructureReady } from './paymentDatabaseReadiness.service.js';
@@ -165,6 +166,14 @@ export const createRekhaPaymentService = ({
         activeAssignmentOffer: null, assignmentNextActionAt: now(), assignmentRequestId,
       } }, { session });
       if (changed.modifiedCount !== 1) throw Object.assign(new Error('Booking confirmation raced with expiry or cancellation.'), { code: 'BOOKING_CONFIRMATION_RACE' });
+      broadcastToRekhaHelpers('rekha:new_job', {
+        bookingId: String(booking._id),
+        hospitalName: booking.hospitalName || 'Hospital Visit',
+        locality: booking.pickupAddress?.locality || '',
+        date: booking.date,
+        slotStart: booking.slotStart,
+        expectedHours: booking.expectedHours,
+      });
     } else {
       const [audit] = await auditModel.create([{
         payment: current._id, booking: booking._id, action: 'LATE_CAPTURE_REFUND_DETERMINED', sourceEventId: sourceEventId || null,

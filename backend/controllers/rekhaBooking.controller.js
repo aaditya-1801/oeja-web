@@ -147,6 +147,7 @@ export const createRekhaBooking = async (req, res) => {
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({
       patientId: req.body.patientId,
       hospitalId: req.body.hospitalId || null,
+      hospitalName: String(req.body.hospitalName || '').trim(),
       department: req.body.department || 'General OPD',
       date: req.body.date,
       slotStart: req.body.slotStart,
@@ -209,11 +210,15 @@ export const createRekhaBooking = async (req, res) => {
           ? new Date(req.body.lockTimeAt)
           : new Date(startAt.getTime() - hc.defaultLockLeadMinutes * 60_000);
 
+      const resolvedHospitalName = String(req.body.hospitalName || hospital?.name || 'Hospital Visit').trim();
+      const chatAuditConsented = req.body.chatAuditConsent !== false;
+      const now = new Date();
       const expiresAt = new Date(Date.now() + REKHA_BOOKING_HOLD_MS);
       booking = await RekhaBooking.create({
         patient: patient._id,
         bookedBy: req.user._id,
         hospital: hospital?._id || null,
+        hospitalName: resolvedHospitalName,
         department: req.body.department || 'General OPD',
         date: req.body.date,
         slotStart: req.body.slotStart,
@@ -229,12 +234,22 @@ export const createRekhaBooking = async (req, res) => {
         preferredTravelMode: req.body.preferredTravelMode || '',
         patientSnapshot,
         selectedHelper: selectedHelper?._id || null,
+        broadcastMode: !selectedHelper,
+        chatAuditConsent: {
+          consented: chatAuditConsented,
+          consentedAt: chatAuditConsented ? now : null,
+          version: 'rekha-chat-audit-v1',
+        },
+        chatSession: {
+          status: 'open',
+          openedAt: now,
+        },
         addons: quote.addons || [],
         reportAuthorization: serviceType === 'report_pickup' ? {
           signedAuthNote: req.body.reportAuthorization?.signedAuthNote || '',
           signedAuthUrl: req.body.reportAuthorization?.signedAuthUrl || '',
           idDocUrl: req.body.reportAuthorization?.idDocUrl || '',
-          uploadedAt: new Date(),
+          uploadedAt: now,
         } : undefined,
         notes: req.body.notes || '',
         priceSnapshot,
@@ -350,14 +365,16 @@ export const createRekhaBooking = async (req, res) => {
   }
 };
 
+const PUBLIC_HELPER_FIELDS = 'user verificationStatus photoUrl gender locality city languages skills bio approvedServices isOnline ratingAvg ratingCount completedTripsCount trainingCompleted isOejaHero heroReason breakUntil';
+
 export const listMyRekhaBookings = async (req, res) => {
   try {
     const canTrackPatientIds = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canTrack' });
     const bookings = await RekhaBooking.find({ patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } })
       .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode')
       .populate('hospital', 'name address location timeZone gates')
-      .populate({ path: 'helper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
-      .populate({ path: 'selectedHelper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
+      .populate({ path: 'helper', select: PUBLIC_HELPER_FIELDS, populate: { path: 'user', select: 'firstName lastName gender' } })
+      .populate({ path: 'selectedHelper', select: PUBLIC_HELPER_FIELDS, populate: { path: 'user', select: 'firstName lastName gender' } })
       .sort({ createdAt: -1 }).lean();
     res.json({ bookings: bookings.map(publicBooking) });
   } catch (error) { logger.error('listMyRekhaBookings failed', { userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
@@ -370,8 +387,8 @@ export const getMyRekhaBooking = async (req, res) => {
     const booking = await RekhaBooking.findOne({ _id: req.params.bookingId, patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } })
       .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode')
       .populate('hospital', 'name address location timeZone gates')
-      .populate({ path: 'helper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
-      .populate({ path: 'selectedHelper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
+      .populate({ path: 'helper', select: PUBLIC_HELPER_FIELDS, populate: { path: 'user', select: 'firstName lastName gender' } })
+      .populate({ path: 'selectedHelper', select: PUBLIC_HELPER_FIELDS, populate: { path: 'user', select: 'firstName lastName gender' } })
       .lean();
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
     res.json({ booking: publicBooking(booking) });

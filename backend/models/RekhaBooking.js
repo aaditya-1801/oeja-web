@@ -49,6 +49,7 @@ const rekhaBookingSchema = new mongoose.Schema({
   patient: { type: mongoose.Schema.Types.ObjectId, ref: 'Patient', required: true, immutable: true },
   bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
   hospital: { type: mongoose.Schema.Types.ObjectId, ref: 'Hospital', required: false, default: null, immutable: true },
+  hospitalName: { type: String, trim: true, maxlength: 200, default: '', immutable: true },
   department: { type: String, required: false, trim: true, maxlength: 100, default: 'General OPD', immutable: true },
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/, immutable: true },
   slotStart: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/, immutable: true },
@@ -89,6 +90,23 @@ const rekhaBookingSchema = new mongoose.Schema({
     idDocUrl: { type: String, trim: true, maxlength: 500, default: '' },
     uploadedAt: { type: Date, default: null },
     verifiedByOps: { type: Boolean, default: false },
+  },
+
+  // ── Auditable Live Chat Session & Patient Consent (Rekha V2) ──────────────
+  broadcastMode: { type: Boolean, default: true },
+  chatAuditConsent: {
+    consented: { type: Boolean, default: false },
+    consentedAt: { type: Date, default: null },
+    version: { type: String, trim: true, maxlength: 60, default: 'rekha-chat-audit-v1' },
+  },
+  chatSession: {
+    status: { type: String, enum: ['open', 'closed'], default: 'open' },
+    openedAt: { type: Date, default: null },
+    helperClosedAt: { type: Date, default: null },
+    helperClosedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    bookerClosedAt: { type: Date, default: null },
+    bookerClosedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    closedAt: { type: Date, default: null },
   },
 
   // ── Core Booking, Capacity & Assignment State ─────────────────────────────

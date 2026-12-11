@@ -30,16 +30,9 @@ export const estimateRekhaPricingSchema = Joi.object({
 
 export const createRekhaBookingSchema = Joi.object({
   patientId: Joi.string().hex().length(24).required(),
-  hospitalId: Joi.string().hex().length(24).when('serviceType', {
-    is: 'hospital_visit',
-    then: Joi.required(),
-    otherwise: Joi.optional().allow('', null),
-  }),
-  department: Joi.string().trim().min(1).max(100).when('duration', {
-    is: 'hourly',
-    then: Joi.optional().default('General OPD'),
-    otherwise: Joi.required(),
-  }),
+  hospitalId: Joi.string().hex().length(24).optional().allow('', null),
+  hospitalName: Joi.string().trim().min(2).max(200).optional().allow('', null),
+  department: Joi.string().trim().min(1).max(100).optional().default('General OPD'),
   date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required(),
   slotStart: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).required(),
   offsetMinutes: Joi.number().integer().min(-840).max(840),
@@ -56,6 +49,7 @@ export const createRekhaBookingSchema = Joi.object({
   pickupAddress: addressPointSchema.optional(),
   dropAddress: addressPointSchema.optional(),
   preferredTravelMode: Joi.string().valid(...REKHA_TRAVEL_MODES, '').optional().default(''),
+  chatAuditConsent: Joi.boolean().optional().default(true),
   addons: Joi.array().items(Joi.string().valid(...REKHA_SERVICE_TYPES)).optional().default([]),
   reportAuthorization: Joi.object({
     signedAuthNote: Joi.string().trim().max(500).allow(''),
@@ -63,6 +57,11 @@ export const createRekhaBookingSchema = Joi.object({
     idDocUrl: Joi.string().trim().max(500).allow(''),
   }).optional(),
   notes: Joi.string().trim().max(1000).allow('').default(''),
+}).custom((value, helpers) => {
+  if (value.serviceType === 'hospital_visit' && !value.hospitalId && !String(value.hospitalName || '').trim()) {
+    return helpers.message('Please enter the hospital or destination name.');
+  }
+  return value;
 }).unknown(false);
 
 export const grantFamilyAccessSchema = Joi.object({
