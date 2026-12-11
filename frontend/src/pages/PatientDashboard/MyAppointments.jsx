@@ -1,3 +1,4 @@
+import { zoomLink } from '../../utils/zoomLink';
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
@@ -9,20 +10,36 @@ const MyAppointments = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let mounted = true;
+    let loading = false;
     const fetchAppointments = async () => {
+      if (loading) return;
+      loading = true;
       try {
         const response = await api.get('/appointments/my-appointments');
-        setAppointments(response.data || []);
+        if (mounted) {
+          setAppointments(response.data || []);
+          setError('');
+        }
       } catch {
         // --> FIX: Removed '(err)' here to satisfy ESLint <--
         console.error("Failed to fetch appointments");
-        setError('Could not load your appointments. Please try again later.');
+        if (mounted) setError('Could not load your appointments. Please try again later.');
       } finally {
-        setLoading(false);
+        loading = false;
+        if (mounted) setLoading(false);
       }
     };
 
     fetchAppointments();
+    const refresh = () => { if (!document.hidden) void fetchAppointments(); };
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 15_000);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
 
   // Helper function for status badges, aligned to the shared brand palette.
@@ -146,8 +163,14 @@ const MyAppointments = () => {
 
                       <div className="flex items-center text-sm text-slate-600">
                         <Clock className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
-                        <span className="font-medium">{apt.timeSlot}</span>
+                        <span className="font-medium">{apt.timeSlot}{apt.durationMinutes ? ` · ${apt.durationMinutes} min` : ''}</span>
                       </div>
+                      {apt.durationMinutes && typeof apt.consultationFee === 'number' && (
+                        <div className="flex items-center text-sm text-slate-600">
+                          <IndianRupee className="mr-3 h-4 w-4 text-[#0047ab]" />
+                          <span className="font-medium">Consultation fee ₹{apt.consultationFee.toLocaleString('en-IN')}</span>
+                        </div>
+                      )}
 
                       {/* Displaying Hospital Location if the doctor has it saved */}
                       {apt.doctor?.hospitalName && (
@@ -174,6 +197,15 @@ const MyAppointments = () => {
                       )}
                     </div>
 
+                    {apt.mode === 'Online' && apt.status === 'Accepted' && apt.videoReady && zoomLink(apt.meetingLink) && (
+                      <a href={zoomLink(apt.meetingLink)} target="_blank" rel="noreferrer"
+                        className="mb-4 inline-flex w-fit rounded-md bg-[#0047ab] px-4 py-2 text-sm font-semibold text-white">
+                        Join Zoom
+                      </a>
+                    )}
+                    {apt.mode === 'Online' && apt.status === 'Scheduled' && (
+                      <p className="mb-4 text-sm text-slate-600">Your Zoom link will appear when the doctor accepts the appointment.</p>
+                    )}
                     {/* Footer with Status */}
                     <div className="mt-auto pt-4 border-t flex items-center justify-between" style={{ borderColor: '#e9eefb' }}>
                       <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Status</span>

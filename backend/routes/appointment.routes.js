@@ -1,9 +1,10 @@
 import express from 'express';
-import { 
-  bookAppointment, 
-  getPatientAppointments, 
-  getDoctorAppointments, 
-  updateAppointmentStatus 
+import {
+  bookAppointment,
+  getPatientAppointments,
+  getDoctorAppointments,
+  getAppointmentHostLink,
+  updateAppointmentStatus
 } from '../controllers/appointment.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -22,6 +23,7 @@ router.get('/my-appointments', protect, authorizeRoles('Patient'), getPatientApp
 // View patients who booked them
 router.get('/doctor-schedule', protect, authorizeRoles('Doctor'), getDoctorAppointments);
 // Accept/Complete/Cancel an appointment
+router.get('/:id/zoom-host-link', protect, authorizeRoles('Doctor'), getAppointmentHostLink);
 router.put('/:id/status', protect, authorizeRoles('Doctor'), validateRequest(updateStatusSchema), updateAppointmentStatus);
 
 export default router;

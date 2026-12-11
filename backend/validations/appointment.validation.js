@@ -1,5 +1,7 @@
 import Joi from 'joi';
 
+import { appointmentDurations, isConsultationAmount } from '../utils/appointmentPricing.js';
+
 // MongoDB ObjectId is a 24-character hex string.
 const objectId = Joi.string()
   .regex(/^[0-9a-fA-F]{24}$/)
@@ -50,6 +52,10 @@ export const bookAppointmentSchema = Joi.object({
     }),
 
   mode: Joi.string().valid('Online', 'Offline').default('Offline'),
+  durationMinutes: Joi.number().valid(...appointmentDurations),
+  expectedFee: Joi.number()
+    .custom((value, helpers) => isConsultationAmount(value) ? value : helpers.error('number.precision', { limit: 2 }))
+    .when('durationMinutes', { is: Joi.exist(), then: Joi.required() }),
   testName: Joi.string().trim().max(200).optional(),
   symptoms: Joi.string().trim().max(1000).optional(),
 })

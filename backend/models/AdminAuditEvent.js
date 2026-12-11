@@ -10,12 +10,17 @@ const immutableAuditEventSchema = new mongoose.Schema({
   helperId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Helper',
-    required: true,
+    required() { return this.action?.startsWith('HELPER_'); },
     immutable: true,
+  },
+  targetUserId: {
+    type: mongoose.Schema.Types.ObjectId, ref: 'User', immutable: true,
+    required() { return this.action?.startsWith('USER_ACCESS_'); },
   },
   action: {
     type: String,
-    enum: ['HELPER_APPROVED', 'HELPER_REJECTED', 'HELPER_KYC_SIGNED_URL_ISSUED'],
+    enum: ['HELPER_APPROVED', 'HELPER_REJECTED', 'HELPER_KYC_SIGNED_URL_ISSUED',
+      'HELPER_SERVICES_UPDATED', 'USER_ACCESS_SUSPENDED', 'USER_ACCESS_RESTORED'],
     required: true,
     immutable: true,
   },
@@ -25,6 +30,7 @@ const immutableAuditEventSchema = new mongoose.Schema({
 
 immutableAuditEventSchema.index({ adminActorId: 1, occurredAt: -1 });
 immutableAuditEventSchema.index({ helperId: 1, occurredAt: -1 });
+immutableAuditEventSchema.index({ targetUserId: 1, occurredAt: -1 });
 
 immutableAuditEventSchema.pre('save', function preventAuditEventEdits() {
   if (!this.isNew) throw new Error('Admin audit events are append-only.');

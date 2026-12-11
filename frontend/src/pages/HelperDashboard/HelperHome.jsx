@@ -9,11 +9,11 @@ import {
   MapPin,
   PhoneCall,
   Power,
-  QrCode,
   ShieldCheck,
   Wallet,
   XCircle,
 } from 'lucide-react';
+import BookingChat from '../../components/rekha/BookingChat';
 import Sidebar from '../../components/common/Sidebar';
 import {
   acceptRekhaAssignment,
@@ -32,7 +32,6 @@ import {
 } from '../../services/helper.service';
 import {
   completeRekhaShiftHandover,
-  postRekhaBookingChat,
   requestRekhaMaskedCall,
   submitRekhaRating,
   triggerRekhaEmergency,
@@ -58,7 +57,7 @@ const HelperHome = () => {
   const [message, setMessage] = useState('');
   const [meetingCodes, setMeetingCodes] = useState({});
   const [travelForms, setTravelForms] = useState({});
-  const [qrForms, setQrForms] = useState({});
+  const [openChatId, setOpenChatId] = useState(null);
   const [visitActionId, setVisitActionId] = useState('');
   const [profileForm, setProfileForm] = useState({ locality: '', city: '', languages: '', skills: '', eShramId: '', pmJayStatus: 'not_enrolled', trainingCompleted: false });
 
@@ -215,28 +214,6 @@ const HelperHome = () => {
     } catch (err) { setError(err.response?.data?.message || 'Could not share GPS.'); }
   };
 
-  const sendQrToFamily = async (bookingId) => {
-    const form = qrForms[bookingId] || {};
-    if (!form.payeeName || !form.amountRupees) {
-      setError('Enter the Hospital/Lab Payee Name and Amount before sending QR to family.');
-      return;
-    }
-    try {
-      await postRekhaBookingChat(bookingId, {
-        messageType: 'qr_payment_request',
-        text: `Hospital/Lab QR request for ${form.purpose || 'Tests / Medicine'}`,
-        qrPayment: {
-          payeeName: form.payeeName,
-          upiUri: form.upiUri || '',
-          amountPaise: Math.round(Number(form.amountRupees) * 100),
-          purpose: form.purpose || 'Hospital / Lab / Medicine',
-        },
-      });
-      setQrForms((cur) => ({ ...cur, [bookingId]: {} }));
-      setMessage('QR sent in chat! Family verifies payee name and pays directly — you pay ₹0.');
-    } catch (err) { setError(err.response?.data?.message || 'Could not send QR request.'); }
-  };
-
   const callFamilyMasked = async (bookingId) => {
     try {
       const { data } = await requestRekhaMaskedCall(bookingId);
@@ -346,7 +323,6 @@ const HelperHome = () => {
                       <ul className="mt-4 space-y-5">
                         {assignments.map((job) => {
                           const tForm = travelForms[job._id] || { travelMode: job.preferredTravelMode || 'cab', vehicleNumber: '' };
-                          const qForm = qrForms[job._id] || {};
                           return (
                             <li key={job._id} className="space-y-4 rounded-2xl border border-slate-200 bg-[#f8fbff] p-5">
                               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -367,9 +343,9 @@ const HelperHome = () => {
                               {/* Pre-start: Meeting code + On the way + Met patient (travel mode & vehicle #) + 4-min cancel */}
                               {['assigned', 'on_the_way', 'checked_in'].includes(job.visitStatus || 'assigned') && (
                                 <div className="space-y-3 rounded-xl border bg-white p-4">
-                                  {(job.visitStatus || 'assigned') === 'assigned' && (
+                                  {['assigned', 'on_the_way'].includes(job.visitStatus || 'assigned') && (
                                     <div className="flex flex-wrap gap-2">
-                                      <button type="button" disabled={visitActionId === job._id} onClick={() => advanceStep(job._id, 'on_the_way')} className="rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white">Tap: On the way</button>
+                                      <button type="button" disabled={visitActionId === job._id || job.visitStatus === 'on_the_way'} onClick={() => advanceStep(job._id, 'on_the_way')} className="rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white">Tap: On the way</button>
                                       <input aria-label={`Meeting code for ${job.hospital?.name || 'visit'}`} inputMode="numeric" maxLength={4} value={meetingCodes[job._id] || ''} onChange={(e) => setMeetingCodes((cur) => ({ ...cur, [job._id]: e.target.value.replace(/\D/g, '').slice(0, 4) }))} className="w-32 rounded-lg border px-3 py-1.5 text-xs" placeholder="4-digit code" />
                                       <button type="button" disabled={visitActionId === job._id || (meetingCodes[job._id] || '').length !== 4} onClick={() => verifyCode(job._id)} className="rounded-lg border border-blue-700 px-3 py-1.5 text-xs font-bold text-blue-700 disabled:opacity-50">Verify code</button>
                                       <button type="button" onClick={() => cancelAccepted(job._id)} className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-bold text-rose-700">Cancel (4m free / 4h penalty)</button>
@@ -383,7 +359,7 @@ const HelperHome = () => {
                                       <option value="own_vehicle">Travel: Own Vehicle</option>
                                     </select>
                                     <input value={tForm.vehicleNumber} onChange={(e) => setTravelForms((cur) => ({ ...cur, [job._id]: { ...tForm, vehicleNumber: e.target.value } }))} placeholder="Vehicle # (e.g. DL01AB1234)" className="rounded-lg border p-2 text-xs" />
-                                    <button type="button" disabled={visitActionId === job._id} onClick={() => advanceStep(job._id, 'met_patient')} className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white">Met Patient (Start Timer + Insurance ON)</button>
+                                    <button type="button" disabled={visitActionId === job._id || job.visitStatus !== 'checked_in'} onClick={() => { advanceStep(job._id, 'met_patient'); setOpenChatId(job._id); }} className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white">Met Patient (Start Timer + Insurance ON)</button>
                                   </div>
                                 </div>
                               )}
@@ -399,21 +375,21 @@ const HelperHome = () => {
                                     ))}
                                   </div>
 
-                                  <div className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-2">
-                                    <p className="flex items-center gap-1.5 text-xs font-bold text-indigo-900"><QrCode size={14} />Send Hospital / Lab / Chemist QR to Family (You pay ₹0)</p>
-                                    <div className="grid gap-2 sm:grid-cols-4">
-                                      <input value={qForm.payeeName || ''} onChange={(e) => setQrForms((c) => ({ ...c, [job._id]: { ...qForm, payeeName: e.target.value } }))} placeholder="Verified Payee Name" className="rounded-lg border p-2 text-xs" />
-                                      <input type="number" value={qForm.amountRupees || ''} onChange={(e) => setQrForms((c) => ({ ...c, [job._id]: { ...qForm, amountRupees: e.target.value } }))} placeholder="Amount (₹)" className="rounded-lg border p-2 text-xs" />
-                                      <input value={qForm.purpose || ''} onChange={(e) => setQrForms((c) => ({ ...c, [job._id]: { ...qForm, purpose: e.target.value } }))} placeholder="Purpose (e.g. CBC Test)" className="rounded-lg border p-2 text-xs" />
-                                      <button type="button" onClick={() => sendQrToFamily(job._id)} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white">Send QR in Chat</button>
-                                    </div>
-                                  </div>
-
                                   <div className="flex flex-wrap gap-2">
                                     <button type="button" onClick={() => startRekhaShiftOverlap(job._id).then(() => setMessage('5-min bedside overlap timer started!')).catch((e) => setError(e.response?.data?.message || 'Overlap unavailable.'))} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold">Replacement: Start 5m Bedside Overlap</button>
                                     <button type="button" onClick={() => completeRekhaShiftHandover(job._id, { handoverNotes: 'Bedside handover complete' }).then(() => setMessage('Shift handed over! Mandatory 5-hr break started.')).catch((e) => setError(e.response?.data?.message || 'Cannot leave patient alone yet.'))} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">Complete Handover (Starts 5h Break)</button>
                                   </div>
                                 </div>
+                              )}
+
+                              {(job.visitStartedAt || job._id === openChatId) && (
+                                <>
+                                  <button type="button" className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white"
+                                    onClick={() => setOpenChatId(openChatId === job._id ? null : job._id)}>
+                                    {openChatId === job._id ? 'Close chat' : `Open chat${job.chatUnreadCount ? ` · ${job.chatUnreadCount} unread` : ''}`}
+                                  </button>
+                                  {openChatId === job._id && <BookingChat key={job._id} bookingId={job._id} worker />}
+                                </>
                               )}
 
                               {['service_ended', 'completed', 'closed'].includes(job.visitStatus) && (

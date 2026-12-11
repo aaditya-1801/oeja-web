@@ -268,8 +268,12 @@ const AdminHome = () => {
                 <ShieldCheck className="w-8 h-8" style={{ color: '#0047ab' }} /> Admin <span className="text-3xl font-bold text-[#07112e] flex items-center gap-3">Command Center</span>
               </h1>
               <p className="mt-2 text-[#49617f] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
-                Overseeing platform integrity and partner verifications.
+                Review applications and manage access to Oeja services.
               </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link to="/admin/users" className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Approved users</Link>
+                <Link to="/admin/rekha-hospitals" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800">Rekha hospital access</Link>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">

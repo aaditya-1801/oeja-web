@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 
 const qrPaymentSchema = new mongoose.Schema({
+  imageKey: String,
+  receiptKey: String,
   qrImageUrl: { type: String, trim: true, maxlength: 500, default: '' },
   upiUri: { type: String, trim: true, maxlength: 1000, default: '' },
   payeeName: { type: String, trim: true, maxlength: 160, required: true },
@@ -31,6 +33,8 @@ const rekhaChatMessageSchema = new mongoose.Schema({
     default: 'text',
   },
   text: { type: String, trim: true, maxlength: 2000, default: '' },
+  requestFingerprint: String,
+  attachmentKey: String,
   attachmentUrl: { type: String, trim: true, maxlength: 500, default: '' },
   attachmentName: { type: String, trim: true, maxlength: 200, default: '' },
   attachmentMimeType: { type: String, trim: true, maxlength: 100, default: '' },
@@ -39,6 +43,6 @@ const rekhaChatMessageSchema = new mongoose.Schema({
   savedMedicalRecordId: { type: mongoose.Schema.Types.ObjectId, ref: 'MedicalRecord', default: null },
 }, { timestamps: true });
 
-rekhaChatMessageSchema.index({ booking: 1, createdAt: 1 });
+rekhaChatMessageSchema.index({ booking: 1, createdAt: -1, _id: -1 });
 
 export default mongoose.models.RekhaChatMessage || mongoose.model('RekhaChatMessage', rekhaChatMessageSchema);

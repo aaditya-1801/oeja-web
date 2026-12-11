@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import Notification from '../models/Notification.js';
 import RekhaBooking from '../models/RekhaBooking.js';
 import logger from '../utils/logger.js';
 import {
@@ -9,9 +10,10 @@ import {
   verifyCodeAndCheckIn,
 } from '../services/rekhaVisit.service.js';
 import { rekhaAssignmentOfferService } from '../services/rekhaAssignmentOffer.service.js';
+import { emitRekhaEvent, notifyRekhaChatReady } from '../services/rekhaNotification.service.js';
 import { assertMeetingCodeConfigured } from '../services/rekhaMeetingCode.service.js';
 
-const bookingProjection = 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper visitStatus workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
+const bookingProjection = 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper visitStatus visitStartedAt workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
 
 const startInstant = (booking) => {
   if (!Number.isInteger(booking.slotOffsetMinutes)) return null;
@@ -37,6 +39,7 @@ const publicAssignment = (booking) => ({
   patientSnapshot: booking.patientSnapshot || null,
   status: booking.status,
   visitStatus: booking.visitStatus || (booking.helper ? 'assigned' : 'unassigned'),
+  visitStartedAt: booking.visitStartedAt || null,
   workerAcceptedAt: booking.workerAcceptedAt || null,
   travelLog: booking.travelLog || null,
   tripTimer: booking.tripTimer || null,
@@ -72,7 +75,14 @@ export const listMyRekhaAssignments = async (req, res) => {
   try {
     const bookings = await RekhaBooking.find({ helper: req.helper._id, status: 'confirmed' })
       .select(bookingProjection).populate('hospital', 'name address timeZone gates').sort({ date: 1, slotStart: 1 }).lean();
-    return res.json({ assignments: bookings.map(publicAssignment) });
+    const unread = await Notification.aggregate([
+      { $match: { recipient: req.user._id, type: 'RekhaChat', isRead: false, relatedId: { $in: bookings.map(({ _id }) => _id) } } },
+      { $group: { _id: '$relatedId', count: { $sum: 1 } } },
+    ]);
+    const byBooking = new Map(unread.map(({ _id, count }) => [String(_id), count]));
+    return res.json({ assignments: bookings.map((booking) => ({
+      ...publicAssignment(booking), chatUnreadCount: byBooking.get(String(booking._id)) || 0,
+    })) });
   } catch (error) {
     logger.error('Unable to load Helper Rekha assignments', { error });
     return res.status(500).json({ message: 'Unable to load your assignments.' });
@@ -164,6 +174,14 @@ export const transitionRekhaVisit = async (req, res) => {
   if (!['in_progress', 'completed'].includes(targetStatus)) return res.status(400).json({ message: 'Visit status transition is invalid.' });
   try {
     const result = await transitionVisit({ bookingId: req.params.bookingId, helperId: req.helper._id, actorUserId: req.user._id, targetStatus, requestId: req.get?.('x-request-id') });
+    const booking = await RekhaBooking.findById(req.params.bookingId).select('+meetingCodeVerifiedAt').lean().catch(() => null);
+    if (booking) {
+      emitRekhaEvent({
+        bookingId: String(booking._id), userIds: [booking.bookedBy, req.user._id],
+        event: 'rekha:status_update', payload: { bookingId: String(booking._id), step: targetStatus },
+      });
+      if (targetStatus === 'in_progress') await notifyRekhaChatReady(booking);
+    }
     return res.json(result);
   } catch (error) { return failureResponse(res, error); }
 };

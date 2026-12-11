@@ -1,3 +1,4 @@
+import { effectiveApprovedServices } from '../services/rekhaServiceAccess.js';
 import Helper from '../models/Helper.js';
 import User from '../models/User.js';
 import logger from '../utils/logger.js';
@@ -17,7 +18,7 @@ export const toPublicWorkerCard = (helper) => ({
   languages: helper.languages || [],
   skills: helper.skills || [],
   bio: helper.bio || '',
-  approvedServices: helper.approvedServices || [],
+  approvedServices: effectiveApprovedServices(helper),
   workingHours: helper.workingHours || { start: '07:00', end: '21:00', daysOfWeek: [0, 1, 2, 3, 4, 5, 6] },
   isOnline: Boolean(helper.isOnline),
   ratingAvg: helper.ratingAvg || 0,
@@ -57,7 +58,7 @@ export const getMyHelperProfile = async (req, res) => {
         skills: helper.skills,
         bio: helper.bio,
         requestedServices: helper.requestedServices,
-        approvedServices: helper.approvedServices,
+        approvedServices: helper.verificationStatus === 'Approved' ? effectiveApprovedServices(helper) : [],
         trainingCompleted: helper.trainingCompleted,
         trainingCompletedAt: helper.trainingCompletedAt,
         serviceArea: helper.serviceArea,
@@ -156,15 +157,10 @@ export const discoverAvailableRekhaWorkers = async (req, res) => {
       filter.isOnline = true;
     }
     if (serviceType) {
-      // Allow legacy approved helpers with empty approvedServices to serve core hospital_visit
-      filter.$and = [
-        {
-          $or: [
-            { approvedServices: serviceType },
-            ...(serviceType === 'hospital_visit' ? [{ approvedServices: { $size: 0 } }] : []),
-          ],
-        },
-      ];
+      filter.$and = [{ $or: [
+        { approvedServices: serviceType },
+        ...(serviceType === 'hospital_visit' ? [{ approvedServicesExplicit: { $ne: true }, $or: [{ approvedServices: { $size: 0 } }, { approvedServices: { $exists: false } }] }] : []),
+      ] }];
     }
     if (gender && ['Male', 'Female', 'Other'].includes(gender)) filter.gender = gender;
     if (locality) filter.locality = new RegExp(locality.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -174,13 +170,13 @@ export const discoverAvailableRekhaWorkers = async (req, res) => {
 
     const helpers = await Helper.find(filter)
       .select('-documents -privateAddress')
-      .populate('user', 'firstName lastName gender isActive')
+      .populate('user', 'firstName lastName gender isActive status')
       .sort({ isOejaHero: -1, ratingAvg: -1, completedTripsCount: -1 })
       .limit(50)
       .lean();
 
     const activeWorkers = helpers
-      .filter((item) => item.user && item.user.isActive !== false)
+      .filter((item) => item.user?.status === 'Approved' && item.user.isActive !== false)
       .map(toPublicWorkerCard);
 
     return res.json({ workers: activeWorkers });

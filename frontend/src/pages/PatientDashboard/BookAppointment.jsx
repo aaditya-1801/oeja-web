@@ -2,9 +2,12 @@ import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
 import { 
-  Calendar, Clock, User, Building2, MapPin, 
+  User, Building2, MapPin,
   IndianRupee, Award, Loader2, CheckCircle2, AlertCircle 
 } from 'lucide-react';
+
+const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const fieldClass = 'w-full rounded-xl border border-[#cfe0f3] bg-[#f4f8fd] px-4 py-3 font-medium text-[#07112e]';
 
 const BookAppointment = () => {
   const [doctors, setDoctors] = useState([]);
@@ -14,13 +17,15 @@ const BookAppointment = () => {
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
+  const [selectedMode, setSelectedMode] = useState('');
+  const [duration, setDuration] = useState(5);
+  const [availability, setAvailability] = useState(null);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [refresh, setRefresh] = useState(0);
   
   // Submission State
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
-
-  // Standard time slots for the UI (can be made dynamic later based on doctor's schedule)
-  const timeSlots = ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '03:00 PM', '04:00 PM'];
 
   useEffect(() => {
     const fetchDoctors = async () => {
@@ -39,54 +44,68 @@ const BookAppointment = () => {
   // Find the full doctor object based on the selected ID
   const selectedDoctor = doctors.find(doc => doc._id === selectedDoctorId);
 
-  const canBook = !booking && !!selectedDoctorId && !!selectedDate && !!selectedTime;
+  useEffect(() => {
+    if (!selectedDoctorId) return;
+    const request = new AbortController();
+    api.get(`/doctors/${selectedDoctorId}/availability`, { signal: request.signal })
+      .then(({ data }) => {
+        if (!request.signal.aborted) setAvailability(data);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setAvailabilityError('Could not load availability.');
+      });
+    return () => request.abort();
+  }, [selectedDoctorId, refresh]);
 
-  const formatTimeTo24h = (time) => {
-    if (!time) return '';
-    const parts = time.trim().split(' ');
-    if (parts.length === 1) return parts[0];
-
-    const [timePart, modifier] = parts;
-    const [hoursString, minutesString] = timePart.split(':');
-    let hours = Number(hoursString);
-    const minutes = minutesString;
-
-    if (modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
-    if (modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
-
-    return `${String(hours).padStart(2, '0')}:${minutes}`;
+  const resetAvailability = () => {
+    setAvailability(null);
+    setAvailabilityError('');
+    setRefresh((value) => value + 1);
   };
+
+  const selectDoctor = (doctorId) => {
+    setSelectedDoctorId(doctorId);
+    setAvailability(null);
+    setAvailabilityError('');
+    setSelectedDate('');
+    setSelectedTime('');
+    setSelectedMode('');
+    setDuration(5);
+  };
+
+  const pricingOptions = availability?.pricingOptions ?? [];
+  const price = pricingOptions.find((option) => option.durationMinutes === duration);
+  const modes = availability?.modes ?? [];
+  const mode = modes.length === 1 ? modes[0] : selectedMode;
+  const day = availability?.days.find((item) => item.date === selectedDate);
+  const timeSlots = day?.slots ?? [];
+  const canBook = !booking && !!price && modes.includes(mode) &&
+    timeSlots.includes(selectedTime) && !day.bookedSlots.includes(selectedTime);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedDoctorId || !selectedDate || !selectedTime) {
-      setMessage({ type: 'error', text: 'Please complete all fields to book.' });
-      return;
-    }
+    if (!canBook) return;
 
     setBooking(true);
     setMessage({ type: '', text: '' });
 
     try {
       await api.post('/appointments', {
-        doctor: selectedDoctorId,
+        doctorId: selectedDoctorId,
         date: selectedDate,
-        timeSlot: formatTimeTo24h(selectedTime),
-        status: 'Scheduled'
+        timeSlot: selectedTime,
+        mode,
+        durationMinutes: price.durationMinutes,
+        expectedFee: price.totalFee,
       });
       
       setMessage({ type: 'success', text: 'Appointment booked successfully!' });
       
-      // Reset form after successful booking
-      setTimeout(() => {
-        setSelectedDoctorId('');
-        setSelectedDate('');
-        setSelectedTime('');
-        setMessage({ type: '', text: '' });
-      }, 3000);
+      selectDoctor('');
 
     } catch (error) {
       setMessage({ type: 'error', text: error.response?.data?.message || 'Failed to book appointment.' });
+      resetAvailability();
     } finally {
       setBooking(false);
     }
@@ -154,7 +173,8 @@ const BookAppointment = () => {
                     className="w-full pl-10 pr-4 py-3 rounded-xl outline-none appearance-none text-[#07112e] font-medium border"
                     style={{ background: '#f4f8fd', borderColor: '#cfe0f3', fontFamily: "'DM Sans', sans-serif" }}
                     value={selectedDoctorId}
-                    onChange={(e) => setSelectedDoctorId(e.target.value)}
+                    onChange={(e) => selectDoctor(e.target.value)}
+                    disabled={booking}
                     onFocus={(e) => (e.target.style.boxShadow = '0 0 0 2px rgba(0,71,171,0.25)')}
                     onBlur={(e) => (e.target.style.boxShadow = 'none')}
                   >
@@ -205,10 +225,10 @@ const BookAppointment = () => {
                             <span className="font-medium">{selectedDoctor.workingLocation}</span>
                           </div>
                         )}
-                        {selectedDoctor.consultationFee && (
+                        {typeof selectedDoctor.consultationFee === 'number' && (
                           <div className="flex items-center text-sm text-slate-600">
                             <IndianRupee className="w-4 h-4 mr-2" style={{ color: '#14a397' }} />
-                            <span className="font-bold" style={{ color: '#14a397' }}>₹{selectedDoctor.consultationFee} / session</span>
+                            <span className="font-bold" style={{ color: '#14a397' }}>{currency.format(selectedDoctor.consultationFee)} / first 5 min</span>
                           </div>
                         )}
                       </div>
@@ -217,52 +237,62 @@ const BookAppointment = () => {
                 </div>
               )}
 
-              {/* 2. SELECT DATE */}
-              <div>
-                <label className="block text-sm font-bold text-[#07112e] mb-2" style={{ fontFamily: "'DM Sans', sans-serif" }}>
-                  Select Date
-                </label>
-                <div className="relative">
-                  <Calendar className="absolute left-3 top-3.5 w-5 h-5" style={{ color: '#0047ab' }} />
-                  <input
-                    type="date"
-                    min={new Date().toISOString().split('T')[0]} // Prevents booking past dates
-                    className="w-full pl-10 pr-4 py-3 rounded-xl outline-none text-[#07112e] font-medium border"
-                    style={{ background: '#f4f8fd', borderColor: '#cfe0f3', fontFamily: "'DM Sans', sans-serif" }}
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    onFocus={(e) => (e.target.style.boxShadow = '0 0 0 2px rgba(0,71,171,0.25)')}
-                    onBlur={(e) => (e.target.style.boxShadow = 'none')}
-                  />
+              {selectedDoctor && !availability && (
+                <div role="status" className="text-sm text-slate-600">
+                  {availabilityError ? (
+                    <>{availabilityError} <button type="button" className="font-semibold underline" onClick={resetAvailability}>Try again</button></>
+                  ) : 'Loading appointment availability…'}
                 </div>
-              </div>
+              )}
 
-              {/* 3. SELECT TIME */}
-              <div>
-                <label className="block text-sm font-bold text-[#07112e] mb-2" style={{ fontFamily: "'DM Sans', sans-serif" }}>
-                  Select Time
-                </label>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  {timeSlots.map(time => {
-                    const active = selectedTime === time;
-                    return (
-                      <button
-                        type="button"
-                        key={time}
-                        onClick={() => setSelectedTime(time)}
-                        className="py-3 rounded-xl border text-sm font-bold transition-all"
-                        style={
-                          active
-                            ? { borderColor: '#0047ab', background: '#e8f2ff', color: '#0047ab' }
-                            : { borderColor: '#cfe0f3', background: '#fff', color: '#49617f' }
-                        }
-                      >
-                        {time}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {availability && (
+                <fieldset disabled={booking} className="space-y-4">
+                  <label className="block space-y-2 text-sm font-bold text-[#07112e]">
+                    <span>Appointment type</span>
+                    <select className={fieldClass} value={mode} onChange={(e) => setSelectedMode(e.target.value)}>
+                      <option value="" disabled>Choose an appointment type</option>
+                      {modes.map((item) => <option key={item} value={item}>{item === 'Online' ? 'Online consultation' : 'Visit clinic'}</option>)}
+                    </select>
+                  </label>
+                  {pricingOptions.length ? (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-bold text-[#07112e]">Consultation length</legend>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {pricingOptions.map((option) => (
+                          <label key={option.durationMinutes} className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#cfe0f3] px-3 py-2 text-sm has-[:checked]:border-[#0047ab] has-[:checked]:bg-[#e8f2ff]">
+                            <input type="radio" name="duration" checked={duration === option.durationMinutes} onChange={() => setDuration(option.durationMinutes)} />
+                            <span><strong>{option.durationMinutes} min</strong><br />{currency.format(option.totalFee)}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ) : <p className="text-sm text-slate-600">Consultation pricing is unavailable for this schedule.</p>}
+                  <label className="block space-y-2 text-sm font-bold text-[#07112e]">
+                    <span>Select date</span>
+                    <select className={fieldClass} value={selectedDate} onChange={(e) => { setSelectedDate(e.target.value); setSelectedTime(''); }}>
+                      <option value="" disabled>{availability.days.length ? 'Choose a date' : 'No dates available in the next 7 days'}</option>
+                      {availability.days.map((item) => <option key={item.date} value={item.date}>{item.day}, {item.date.split('-').reverse().join('/')}</option>)}
+                    </select>
+                  </label>
+                  {day && (
+                    <label className="block space-y-2 text-sm font-bold text-[#07112e]">
+                      <span>Select time (IST)</span>
+                      <select className={fieldClass} value={selectedTime} onChange={(e) => setSelectedTime(e.target.value)}>
+                        <option value="" disabled>{timeSlots.some((item) => !day.bookedSlots.includes(item)) ? 'Choose a time' : 'All time slots are booked'}</option>
+                        {timeSlots.map((item) => <option key={item} value={item} disabled={day.bookedSlots.includes(item)}>{item}{day.bookedSlots.includes(item) ? ' · Booked' : ''}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {price && (
+                    <div className="rounded-xl bg-[#e8f2ff] px-4 py-3 text-sm text-[#07112e]">
+                      <strong>Total consultation fee {currency.format(price.totalFee)}</strong>
+                      <p className="mt-1">{currency.format(price.baseFee)} for the first 5 min
+                        {price.durationMinutes > 5 && ` + ${currency.format(price.additionalFee)} for ${price.durationMinutes - 5} extra min`}
+                      </p>
+                    </div>
+                  )}
+                </fieldset>
+              )}
 
               <div className="pt-4 border-t" style={{ borderColor: '#e9eefb' }}>
                 <button

@@ -1,6 +1,7 @@
 import Appointment from '../models/Appointment.js';
 import Notification from '../models/Notification.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js';
+import { appointmentSlotStart } from '../utils/appointmentSlots.js';
 import logger from '../utils/logger.js';
 
 const MINUTE_MS = 60_000;
@@ -10,18 +11,6 @@ const CLINIC_LEADS = [
   { lead: 4 * HOUR_MS, field: 'clinicReminder4hSentAt' },
   { lead: HOUR_MS, field: 'clinicReminder1hSentAt' },
 ];
-
-const startOf = (appointment) => {
-  const day = appointment.date.toISOString().slice(0, 10); // the calendar day is stored as UTC midnight
-  const m = /^(\d{2}):(\d{2})$/.exec(appointment.timeSlot || '');
-  if (!m) return null;
-  const [y, mo, d] = day.split('-').map(Number);
-  const h = Number(m[1]);
-  const min = Number(m[2]);
-  return appointment.mode === 'Offline'
-    ? new Date(Date.UTC(y, mo - 1, d, h, min) - 330 * MINUTE_MS)
-    : new Date(y, mo - 1, d, h, min);
-};
 
 const label = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
@@ -66,7 +55,8 @@ export const sendDueAppointmentReminders = async (now = new Date(), graceMs = 2 
 
   let sent = 0;
   for (const appointment of candidates) {
-    const start = startOf(appointment);
+    const start = appointment.testName === 'AskDoc consultation'
+      ? appointment.date : appointmentSlotStart(appointment.date, appointment.timeSlot);
     if (!start || start <= now) continue;
     const untilStart = start - now;
     const time = label(appointment.timeSlot);

@@ -2,7 +2,9 @@ import mongoose from 'mongoose';
 import Doctor from '../models/Doctor.js';
 import Appointment from '../models/Appointment.js';
 import logger from '../utils/logger.js';
-import { bookingDates, dayStartUtc, dayEndUtc, openingSlots, weekdayOf } from '../utils/appointmentSlots.js';
+import { bookingDates, dayStartUtc, dayEndUtc, openingSlots, overlapsAppointment, slotMinutes, weekdayOf } from '../utils/appointmentSlots.js';
+
+import { appointmentPricing, isConsultationAmount } from '../utils/appointmentPricing.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
@@ -33,7 +35,12 @@ export const getDoctorProfile = async (req, res) => {
 // @access  Private (Doctor only)
 export const updateDoctorProfile = async (req, res) => {
   try {
-    const { specialization, consultationFee, hospital, designation, bio } = req.body;
+    const { specialization, hospital, designation, bio } = req.body;
+    const fees = [
+      ['consultationFee', 'First 5 minutes'],
+      ['appointmentExtra5Fee', 'Additional 5 minutes'],
+      ['appointmentExtra10Fee', 'Additional 10 minutes'],
+    ];
 
     const doctor = await Doctor.findOne({ user: req.user._id });
 
@@ -43,7 +50,20 @@ export const updateDoctorProfile = async (req, res) => {
 
     // Update fields if they are provided in the request body
     doctor.specialization  = specialization  || doctor.specialization;
-    doctor.consultationFee = consultationFee || doctor.consultationFee;
+    for (const [field, label] of fees) {
+      const input = req.body[field];
+      if (input === undefined) continue;
+      const optional = field !== 'consultationFee';
+      if (input === null || (typeof input === 'string' && input.trim() === '')) {
+        if (optional) doctor[field] = undefined;
+        continue;
+      }
+      const amount = typeof input === 'string' ? Number(input) : input;
+      if (!isConsultationAmount(amount)) {
+        return res.status(400).json({ message: `${label} must be a non-negative amount with up to two decimal places.` });
+      }
+      doctor[field] = amount;
+    }
     doctor.hospital        = hospital        || doctor.hospital;
     doctor.designation     = designation     || doctor.designation;
     doctor.bio             = bio             || doctor.bio;
@@ -252,27 +272,30 @@ export const getDoctorAvailability = async (req, res) => {
       doctor: doctor._id,
       date: { $gte: dayStartUtc(dates[0]), $lt: dayEndUtc(dates[dates.length - 1]) },
       status: { $in: ['Scheduled', 'Accepted'] },
-    }).select('date timeSlot');
+    }).select('date timeSlot durationMinutes');
     const bookedByDate = new Map();
     for (const a of booked) {
       const key = a.date.toISOString().slice(0, 10);
-      if (!bookedByDate.has(key)) bookedByDate.set(key, new Set());
-      bookedByDate.get(key).add(a.timeSlot);
+      if (!bookedByDate.has(key)) bookedByDate.set(key, []);
+      bookedByDate.get(key).push(a);
     }
 
+    const step = slotMinutes(doctor);
+    const pricingOptions = appointmentPricing(doctor, step);
     const days = [];
     for (const date of dates) {
       const slots = openingSlots(doctor, date, now);
       if (!slots.length) continue;
-      const taken = bookedByDate.get(date) || new Set();
+      const existing = bookedByDate.get(date) || [];
       const rule = doctor.availability.find((a) => a.day === weekdayOf(date));
-      // Every slot of the day is listed; booked ones (online OR clinic, the same slot) are flagged so the app shows them as booked.
-      days.push({ date, day: rule.day, startTime: rule.startTime, endTime: rule.endTime, slots, bookedSlots: slots.filter((t) => taken.has(t)) });
+      const bookedSlots = slots.filter((slot) => overlapsAppointment(slot, step, existing, step));
+      days.push({ date, day: rule.day, startTime: rule.startTime, endTime: rule.endTime, slots, bookedSlots });
     }
 
     res.json({
       doctorId: String(doctor._id),
-      slotDuration: doctor.slotDuration,
+      slotDuration: step,
+      pricingOptions,
       modes: doctor.consultationModes?.length ? doctor.consultationModes : ['Online', 'Offline'],
       days,
     });

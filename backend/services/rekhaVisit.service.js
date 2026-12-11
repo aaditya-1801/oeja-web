@@ -245,7 +245,7 @@ export const advanceBlueprintVisitStatus = async ({
     booking._id,
     { $set: updates },
     { new: true },
-  ).lean();
+  ).select('+meetingCodeVerifiedAt').lean();
 
   await recordVisitStepDirect({
     bookingId: booking._id,

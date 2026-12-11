@@ -25,11 +25,15 @@ const appointmentSchema = new mongoose.Schema({
   symptoms: { type: String, default: '' },          // added for AskDoc flow
   meetingLink: { type: String, default: '' },       // generated after doctor selection
   meetingId: { type: String, default: '' },
-  startUrl: { type: String, default: '' },
+  startUrl: { type: String, default: '', select: false },
+  zoomProvisioningUntil: { type: Date, select: false },
   password: { type: String, default: '' },
   provider: { type: String, default: 'zoom' },
   testName: { type: String },
-  consultationFee: { type: Number }, // captured fee for AskDoc
+  consultationFee: { type: Number }, // Price at booking for scheduled appointments and AskDoc
+  durationMinutes: { type: Number, enum: [5, 10, 15] },
+  baseConsultationFee: { type: Number, min: 0 },
+  additionalConsultationFee: { type: Number, min: 0 },
   status: {
     type: String,
     enum: ['Scheduled', 'Accepted', 'Rejected', 'Completed', 'Cancelled'],

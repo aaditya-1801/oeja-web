@@ -39,7 +39,7 @@ export const createOrder = async (req, res) => {
       return res.status(400).json({ message: 'No doctor linked to this appointment' });
     }
 
-    const fee = appointment.doctor.consultationFee;
+    const fee = appointment.consultationFee ?? appointment.doctor.consultationFee;
     if (!fee || fee <= 0) {
       return res.status(400).json({ message: 'Doctor has no valid consultation fee configured' });
     }
@@ -48,7 +48,7 @@ export const createOrder = async (req, res) => {
     const amount = fee;
 
     const options = {
-      amount:   amount * 100, // paise
+      amount:   Math.round(amount * 100), // paise
       currency: 'INR',
       receipt:  `receipt_${appointmentId}`,
     };

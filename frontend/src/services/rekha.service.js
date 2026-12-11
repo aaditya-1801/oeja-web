@@ -19,9 +19,16 @@ export const getRekhaPaymentStatus = (bookingId) => api.get(`/rekha/bookings/${b
 export const getRekhaBookingTimeline = (bookingId) => api.get(`/rekha/bookings/${bookingId}/timeline`);
 export const settleRekhaFinalBalance = (bookingId) => api.post(`/rekha/bookings/${bookingId}/settle-balance`);
 export const syncRekhaReportsToAbha = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/sync-abha`, payload);
-export const getRekhaBookingChat = (bookingId) => api.get(`/rekha/bookings/${bookingId}/chat`);
-export const postRekhaBookingChat = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/chat`, payload);
-export const actOnRekhaQrPayment = (bookingId, messageId, payload) => api.post(`/rekha/bookings/${bookingId}/chat/${messageId}/qr-action`, payload);
+const chatPath = (bookingId) => `/rekha/bookings/${encodeURIComponent(bookingId)}/chat`;
+export const getRekhaBookingChat = (bookingId, config) => api.get(chatPath(bookingId), config);
+export const postRekhaBookingChat = (bookingId, payload, config) => api.post(chatPath(bookingId), payload, config);
+export const markRekhaChatRead = (bookingId, messageIds, signal) => api.post(`${chatPath(bookingId)}/read`, { messageIds }, { signal });
+export const getRekhaChatFile = (bookingId, messageId, part, signal) => api.get(
+  `${chatPath(bookingId)}/${encodeURIComponent(messageId)}/files/${part}`, { signal, responseType: 'blob' }
+);
+export const actOnRekhaQrPayment = (bookingId, messageId, payload, config) => api.post(
+  `${chatPath(bookingId)}/${encodeURIComponent(messageId)}/qr-action`, payload, config
+);
 export const requestRekhaMaskedCall = (bookingId) => api.post(`/rekha/bookings/${bookingId}/masked-call`);
 export const getRekhaBookingShifts = (bookingId) => api.get(`/rekha/bookings/${bookingId}/shifts`);
 export const chooseRekhaShiftReplacement = (bookingId, replacementHelperId) => api.post(`/rekha/bookings/${bookingId}/shifts/replacement`, { replacementHelperId });

@@ -62,6 +62,7 @@ const helperSchema = new mongoose.Schema({
     type: [{ type: String, enum: REKHA_SERVICE_TYPES }],
     default: [],
   },
+  approvedServicesExplicit: { type: Boolean, default: false },
   trainingCompleted: { type: Boolean, default: false },
   trainingCompletedAt: { type: Date, default: null },
   serviceArea: {

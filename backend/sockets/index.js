@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import { attachActorFromToken, isAuthenticationError } from '../src/modules/auth/access.js';
+import { assertConversation } from '../services/rekhaChat.service.js';
 import logger from '../utils/logger.js';
 
 let io;
@@ -77,10 +78,17 @@ export const initSocket = (server) => {
     });
 
     // ── Oeja Rekha Live Booking Room (Booker, Assigned Worker, Ops) ─────────
-    socket.on('join_rekha_booking', (bookingId) => {
-      if (!socket.authenticatedUserId || !bookingId || !/^[a-f\d]{24}$/i.test(String(bookingId))) return;
-      socket.join(`rekha:booking:${bookingId}`);
-      logger.debug('Joined Rekha booking room', { socketId: socket.id, bookingId, userId: socket.authenticatedUserId });
+    socket.on('join_rekha_booking', async (bookingId) => {
+      if (!socket.authenticatedUserRole) return;
+      try {
+        await assertConversation({
+          bookingId,
+          user: { _id: socket.authenticatedUserId, role: socket.authenticatedUserRole },
+        });
+        if (socket.connected) socket.join(`rekha:booking:${bookingId}`);
+      } catch {
+        // A client only receives booking-room updates after participant authorization.
+      }
     });
 
     socket.on('leave_rekha_booking', (bookingId) => {

@@ -40,6 +40,7 @@ import VolunteerHome from "../pages/VolunteerDashboard/VolunteerHome";
 import HelperHome from "../pages/HelperDashboard/HelperHome";
 
 // Admin Pages
+import AdminUsers from "../pages/AdminDashboard/AdminUsers";
 import AdminHome from "../pages/AdminDashboard/AdminHome";
 import AdminDoctorVerification from "../pages/AdminDashboard/AdminDoctorVerification";
 import AdminHelperReview from "../pages/AdminDashboard/AdminHelperReview";
@@ -137,6 +138,7 @@ const AppRoutes = () => {
         {/* Admin Routes */}
         <Route element={<RoleRoute allowedRoles={["Admin"]} />}>
           <Route path="/admin/dashboard" element={<AdminHome />} />
+          <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/doctors" element={<AdminDoctorVerification />} />
           <Route path="/admin/oejascan" element={<AdminOejaScanPage />} />
           <Route path="/admin/rekha-helpers" element={<AdminHelperReview />} />

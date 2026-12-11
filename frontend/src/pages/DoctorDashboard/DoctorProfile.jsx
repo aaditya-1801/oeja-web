@@ -13,6 +13,8 @@ const DoctorProfile = () => {
     specialization: '',
     experienceYears: '',
     consultationFee: '',
+    appointmentExtra5Fee: '',
+    appointmentExtra10Fee: '',
     bio: ''
   });
   
@@ -29,8 +31,10 @@ const DoctorProfile = () => {
           hospitalName: res.data.hospitalName || '',
           workingLocation: res.data.workingLocation || '',
           specialization: res.data.specialization || '',
-          experienceYears: res.data.experienceYears || '',
-          consultationFee: res.data.consultationFee || '',
+          experienceYears: res.data.experienceYears ?? '',
+          consultationFee: res.data.consultationFee ?? '',
+          appointmentExtra5Fee: res.data.appointmentExtra5Fee ?? '',
+          appointmentExtra10Fee: res.data.appointmentExtra10Fee ?? '',
           bio: res.data.bio || ''
         });
       } catch {
@@ -42,17 +46,19 @@ const DoctorProfile = () => {
     fetchProfile();
   }, []);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e, pricingOnly = false) => {
     e.preventDefault();
+    if (saving) return;
+    const { consultationFee, appointmentExtra5Fee, appointmentExtra10Fee, ...profile } = formData;
     setSaving(true);
     setMessage({ type: '', text: '' });
 
     try {
-      await api.put('/doctors/profile', formData);
-      setMessage({ type: 'success', text: 'Professional profile updated successfully!' });
+      await api.put('/doctors/profile', pricingOnly ? { consultationFee, appointmentExtra5Fee, appointmentExtra10Fee } : profile);
+      setMessage({ type: 'success', text: pricingOnly ? 'Appointment pricing saved.' : 'Professional profile updated successfully!' });
       setTimeout(() => setMessage({ type: '', text: '' }), 3000);
-    } catch {
-      setMessage({ type: 'error', text: 'Failed to update profile. Please check your connection.' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error.response?.data?.message || 'Failed to update profile. Please check your connection.' });
     } finally {
       setSaving(false);
     }
@@ -93,7 +99,7 @@ const DoctorProfile = () => {
           </div>
 
           {message.text && (
-            <div className={`mb-6 flex items-center space-x-3 border p-4 shadow-sm animate-in fade-in slide-in-from-top-4 duration-300 ${
+            <div role={message.type === 'error' ? 'alert' : 'status'} className={`mb-6 flex items-center space-x-3 border p-4 shadow-sm animate-in fade-in slide-in-from-top-4 duration-300 ${
               message.type === 'success'
                 ? 'border-[#9bdad2] bg-[#ddf7f4] text-[#0f8f84]'
                 : 'border-red-100 bg-red-50 text-red-700'
@@ -163,21 +169,6 @@ const DoctorProfile = () => {
 
                 <div className="space-y-2">
                   <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
-                    <IndianRupee className="mr-2 h-3.5 w-3.5" /> Consultation Fee (per session)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    className={inputClass}
-                    style={{ borderRadius: 8 }}
-                    placeholder="e.g. 800"
-                    value={formData.consultationFee}
-                    onChange={(e) => updateField('consultationFee', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="flex items-center text-[10px] font-bold uppercase tracking-widest text-[#60748f]">
                     <Briefcase className="mr-2 h-3.5 w-3.5" /> Years of Experience
                   </label>
                   <input
@@ -231,6 +222,37 @@ const DoctorProfile = () => {
                 </button>
               </div>
             </div>
+          </form>
+
+          <form onSubmit={(event) => handleSubmit(event, true)} className="mt-6 rounded-lg border border-[#cfe0f3] bg-white/90 p-6 md:p-8">
+            <div className="mb-5">
+              <h2 className="flex items-center gap-2 text-lg font-black text-[#07112e]"><IndianRupee className="h-5 w-5" /> Appointment pricing</h2>
+              <p className="mt-1 text-sm text-[#60748f]">Each add-on is added to the first 5 minutes. Clear an add-on to stop offering that duration. Your appointment slot length must fit the full visit.</p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3">
+              {[
+                ['consultationFee', 'First 5 minutes (₹)'],
+                ['appointmentExtra5Fee', 'Additional 5 minutes (₹)'],
+                ['appointmentExtra10Fee', 'Additional 10 minutes (₹)'],
+              ].map(([key, label]) => (
+                <label key={key} className="block space-y-2 text-sm font-medium text-[#60748f]">
+                  <span>{label}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required={key === 'consultationFee'}
+                    className={inputClass}
+                    style={{ borderRadius: 8 }}
+                    value={formData[key]}
+                    onChange={(e) => updateField(key, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <button type="submit" disabled={saving} className="mt-5 rounded-lg bg-[#0047ab] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+              {saving ? 'Saving…' : 'Save pricing'}
+            </button>
           </form>
         </div>
       </div>

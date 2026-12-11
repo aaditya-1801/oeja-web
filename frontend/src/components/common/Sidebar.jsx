@@ -46,6 +46,7 @@ const Sidebar = () => {
 
   const adminLinks = [
     { name: 'Admin Dashboard', path: '/admin/dashboard', icon: Home },
+    { name: 'Approved Users', path: '/admin/users', icon: Users },
     { name: 'OejaScan Ops & QA', path: '/admin/oejascan', icon: Sparkles },
     { name: 'Rekha Ops & Safety', path: '/admin/rekha-ops', icon: Award },
     { name: 'Verify Rekha Helpers', path: '/admin/rekha-helpers', icon: Users },

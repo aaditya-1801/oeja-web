@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import mongoose from 'mongoose';
+import Notification from '../models/Notification.js';
+import storage from '../adapters/storage/index.js';
 import RekhaBooking from '../models/RekhaBooking.js';
 import RekhaChatMessage from '../models/RekhaChatMessage.js';
 import RekhaComplaint from '../models/RekhaComplaint.js';
@@ -57,143 +60,282 @@ export const assertChatParticipant = async ({ bookingId, user, helperId = null }
   throw Object.assign(new Error('Not authorized to access this booking chat.'), { status: 403 });
 };
 
-export const listBookingChatMessages = async ({ bookingId, user, helperId = null }) => {
-  await assertChatParticipant({ bookingId, user, helperId });
-  return RekhaChatMessage.find({ booking: bookingId }).sort({ createdAt: 1 }).limit(300).lean();
+const failure = (status, message) => Object.assign(new Error(message), { status });
+const objectId = (value) => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
+const activeVisit = ['met_patient', 'in_progress', 'at_hospital', 'in_queue', 'test_done', 'leaving'];
+const endedVisit = ['service_ended', 'completed', 'closed'];
+const hasStarted = (booking) => Boolean(
+  booking.visitStartedAt && (booking.meetingCodeVerifiedAt || endedVisit.includes(booking.visitStatus) || booking.status === 'cancelled')
+);
+export const rekhaChatMode = (booking) => {
+  if (!hasStarted(booking)) return 'waiting';
+  return booking.helper && booking.status === 'confirmed' && activeVisit.includes(booking.visitStatus) ? 'active' : 'read_only';
+};
+
+// Timeline and support retain their existing family access. The conversation has its own participant policy.
+export const assertConversation = async ({ bookingId, user, session }) => {
+  if (!objectId(bookingId)) throw failure(404, 'Booking not found.');
+  const booking = await RekhaBooking.findById(bookingId).session(session || null)
+    .select('+meetingCodeVerifiedAt').populate({ path: 'helper', select: 'user' }).lean();
+  if (!booking) throw failure(404, 'Booking not found.');
+  const id = String(user._id);
+  if (user.role === 'Admin' || (user.role === 'Patient' && String(booking.bookedBy) === id)
+      || (user.role === 'Helper' && String(booking.helper?.user) === id)) {
+    return booking;
+  }
+  throw failure(403, 'You do not have access to this conversation.');
+};
+
+const publicMessage = (message, booking) => {
+  const { attachmentKey, attachmentUrl, requestFingerprint, qrPayment, ...fields } = message;
+  const result = { ...fields, hasAttachment: Boolean(attachmentKey) };
+  if (qrPayment) {
+    const { imageKey, receiptKey, qrImageUrl, receiptUrl, upiUri, ...qr } = qrPayment;
+    result.qrPayment = { ...qr, hasImage: Boolean(imageKey), hasReceipt: Boolean(receiptKey), canApprove: String(message.senderUser) === String(booking?.helper?.user) };
+  }
+  return result;
+};
+
+const notificationsFor = (booking, user) => ({ recipient: user._id, type: 'RekhaChat', relatedId: booking._id });
+const safeText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
+const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+export const listBookingChatMessages = async ({ bookingId, user, before }) => {
+  const booking = await assertConversation({ bookingId, user });
+  const mode = rekhaChatMode(booking);
+  if (mode === 'waiting' && user.role !== 'Admin') {
+    return { mode, visitStatus: booking.visitStatus, messages: [], unreadCount: 0, unreadMessageIds: [], pendingQrCount: 0, nextCursor: null };
+  }
+  const query = { booking: booking._id };
+  if (before !== undefined) {
+    if (!objectId(before)) throw failure(400, 'Invalid chat cursor.');
+    const cursor = await RekhaChatMessage.findOne({ ...query, _id: before }).select('createdAt').lean();
+    if (!cursor) throw failure(400, 'Invalid chat cursor.');
+    query.$or = [
+      { createdAt: { $lt: cursor.createdAt } },
+      { createdAt: cursor.createdAt, _id: { $lt: cursor._id } },
+    ];
+  }
+  const [records, unreadCount, pendingQrCount] = await Promise.all([
+    RekhaChatMessage.find(query).sort({ createdAt: -1, _id: -1 }).limit(51).lean(),
+    Notification.countDocuments({ ...notificationsFor(booking, user), isRead: false }),
+    RekhaChatMessage.countDocuments({ booking: booking._id, 'qrPayment.status': 'pending_approval' }),
+  ]);
+  const batch = records.slice(0, 50);
+  const unread = await Notification.find({
+    ...notificationsFor(booking, user), isRead: false, _id: { $in: batch.map((record) => record._id) },
+  }).select('_id').lean();
+  return {
+    mode, visitStatus: booking.visitStatus, unreadCount, pendingQrCount,
+    unreadMessageIds: unread.map(({ _id }) => String(_id)),
+    messages: batch.reverse().map((message) => publicMessage(message, booking)),
+    nextCursor: records.length > 50 ? String(batch[0]._id) : null,
+  };
+};
+
+export const markBookingChatRead = async ({ bookingId, user, messageIds }) => {
+  const booking = await assertConversation({ bookingId, user });
+  if (!Array.isArray(messageIds) || messageIds.length > 50 || !messageIds.every(objectId)) {
+    throw failure(400, 'Select up to 50 valid messages.');
+  }
+  await Notification.updateMany({
+    ...notificationsFor(booking, user), _id: { $in: messageIds }, isRead: false,
+  }, { $set: { isRead: true } });
+};
+
+const publish = (booking, event, message, recipient) => {
+  const bookingId = String(booking._id);
+  // Chat payloads are fetched over HTTP after a fresh participant check.
+  emitRekhaEvent({ userIds: [booking.bookedBy, booking.helper?.user], event, payload: { bookingId } });
+  if (recipient) emitRekhaEvent({ userIds: [recipient], event: 'notification', payload: {}, notifyOps: false });
+  return publicMessage(message, booking);
+};
+
+export const REKHA_CHAT_FILE_LIMIT = 10 * 1024 * 1024;
+const validateFile = (file, imageOnly = false) => {
+  if (!file) return;
+  const signatures = {
+    'image/jpeg': 'ffd8ff',
+    'image/png': '89504e470d0a1a0a',
+    'application/pdf': '255044462d',
+  };
+  const prefix = signatures[file.mimetype];
+  if ((!prefix || !file.buffer.subarray(0, prefix.length / 2).toString('hex').startsWith(prefix))
+      || (imageOnly && file.mimetype === 'application/pdf')) {
+    throw failure(400, imageOnly ? 'Choose a JPEG or PNG QR image.' : 'Choose a JPEG, PNG or PDF file.');
+  }
+};
+
+const storeAttachment = async (file, bookingId, messageId) => {
+  if (!file) return undefined;
+  const key = `rekha-chat/${bookingId}/${messageId}/${digest(file.buffer)}`;
+  await storage.putObject(key, file.buffer, file.mimetype);
+  return key;
+};
+
+// Take a write lock on the booking in the transaction so a reassignment or closure
+// cannot commit between the authorization check and the message or QR decision.
+const lockActiveBooking = async (args, session) => {
+  const booking = await assertConversation({ ...args, session });
+  if (rekhaChatMode(booking) !== 'active' && args.user.role !== 'Admin') {
+    throw failure(409, 'This Rekha chat is read-only until the verified visit is active.');
+  }
+  await RekhaBooking.updateOne({ _id: booking._id }, { $inc: { __v: 1 } }, { session, timestamps: false });
+  return booking;
 };
 
 export const sendBookingChatMessage = async ({
-  bookingId,
-  user,
-  helperId = null,
-  messageType = 'text',
-  text = '',
-  attachmentUrl = '',
-  attachmentName = '',
-  attachmentMimeType = '',
-  qrPayment = null,
+  bookingId, user, messageType = 'text', text, qrPayment, attachment, qrImage, idempotencyKey,
 }) => {
-  const { booking, role } = await assertChatParticipant({ bookingId, user, helperId });
-
-  let resolvedQr = undefined;
+  const preflight = await assertConversation({ bookingId, user });
+  if (rekhaChatMode(preflight) !== 'active' && user.role !== 'Admin') throw failure(409, 'This Rekha chat is read-only.');
+  const types = ['text', 'slip', 'report', 'receipt', 'qr_payment_request'];
+  if (!types.includes(messageType) && !(messageType === 'system' && user.role === 'Admin')) {
+    throw failure(400, 'Unsupported Rekha message type.');
+  }
+  if (idempotencyKey !== undefined && !/^[a-zA-Z0-9_-]{12,100}$/.test(idempotencyKey)) {
+    throw failure(400, 'Invalid Idempotency-Key.');
+  }
+  const messageId = idempotencyKey
+    ? digest(`${preflight._id}:${user._id}:${idempotencyKey}`).slice(0, 24)
+    : new mongoose.Types.ObjectId();
+  const body = safeText(text, 2000);
+  validateFile(attachment);
+  validateFile(qrImage, true);
+  const attachmentName = safeText(attachment?.originalname, 200);
+  const attachmentMimeType = attachment?.mimetype || '';
+  let resolvedQr;
   if (messageType === 'qr_payment_request') {
-    if (role !== 'Helper') {
-      throw Object.assign(new Error('Only the assigned Rekha worker may submit a hospital/lab QR payment request.'), { status: 403 });
-    }
-    const parsed = parseUpiUri(qrPayment?.upiUri);
-    const payeeName = (qrPayment?.payeeName || parsed.payeeName || '').trim();
-    const payeeVpa = (qrPayment?.payeeVpa || parsed.payeeVpa || '').trim();
-    const amountPaise = Number.isSafeInteger(qrPayment?.amountPaise)
-      ? qrPayment.amountPaise
-      : parsed.amountPaise;
-    if (!payeeName) {
-      throw Object.assign(new Error('Payee name is required on every QR request so the family can verify who receives the money.'), { status: 400 });
-    }
-    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
-      throw Object.assign(new Error('A valid positive amount in paise is required for QR payment requests.'), { status: 400 });
+    if (user.role !== 'Helper') throw failure(403, 'Only the assigned worker can request a QR payment.');
+    const upiUri = safeText(qrPayment?.upiUri, 1000);
+    const parsed = upiUri ? parseUpiUri(upiUri) : {};
+    const payeeName = safeText(qrPayment?.payeeName || parsed.payeeName, 160);
+    const payeeVpa = safeText(parsed.payeeVpa, 160);
+    const amountPaise = qrPayment?.amountPaise ?? parsed.amountPaise;
+    if (!payeeName || !Number.isSafeInteger(amountPaise) || amountPaise < 1
+        || (upiUri && (!/^upi:\/\/pay\?/i.test(upiUri) || !payeeVpa))
+        || (parsed.amountPaise && parsed.amountPaise !== amountPaise)
+        || (parsed.payeeName && parsed.payeeName.toLowerCase() !== payeeName.toLowerCase())
+        || (!upiUri && !qrImage)) {
+      throw failure(400, 'Provide a QR image or matching UPI details, payee name and a positive amount.');
     }
     resolvedQr = {
-      qrImageUrl: qrPayment?.qrImageUrl || '',
-      upiUri: qrPayment?.upiUri || '',
-      payeeName,
-      payeeVpa,
-      amountPaise,
-      purpose: (qrPayment?.purpose || parsed.purpose || 'Hospital / Lab / Medicine').trim(),
+      upiUri, payeeName, payeeVpa, amountPaise,
+      purpose: safeText(qrPayment?.purpose || parsed.purpose || 'Hospital / Lab / Medicine', 200),
       status: 'pending_approval',
     };
+  } else if (qrImage || (!body && !attachment)) {
+    throw failure(400, 'Enter a message or choose a file.');
+  }
+  const requestFingerprint = digest(JSON.stringify({
+    messageType, body, resolvedQr, attachmentName, attachmentMimeType,
+    attachment: attachment && digest(attachment.buffer), qrImage: qrImage && digest(qrImage.buffer),
+  }));
+  const existing = await RekhaChatMessage.findById(messageId).lean();
+  if (existing) {
+    if (existing.requestFingerprint !== requestFingerprint) throw failure(409, 'The message retry has different content.');
+    return publicMessage(existing, preflight);
   }
 
-  const senderName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || role;
-  const created = await RekhaChatMessage.create({
-    booking: booking._id,
-    senderUser: user._id,
-    senderRole: role,
-    senderName,
-    messageType,
-    text: String(text || '').trim(),
-    attachmentUrl: String(attachmentUrl || '').trim(),
-    attachmentName: String(attachmentName || '').trim(),
-    attachmentMimeType: String(attachmentMimeType || '').trim(),
-    qrPayment: resolvedQr,
+  const attachmentKey = await storeAttachment(attachment, preflight._id, messageId);
+  const imageKey = await storeAttachment(qrImage, preflight._id, messageId);
+  const result = await mongoose.connection.transaction(async (session) => {
+    const booking = await lockActiveBooking({ bookingId, user }, session);
+    const previous = await RekhaChatMessage.findById(messageId).session(session).lean();
+    if (previous) {
+      if (previous.requestFingerprint !== requestFingerprint) throw failure(409, 'The message retry has different content.');
+      return { message: previous };
+    }
+    const [created] = await RekhaChatMessage.create([{
+      _id: messageId, booking: booking._id, senderUser: user._id, senderRole: user.role,
+      senderName: safeText(`${user.firstName || ''} ${user.lastName || ''}`, 120) || user.role,
+      messageType, text: body, attachmentKey, attachmentName, attachmentMimeType, requestFingerprint,
+      ...(resolvedQr ? { qrPayment: { ...resolvedQr, imageKey } } : {}),
+    }], { session });
+    const recipient = user.role === 'Helper' ? booking.bookedBy : booking.helper?.user;
+    if (recipient && String(recipient) !== String(user._id)) {
+      await Notification.create([{
+        _id: created._id, recipient, relatedId: booking._id, type: 'RekhaChat',
+        message: resolvedQr ? 'New Rekha payment request' : 'New Rekha booking message',
+      }], { session });
+    }
+    return { booking, message: created.toObject(), recipient };
   });
-
-  emitRekhaEvent({
-    bookingId: String(booking._id),
-    userIds: [booking.bookedBy, booking.helper?.user],
-    event: 'rekha:chat_message',
-    payload: created.toObject(),
-    notifyOps: true,
-  });
-
-  return created.toObject();
+  return result.booking
+    ? publish(result.booking, 'rekha:chat_message', result.message, result.recipient)
+    : publicMessage(result.message, preflight);
 };
 
 export const respondToQrPaymentRequest = async ({
-  bookingId,
-  messageId,
-  user,
-  action,
-  paidReference = '',
-  receiptUrl = '',
-  flagReason = '',
+  bookingId, messageId, user, action, paidReference, receipt, flagReason,
 }) => {
-  const { booking, role } = await assertChatParticipant({ bookingId, user });
-  const message = await RekhaChatMessage.findOne({ _id: messageId, booking: bookingId, messageType: 'qr_payment_request' });
-  if (!message || !message.qrPayment) {
-    throw Object.assign(new Error('QR payment request not found.'), { status: 404 });
+  const preflight = await assertConversation({ bookingId, user });
+  if (!objectId(messageId)) throw failure(404, 'Payment request not found.');
+  const attaching = action === 'attach_receipt';
+  if (attaching ? user.role !== 'Helper' : !['Patient', 'Admin'].includes(user.role)) {
+    throw failure(403, 'You cannot perform this payment request action.');
   }
-
-  if (action === 'attach_receipt') {
-    if (role !== 'Helper') throw Object.assign(new Error('Only the worker can upload the printed receipt.'), { status: 403 });
-    message.qrPayment.receiptUrl = String(receiptUrl || '').trim();
-    await message.save();
-    emitRekhaEvent({ bookingId: String(booking._id), userIds: [booking.bookedBy], event: 'rekha:qr_updated', payload: message.toObject(), notifyOps: true });
-    return { message: message.toObject() };
-  }
-
-  if (role !== 'Patient' && role !== 'Admin') {
-    throw Object.assign(new Error('Only the family booker can approve, reject, or flag a QR payment.'), { status: 403 });
-  }
-
-  let complaint = null;
-  if (action === 'approve') {
-    message.qrPayment.status = 'approved_paid';
-    message.qrPayment.approvedBy = user._id;
-    message.qrPayment.approvedAt = new Date();
-    message.qrPayment.paidReference = String(paidReference || '').trim();
-  } else if (action === 'reject') {
-    message.qrPayment.status = 'rejected';
-  } else if (action === 'flag_fake_qr') {
-    // Blueprint Slide 4, 7, 11: Fake QR -> Refund family first, then action on worker!
-    message.qrPayment.status = 'flagged_fake_qr';
-    message.qrPayment.flaggedAt = new Date();
-    message.qrPayment.flagReason = String(flagReason || 'Suspected fake or mismatched QR code').trim();
-    complaint = await RekhaComplaint.create({
-      booking: booking._id,
-      helper: booking.helper?._id || booking.helper || null,
-      filedBy: user._id,
-      category: 'fake_qr',
-      severity: 'critical',
-      description: `Fake QR flagged on payee "${message.qrPayment.payeeName}" (₹${(message.qrPayment.amountPaise / 100).toFixed(2)}). ${message.qrPayment.flagReason}`,
-      relatedChatMessage: message._id,
-      refundFirstRequired: true,
-      refundFirstStatus: 'pending_ops_refund',
-      claimedLossPaise: message.qrPayment.amountPaise,
-    });
-  } else {
-    throw Object.assign(new Error('Unsupported QR action.'), { status: 400 });
-  }
-
-  await message.save();
-  emitRekhaEvent({
-    bookingId: String(booking._id),
-    userIds: [booking.bookedBy, booking.helper?.user],
-    event: 'rekha:qr_updated',
-    payload: { message: message.toObject(), complaint },
-    notifyOps: true,
+  if (attaching && !receipt) throw failure(400, 'Choose a receipt file.');
+  if (!QR_ACTIONS.includes(action)) throw failure(400, 'Unsupported payment request action.');
+  if (rekhaChatMode(preflight) !== 'active' && user.role !== 'Admin') throw failure(409, 'This Rekha chat is read-only.');
+  validateFile(receipt);
+  const selector = { _id: messageId, booking: preflight._id, messageType: 'qr_payment_request' };
+  if (!(await RekhaChatMessage.exists(selector))) throw failure(404, 'Payment request not found.');
+  const receiptKey = attaching ? await storeAttachment(receipt, preflight._id, messageId) : undefined;
+  const result = await mongoose.connection.transaction(async (session) => {
+    const booking = await lockActiveBooking({ bookingId, user }, session);
+    const message = await RekhaChatMessage.findOne(selector).session(session);
+    if (!message?.qrPayment) throw failure(404, 'Payment request not found.');
+    if (attaching) {
+      message.qrPayment.receiptKey = receiptKey;
+    } else {
+      if (message.qrPayment.status !== 'pending_approval') throw failure(409, 'This request already has a decision.');
+      if (action === 'approve') {
+        if (String(message.senderUser) !== String(booking.helper?.user)) {
+          throw failure(409, 'The worker assigned to this visit has changed. Ask the current worker for an updated request.');
+        }
+        message.qrPayment.status = 'approved_paid'; // Legacy decision code. It does not prove settlement.
+        message.qrPayment.approvedBy = user._id;
+        message.qrPayment.approvedAt = new Date();
+        message.qrPayment.paidReference = safeText(paidReference, 120);
+      } else if (action === 'reject') {
+        message.qrPayment.status = 'rejected';
+      } else {
+        message.qrPayment.status = 'flagged_fake_qr';
+        message.qrPayment.flaggedAt = new Date();
+        message.qrPayment.flagReason = safeText(flagReason, 500) || 'Suspected fake or mismatched QR code';
+        await RekhaComplaint.create([{
+          booking: booking._id, helper: booking.helper?._id, filedBy: user._id,
+          category: 'fake_qr', severity: 'critical',
+          description: `Suspicious QR request: ${message.qrPayment.flagReason}`,
+          relatedChatMessage: message._id, refundFirstRequired: true,
+          refundFirstStatus: 'pending_ops_refund', claimedLossPaise: message.qrPayment.amountPaise,
+        }], { session });
+      }
+    }
+    await message.save({ session });
+    return { booking, message: message.toObject() };
   });
+  return { message: publish(result.booking, 'rekha:qr_updated', result.message) };
+};
+const QR_ACTIONS = ['approve', 'reject', 'flag_fake_qr', 'attach_receipt'];
 
-  return { message: message.toObject(), complaint };
+export const getBookingChatAttachment = async ({ bookingId, messageId, part, user }) => {
+  const booking = await assertConversation({ bookingId, user });
+  if (rekhaChatMode(booking) === 'waiting' && user.role !== 'Admin') throw failure(404, 'Attachment not found.');
+  if (!objectId(messageId)) throw failure(404, 'Attachment not found.');
+  const message = await RekhaChatMessage.findOne({ _id: messageId, booking: booking._id }).lean();
+  const files = {
+    attachment: [message?.attachmentKey, message?.attachmentName],
+    qr: [message?.qrPayment?.imageKey, 'Payment QR'],
+    receipt: [message?.qrPayment?.receiptKey, 'Payment receipt'],
+  };
+  const selected = Object.hasOwn(files, part) && files[part];
+  if (!selected?.[0]) throw failure(404, 'Attachment not found.');
+  const file = await storage.getObjectBuffer(selected[0], { maxBytes: REKHA_CHAT_FILE_LIMIT });
+  const extension = { 'image/jpeg': '.jpg', 'image/png': '.png', 'application/pdf': '.pdf' }[file.contentType] || '';
+  const name = (selected[1] || 'Attachment').replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 160);
+  return { ...file, filename: name.endsWith(extension) ? name : name + extension };
 };
 
 /**
@@ -214,7 +356,6 @@ export const initiateMaskedCall = async ({ bookingId, user, helperId = null }) =
     bookingId: String(booking._id),
     callerRole: role,
     bridgeProvider,
-    sessionToken,
   });
 
   return {

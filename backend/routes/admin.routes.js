@@ -9,6 +9,7 @@ import {
   rejectDoctor,
   getApprovedDoctors,
 } from '../controllers/admin.controller.js';
+import { listApprovedUsers, updateUserAccess } from '../controllers/adminUserAccess.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
@@ -21,7 +22,7 @@ import {
   updateHelperApprovedServices,
   updateHelperHeroBadge,
 } from '../controllers/adminHelper.controller.js';
-import { helperHeroSchema, helperRejectionSchema } from '../validations/helper.validation.js';
+import { helperApprovalSchema, helperHeroSchema, helperRejectionSchema } from '../validations/helper.validation.js';
 import { createHospital, listHospitalsForAdmin, updateHospital } from '../controllers/hospital.controller.js';
 import { createHospitalSchema, updateHospitalSchema } from '../validations/hospital.validation.js';
 import { requireRekhaIndexes } from '../middleware/rekhaReadiness.middleware.js';
@@ -54,6 +55,8 @@ const requireActiveAdmin = (req, res, next) => {
 // ============================================
 // PARTNER VERIFICATION ROUTES
 // ============================================
+router.get('/users', requireActiveAdmin, listApprovedUsers);
+router.put('/users/:userId/access', requireActiveAdmin, updateUserAccess);
 router.get('/pending-approvals', getPendingApprovals);
 router.put('/approve-partner/:id', approvePartner);
 router.put('/reject-partner/:id', rejectPartner);
@@ -73,7 +76,7 @@ router.get('/doctors/approved', getApprovedDoctors);
 router.get('/rekha-helpers', listHelpersForReview);
 router.get('/rekha-helpers/:helperId', getHelperForReview);
 router.get('/rekha-helpers/:helperId/documents/:documentType', getHelperDocumentReadUrl);
-router.put('/rekha-helpers/:helperId/approve', approveHelper);
+router.put('/rekha-helpers/:helperId/approve', validateRequest(helperApprovalSchema), approveHelper);
 router.put('/rekha-helpers/:helperId/services', updateHelperApprovedServices);
 router.put('/rekha-helpers/:helperId/hero', validateRequest(helperHeroSchema), updateHelperHeroBadge);
 router.put('/rekha-helpers/:helperId/reject', validateRequest(helperRejectionSchema), rejectHelper);

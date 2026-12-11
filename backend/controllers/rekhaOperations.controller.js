@@ -11,6 +11,8 @@ import RekhaInsuranceClaim from '../models/RekhaInsuranceClaim.js';
 import RekhaWorkerPayout from '../models/RekhaWorkerPayout.js';
 import {
   assertChatParticipant,
+  getBookingChatAttachment,
+  markBookingChatRead,
   initiateMaskedCall,
   listBookingChatMessages,
   respondToQrPaymentRequest,
@@ -176,41 +178,66 @@ export const syncBookingReportsToAbha = async (req, res) => {
 // ── In-App Chat, Verified QR Approval & Masked Call ─────────────────────────
 export const getBookingChat = async (req, res) => {
   try {
-    const messages = await listBookingChatMessages({ bookingId: req.params.bookingId, user: req.user, helperId: req.helper?._id });
-    return res.json({ messages });
-  } catch (error) { return sendErr(res, error, 'Unable to load booking chat.'); }
+    const result = await listBookingChatMessages({ bookingId: req.params.bookingId, user: req.user, before: req.query.before });
+    return res.set('Cache-Control', 'private, no-store').json(result);
+  } catch (error) { return sendChatError(res, error); }
+};
+
+const sendChatError = (res, error) => {
+  const status = error.status || 500;
+  if (status === 500) logger.error('Rekha chat operation failed', { errorName: error.name, code: error.code });
+  return res.status(status).json({ message: status === 500 ? 'Unable to complete the Rekha chat request.' : error.message });
 };
 
 export const postBookingChat = async (req, res) => {
   try {
+    let qrPayment = req.body?.qrPayment;
+    if (typeof qrPayment === 'string') {
+      try { qrPayment = JSON.parse(qrPayment); }
+      catch { return res.status(400).json({ message: 'Invalid QR request details.' }); }
+    }
+    if (req.body?.attachmentUrl || qrPayment?.qrImageUrl || qrPayment?.receiptUrl) {
+      return res.status(400).json({ message: 'Upload the file directly to this chat.' });
+    }
     const message = await sendBookingChatMessage({
-      bookingId: req.params.bookingId,
-      user: req.user,
-      helperId: req.helper?._id,
-      messageType: req.body?.messageType || 'text',
-      text: req.body?.text,
-      attachmentUrl: req.body?.attachmentUrl,
-      attachmentName: req.body?.attachmentName,
-      attachmentMimeType: req.body?.attachmentMimeType,
-      qrPayment: req.body?.qrPayment,
+      bookingId: req.params.bookingId, user: req.user, messageType: req.body?.messageType,
+      text: req.body?.text, qrPayment,
+      attachment: req.files?.attachment?.[0], qrImage: req.files?.qrImage?.[0],
+      idempotencyKey: req.get('Idempotency-Key'),
     });
     return res.status(201).json({ message });
-  } catch (error) { return sendErr(res, error, 'Unable to send chat message.'); }
+  } catch (error) { return sendChatError(res, error); }
 };
 
 export const handleQrPaymentAction = async (req, res) => {
   try {
+    if (req.body?.receiptUrl) return res.status(400).json({ message: 'Upload the receipt directly to this chat.' });
     const result = await respondToQrPaymentRequest({
-      bookingId: req.params.bookingId,
-      messageId: req.params.messageId,
-      user: req.user,
-      action: req.body?.action,
-      paidReference: req.body?.paidReference,
-      receiptUrl: req.body?.receiptUrl,
-      flagReason: req.body?.flagReason,
+      bookingId: req.params.bookingId, messageId: req.params.messageId, user: req.user,
+      action: req.body?.action, paidReference: req.body?.paidReference,
+      receipt: req.file, flagReason: req.body?.flagReason,
     });
     return res.json(result);
-  } catch (error) { return sendErr(res, error, 'Unable to update QR payment request.'); }
+  } catch (error) { return sendChatError(res, error); }
+};
+
+export const readBookingChat = async (req, res) => {
+  try {
+    await markBookingChatRead({ bookingId: req.params.bookingId, user: req.user, messageIds: req.body?.messageIds });
+    return res.sendStatus(204);
+  } catch (error) { return sendChatError(res, error); }
+};
+
+export const downloadBookingChatAttachment = async (req, res) => {
+  try {
+    const file = await getBookingChatAttachment({ ...req.params, user: req.user });
+    return res.attachment(file.filename).set({
+      'Content-Type': file.contentType,
+      'Cache-Control': 'private, no-store',
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+      'X-Content-Type-Options': 'nosniff',
+    }).send(file.buffer);
+  } catch (error) { return sendChatError(res, error); }
 };
 
 export const requestMaskedCall = async (req, res) => {

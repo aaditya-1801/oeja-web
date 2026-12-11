@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import Notification from '../models/Notification.js';
 import { getIO } from '../sockets/index.js';
 import logger from '../utils/logger.js';
 
@@ -50,6 +52,21 @@ export const sendRekhaSmsUpdate = async ({ phone, bookingId, step, message }) =>
   return { sent: true, text };
 };
 
+export const notifyRekhaChatReady = async (booking) => {
+  if (!booking.meetingCodeVerifiedAt || !booking.visitStartedAt || !booking.bookedBy || !booking.helper) return;
+  const id = crypto.createHash('sha256').update(`rekha-chat-ready:${booking._id}`).digest('hex').slice(0, 24);
+  try {
+    const result = await Notification.updateOne({ _id: id }, { $setOnInsert: {
+      recipient: booking.bookedBy, type: 'RekhaChatReady', relatedId: booking._id,
+      createdAt: new Date(), updatedAt: new Date(),
+      message: 'Your Rekha visit has started. Open chat to contact your service person.',
+    } }, { upsert: true, timestamps: false });
+    if (result.upsertedCount) emitRekhaEvent({ userIds: [booking.bookedBy], event: 'notification', payload: {}, notifyOps: false });
+  } catch (error) {
+    logger.warn('Unable to record Rekha chat availability notification', { errorName: error.name });
+  }
+};
+
 export const notifyRekhaMilestone = async ({ booking, step, gps = null, extra = {} }) => {
   const payload = {
     bookingId: String(booking._id),
@@ -66,6 +83,7 @@ export const notifyRekhaMilestone = async ({ booking, step, gps = null, extra = 
     payload,
     notifyOps: true,
   });
+  if (step === 'met_patient' || step === 'in_progress') await notifyRekhaChatReady(booking);
   await sendRekhaSmsUpdate({
     phone: booking.patientSnapshot?.smsUpdatesPhone,
     bookingId: booking._id,

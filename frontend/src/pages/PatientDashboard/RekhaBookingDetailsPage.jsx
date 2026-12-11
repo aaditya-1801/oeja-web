@@ -5,17 +5,15 @@ import {
   CheckCircle2,
   Clock,
   FileCheck2,
-  MessageSquare,
   PhoneCall,
-  QrCode,
   Shield,
   Star,
   Users,
 } from 'lucide-react';
+import BookingChat from '../../components/rekha/BookingChat';
 import Sidebar from '../../components/common/Sidebar';
 import { loadRazorpaySdk, openRazorpayCheckout } from '../../utils/razorpay';
 import {
-  actOnRekhaQrPayment,
   cancelRekhaBooking,
   chooseRekhaShiftReplacement,
   completeRekhaShiftHandover,
@@ -23,11 +21,9 @@ import {
   createRekhaPaymentOrder,
   discoverRekhaWorkers,
   getRekhaBooking,
-  getRekhaBookingChat,
   getRekhaBookingTimeline,
   getRekhaMeetingCode,
   getRekhaPaymentStatus,
-  postRekhaBookingChat,
   requestRekhaMaskedCall,
   settleRekhaFinalBalance,
   submitRekhaRating,
@@ -67,8 +63,6 @@ export default function RekhaBookingDetailsPage() {
   const [booking, setBooking] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState(null);
   const [timeline, setTimeline] = useState(null);
-  const [chatMessages, setChatMessages] = useState([]);
-  const [chatInput, setChatInput] = useState('');
   const [maskedCallInfo, setMaskedCallInfo] = useState(null);
   const [replacementWorkers, setReplacementWorkers] = useState([]);
   const [selectedReplacementId, setSelectedReplacementId] = useState('');
@@ -106,9 +100,6 @@ export default function RekhaBookingDetailsPage() {
   const refreshLiveExtras = useCallback(async () => {
     if (typeof getRekhaBookingTimeline === 'function') {
       getRekhaBookingTimeline(bookingId).then(({ data }) => { if (mounted.current) setTimeline(data); }).catch(() => {});
-    }
-    if (typeof getRekhaBookingChat === 'function') {
-      getRekhaBookingChat(bookingId).then(({ data }) => { if (mounted.current) setChatMessages(data.messages || []); }).catch(() => {});
     }
   }, [bookingId]);
 
@@ -246,32 +237,6 @@ export default function RekhaBookingDetailsPage() {
       setCancelMessage('Booking cancelled and the reserved slot is being released. Refund execution is not available in this screen; contact support if a payment was captured.');
     } catch (cancelError) { setError(cancelError.response?.data?.message || 'Could not cancel this booking.'); }
     finally { if (mounted.current) setBusy(false); }
-  };
-
-  const sendChat = async (e) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
-    try {
-      const { data } = await postRekhaBookingChat(bookingId, { messageType: 'text', text: chatInput.trim() });
-      setChatMessages((cur) => [...cur, data.message]);
-      setChatInput('');
-    } catch (err) { setError(err.response?.data?.message || 'Could not send message.'); }
-  };
-
-  const handleQrAction = async (messageId, action) => {
-    try {
-      await actOnRekhaQrPayment(bookingId, messageId, {
-        action,
-        ...(action === 'approve' ? { paidReference: `UPI-${Date.now()}` } : {}),
-        ...(action === 'flag_fake_qr' ? { flagReason: 'Family flagged suspicious payee QR for Refund-First review' } : {}),
-      });
-      setNotice(action === 'flag_fake_qr'
-        ? 'Fake QR flagged! High-priority Refund-First ticket sent to Ops Safety Desk.'
-        : action === 'approve'
-          ? 'QR payment approved & recorded.'
-          : 'QR payment rejected.');
-      await refreshLiveExtras();
-    } catch (err) { setError(err.response?.data?.message || 'Could not update QR payment.'); }
   };
 
   const startMaskedCall = async () => {
@@ -520,48 +485,7 @@ export default function RekhaBookingDetailsPage() {
             )}
 
             {/* In-App Chat & Verified QR Payment Approval Card (Blueprint Slide 3 & 7) */}
-            {booking.status === 'confirmed' && (
-              <section className="rounded-2xl border bg-white p-5 shadow-sm md:p-7">
-                <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><MessageSquare size={18} className="text-blue-700" />In-app chat, QR approvals &amp; hospital slips</h2>
-                <p className="mt-1 text-xs text-slate-500">Always verify the Payee Name on every hospital/lab QR before paying. Never pay cash or transfer to a worker&apos;s personal account.</p>
-                <div className="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-4">
-                  {chatMessages.length === 0 ? (
-                    <p className="text-sm text-slate-500">No messages yet. Slips, lab reports, and hospital QRs will appear here.</p>
-                  ) : chatMessages.map((msg) => (
-                    <div key={msg._id} className="rounded-xl border bg-white p-3 text-sm">
-                      <div className="flex justify-between text-xs text-slate-500">
-                        <strong className="text-slate-800">{msg.senderName} ({msg.senderRole})</strong>
-                        <span>{new Date(msg.createdAt).toLocaleTimeString()}</span>
-                      </div>
-                      {msg.text && <p className="mt-1 text-slate-800">{msg.text}</p>}
-                      {msg.attachmentUrl && (
-                        <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-blue-700 underline">
-                          View {msg.messageType}: {msg.attachmentName || 'Attachment'}
-                        </a>
-                      )}
-                      {msg.messageType === 'qr_payment_request' && msg.qrPayment && (
-                        <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3">
-                          <p className="flex items-center gap-1.5 font-bold text-indigo-950"><QrCode size={15} />Payee: {msg.qrPayment.payeeName}</p>
-                          <p className="text-xs text-indigo-900">Amount: <strong>{money(msg.qrPayment.amountPaise)}</strong> · {msg.qrPayment.purpose} {msg.qrPayment.payeeVpa ? `· UPI: ${msg.qrPayment.payeeVpa}` : ''}</p>
-                          <p className="mt-1 text-xs font-semibold capitalize">Status: {msg.qrPayment.status.replaceAll('_', ' ')}</p>
-                          {msg.qrPayment.status === 'pending_approval' && (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              <button type="button" onClick={() => handleQrAction(msg._id, 'approve')} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white">Approve &amp; Pay Directly</button>
-                              <button type="button" onClick={() => handleQrAction(msg._id, 'reject')} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700">Reject</button>
-                              <button type="button" onClick={() => handleQrAction(msg._id, 'flag_fake_qr')} className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white">Flag Fake QR (Refund First)</button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <form onSubmit={sendChat} className="mt-3 flex gap-2">
-                  <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Message your Rekha Worker in-app…" className="flex-1 rounded-xl border p-2.5 text-sm" />
-                  <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white">Send</button>
-                </form>
-              </section>
-            )}
+            {(booking.status === 'confirmed' || booking.visitStartedAt) && <BookingChat key={bookingId} bookingId={bookingId} />}
 
             {/* Long Booking (>8 hr) Shift Handover Panel (Blueprint Slide 3 & 6) */}
             {booking.status === 'confirmed' && ((booking.expectedHours || 0) > 8 || (timeline?.shifts?.length > 0)) && (

@@ -40,6 +40,7 @@ export const validHospitalOperationalConfig = (data) => {
   if (config?.slotIntervalMinutes && (config.visitDurations || []).some((duration) => duration.minutes % config.slotIntervalMinutes !== 0)) return false;
   try { new Intl.DateTimeFormat('en-US', { timeZone: data.timeZone }).format(); } catch { return false; }
   if (data.rekhaEnabled !== true) return true;
+  if (data.partnerType && !['Hospital', 'Clinic'].includes(data.partnerType)) return false;
   if (!config?.slotIntervalMinutes || !config?.defaultSlotCapacity || !config?.visitDurations?.length || !departments.some((department) => department.enabled) || !data.opdHours.some((day) => day.intervals?.length)) return false;
   return true;
 };
@@ -69,7 +70,16 @@ export const getHospital = async (req, res) => {
 };
 
 export const listHospitalsForAdmin = async (_req, res) => {
-  try { res.json({ hospitals: await Hospital.find().sort({ updatedAt: -1 }).lean() }); }
+  try {
+    const hospitals = await Hospital.find().sort({ name: 1, _id: 1 }).lean();
+    res.set('Cache-Control', 'private, no-store').json({
+      hospitals: hospitals.map((hospital) => ({
+        ...hospital,
+        rekhaEligible: !hospital.partnerType || ['Hospital', 'Clinic'].includes(hospital.partnerType),
+        rekhaReady: validHospitalOperationalConfig({ ...hospital, rekhaEnabled: true }),
+      })),
+    });
+  }
   catch (error) { logger.error('listHospitalsForAdmin failed', { error }); res.status(500).json({ message: clientError(error) }); }
 };
 
@@ -96,6 +106,12 @@ export const updateHospital = async (req, res) => {
     const current = await Hospital.findById(req.params.hospitalId).select(privateHospitalFields);
     if (!current) return res.status(404).json({ message: 'Hospital not found' });
     const payload = { ...req.body };
+    if (Object.keys(payload).length === 1 && payload.rekhaEnabled === current.rekhaEnabled) {
+      return res.json({ hospital: safeHospital(current) });
+    }
+    if (payload.rekhaEnabled && current.partnerType && !['Hospital', 'Clinic'].includes(current.partnerType)) {
+      return res.status(400).json({ message: 'Only hospital and clinic facilities can offer Rekha visits.' });
+    }
     if (payload.location) payload.location = { type: 'Point', coordinates: [payload.location.longitude, payload.location.latitude] };
     const currentPlain = current.toObject();
     if (payload.address) payload.address = { ...currentPlain.address, ...payload.address };
@@ -119,8 +135,9 @@ export const updateHospital = async (req, res) => {
     if (Object.hasOwn(payload, 'rekhaEnabled') && wasEnabled !== payload.rekhaEnabled) events.push(makeHospitalAuditOutboxEvent({ adminActorId: req.user._id, action: payload.rekhaEnabled ? 'REKHA_ENABLED' : 'REKHA_DISABLED', requestId, changedFields: ['rekhaEnabled'] }));
     const filter = { _id: current._id };
     if (operationalChange) {
-      filter.bookingActivitySeq = current.bookingActivitySeq || 0;
-      filter.bookingReservations = { $size: 0 };
+      const sequence = current.bookingActivitySeq || 0;
+      filter.bookingActivitySeq = sequence || { $in: [0, null] };
+      filter.$or = [{ bookingReservations: { $size: 0 } }, { bookingReservations: null }];
     }
     // Keep the embedded durable outbox bounded so an audit sink outage cannot
     // grow a Hospital document without limit. The event and change remain one write.

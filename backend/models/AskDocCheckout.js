@@ -21,7 +21,7 @@ const schema = new mongoose.Schema({
   paymentUrl: String,
   paymentId: String,
   meeting: {
-    id: String, joinUrl: String, startUrl: String, password: String,
+    id: String, joinUrl: String, password: String,
   },
   lease: String,
   leaseUntil: Date,

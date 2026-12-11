@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import Joi from 'joi';
+import { effectiveApprovedServices } from '../services/rekhaServiceAccess.js';
 import Helper from '../models/Helper.js';
 import {
   createPrivateDocumentReadUrl,
@@ -7,6 +9,15 @@ import {
 import { getAuditRequestId, writeAdminAuditEvent } from '../services/adminAuditEvent.service.js';
 import { REKHA_SERVICE_TYPES } from '../constants/rekha.js';
 import logger from '../utils/logger.js';
+
+const servicesUpdateSchema = Joi.object({
+  approvedServices: Joi.array().items(Joi.string().valid(...REKHA_SERVICE_TYPES)).unique(),
+  expectedApprovedServices: Joi.array().items(Joi.string().valid(...REKHA_SERVICE_TYPES)).unique(),
+  trainingCompleted: Joi.boolean().strict(),
+  eShramVerified: Joi.boolean().strict(),
+  pmJayStatus: Joi.string().valid('not_enrolled', 'pending', 'enrolled'),
+}).or('approvedServices', 'trainingCompleted', 'eShramVerified', 'pmJayStatus')
+  .with('expectedApprovedServices', 'approvedServices').required();
 
 const invalidId = (id) => !mongoose.Types.ObjectId.isValid(id);
 
@@ -29,7 +40,7 @@ const presentHelper = (helper) => ({
   languages: helper.languages || [],
   skills: helper.skills || [],
   requestedServices: helper.requestedServices || ['hospital_visit'],
-  approvedServices: helper.approvedServices || [],
+  approvedServices: helper.verificationStatus === 'Approved' ? effectiveApprovedServices(helper) : [],
   trainingCompleted: Boolean(helper.trainingCompleted),
   isOnline: Boolean(helper.isOnline),
   ratingAvg: helper.ratingAvg || 0,
@@ -49,6 +60,7 @@ export const createAdminHelperHandlers = ({
   auditWriter = writeAdminAuditEvent,
   requestIdFor = getAuditRequestId,
   loggerImpl = logger,
+  transaction = (callback) => mongoose.connection.transaction(callback),
 } = {}) => {
   const listHelpersForReview = async (req, res) => {
     try {
@@ -117,6 +129,7 @@ export const createAdminHelperHandlers = ({
         reviewedAt: new Date(),
         rejectionReason: '',
         approvedServices: requestedApprovedServices,
+        approvedServicesExplicit: true,
       };
       if (req.body?.trainingCompleted !== undefined) {
         updateFields.trainingCompleted = Boolean(req.body.trainingCompleted);
@@ -150,26 +163,44 @@ export const createAdminHelperHandlers = ({
   const updateHelperApprovedServices = async (req, res) => {
     try {
       if (invalidId(req.params.helperId)) return res.status(400).json({ message: 'Invalid Helper ID.' });
-      const approvedServices = (req.body?.approvedServices || []).filter((svc) => REKHA_SERVICE_TYPES.includes(svc));
-      const updates = { approvedServices };
-      if (req.body?.trainingCompleted !== undefined) {
-        updates.trainingCompleted = Boolean(req.body.trainingCompleted);
-        if (updates.trainingCompleted) updates.trainingCompletedAt = new Date();
+      const { error, value } = servicesUpdateSchema.validate(req.body);
+      if (error) return res.status(400).json({ message: error.details[0].message });
+      const updates = {};
+      if (value.approvedServices) {
+        updates.approvedServices = value.approvedServices;
+        updates.approvedServicesExplicit = true;
       }
-      if (req.body?.eShramVerified !== undefined) {
-        updates['welfare.eShramVerified'] = Boolean(req.body.eShramVerified);
+      if (value.trainingCompleted !== undefined) {
+        updates.trainingCompleted = value.trainingCompleted;
+        updates.trainingCompletedAt = value.trainingCompleted ? new Date() : null;
       }
-      if (req.body?.pmJayStatus && ['not_enrolled', 'pending', 'enrolled'].includes(req.body.pmJayStatus)) {
-        updates['welfare.pmJayStatus'] = req.body.pmJayStatus;
-      }
-      const helper = await HelperModel.findByIdAndUpdate(
-        req.params.helperId,
-        { $set: updates },
-        { new: true, runValidators: true },
-      ).populate('user', 'firstName lastName email phone role');
-      if (!helper) return res.status(404).json({ message: 'Helper not found.' });
+      if (value.eShramVerified !== undefined) updates['welfare.eShramVerified'] = value.eShramVerified;
+      if (value.pmJayStatus) updates['welfare.pmJayStatus'] = value.pmJayStatus;
+      const helper = await transaction(async (session) => {
+        if (value.expectedApprovedServices) {
+          const current = await HelperModel.findOne({ _id: req.params.helperId, verificationStatus: 'Approved' }).session(session).lean();
+          if (!current) return null;
+          const previous = effectiveApprovedServices(current);
+          if (previous.length !== value.expectedApprovedServices.length
+              || !previous.every((service) => value.expectedApprovedServices.includes(service))) {
+            throw Object.assign(new Error('Worker service permissions changed. Refresh and try again.'), { status: 409 });
+          }
+        }
+        const updated = await HelperModel.findOneAndUpdate(
+          { _id: req.params.helperId, verificationStatus: 'Approved' },
+          { $set: updates }, { new: true, runValidators: true, session },
+        ).populate('user', 'firstName lastName email phone role');
+        if (!updated) return null;
+        await auditWriter({
+          adminActorId: req.user._id, helperId: updated._id,
+          action: 'HELPER_SERVICES_UPDATED', requestId: requestIdFor(req),
+        }, { session });
+        return updated;
+      });
+      if (!helper) return res.status(404).json({ message: 'Approved Rekha worker not found.' });
       return res.json({ helper: presentHelper(helper) });
     } catch (error) {
+      if (error.status === 409) return res.status(409).json({ message: error.message });
       loggerImpl.error('updateHelperApprovedServices failed', { helperId: req.params.helperId, error });
       return res.status(500).json({ message: 'Unable to update Helper services.' });
     }

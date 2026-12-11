@@ -1,3 +1,7 @@
+import User from '../models/User.js';
+import { canServeRekhaService } from '../services/rekhaServiceAccess.js';
+import Notification from '../models/Notification.js';
+import { rekhaChatMode } from '../services/rekhaChat.service.js';
 import Patient from '../models/Patient.js';
 import Helper from '../models/Helper.js';
 import { getAuthorizedPatientIds } from '../services/patientFamilyAccess.service.js';
@@ -132,13 +136,13 @@ export const createRekhaBooking = async (req, res) => {
         _id: req.body.selectedHelperId,
         verificationStatus: 'Approved',
       }).lean();
-      if (!selectedHelper) {
+      if (!selectedHelper || !await User.exists({ _id: selectedHelper.user, role: 'Helper', status: 'Approved', isActive: { $ne: false } })) {
         return res.status(400).json({ message: 'Selected Rekha worker is not verified or unavailable.' });
       }
       if (selectedHelper.breakUntil && new Date(selectedHelper.breakUntil) > new Date()) {
         return res.status(409).json({ message: 'Selected Rekha worker is on a mandatory 5-hour rest break. Please choose another worker.' });
       }
-      if (selectedHelper.approvedServices?.length > 0 && !selectedHelper.approvedServices.includes(serviceType)) {
+      if (!canServeRekhaService(selectedHelper, serviceType)) {
         return res.status(400).json({ message: 'Selected Rekha worker is not approved for this service type.' });
       }
     }
@@ -354,12 +358,22 @@ export const listMyRekhaBookings = async (req, res) => {
   try {
     const canTrackPatientIds = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canTrack' });
     const bookings = await RekhaBooking.find({ patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } })
-      .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode')
+      .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode +meetingCodeVerifiedAt')
       .populate('hospital', 'name address location timeZone gates')
       .populate({ path: 'helper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
       .populate({ path: 'selectedHelper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
       .sort({ createdAt: -1 }).lean();
-    res.json({ bookings: bookings.map(publicBooking) });
+    const own = bookings.filter((item) => String(item.bookedBy) === String(req.user._id));
+    const unread = await Notification.aggregate([
+      { $match: { recipient: req.user._id, type: 'RekhaChat', isRead: false, relatedId: { $in: own.map(({ _id }) => _id) } } },
+      { $group: { _id: '$relatedId', count: { $sum: 1 } } },
+    ]);
+    const byBooking = new Map(unread.map(({ _id, count }) => [String(_id), count]));
+    res.json({ bookings: bookings.map((item) => ({
+      ...publicBooking(item),
+      chatMode: String(item.bookedBy) === String(req.user._id) ? rekhaChatMode(item) : 'waiting',
+      chatUnreadCount: byBooking.get(String(item._id)) || 0,
+    })) });
   } catch (error) { logger.error('listMyRekhaBookings failed', { userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
 };
 
@@ -368,13 +382,16 @@ export const getMyRekhaBooking = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Booking not found.' });
     const canTrackPatientIds = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canTrack' });
     const booking = await RekhaBooking.findOne({ _id: req.params.bookingId, patient: { $in: canTrackPatientIds }, capacityReservationState: { $ne: 'reserving' } })
-      .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode')
+      .select('-meetingCode -paymentOrderReference -balancePaymentOrderReference -idempotencyKey -requestFingerprint -reservationLeaseUntil -reservedSlotKeys -capacityReservationState -reservationFailureCode +meetingCodeVerifiedAt')
       .populate('hospital', 'name address location timeZone gates')
       .populate({ path: 'helper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
       .populate({ path: 'selectedHelper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
       .lean();
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
-    res.json({ booking: publicBooking(booking) });
+    res.json({ booking: {
+      ...publicBooking(booking),
+      chatMode: String(booking.bookedBy) === String(req.user._id) ? rekhaChatMode(booking) : 'waiting',
+    } });
   } catch (error) { logger.error('getMyRekhaBooking failed', { bookingId: req.params.bookingId, userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
 };
 

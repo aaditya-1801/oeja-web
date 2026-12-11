@@ -6,7 +6,7 @@ import Appointment from '../models/Appointment.js';
 import Notification from '../models/Notification.js';
 import { AuthError } from '../src/modules/auth/otp.store.js';
 import { razorpayInstance } from './payment.service.js';
-import { createZoomMeeting } from './zoom.service.js';
+import { createZoomMeeting, hasZoomMeeting, isZoomUrl, zoomConfigured } from './zoom.service.js';
 import { sendEmailNotification } from './email.service.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js';
 import logger from '../utils/logger.js';
@@ -32,8 +32,7 @@ function callbackUrl() {
 
 export function askDocCheckoutAvailable() {
   const key = process.env.RAZORPAY_KEY_ID?.trim() || '';
-  return !!(razorpayInstance && callbackUrl() && process.env.ZOOM_ACCOUNT_ID &&
-    process.env.ZOOM_CLIENT_ID && process.env.ZOOM_CLIENT_SECRET &&
+  return !!(razorpayInstance && callbackUrl() && zoomConfigured() &&
     (key.startsWith('rzp_live_') || (key.startsWith('rzp_test_') && process.env.ASKDOC_ALLOW_RAZORPAY_TEST === 'true')));
 }
 
@@ -86,10 +85,10 @@ export async function checkoutView(checkout) {
   };
   if (checkout.status === 'awaiting_payment') view.paymentUrl = checkout.paymentUrl;
   if (checkout.status === 'confirmed') {
-    const appointment = await Appointment.findById(checkout._id).select('status meetingLink password');
+    const appointment = await Appointment.findById(checkout._id).select('mode status meetingId meetingLink password provider');
     if (appointment) {
       view.appointment = { id: String(appointment._id), status: appointment.status };
-      if (appointment.status === 'Accepted') {
+      if (appointment.status === 'Accepted' && hasZoomMeeting(appointment)) {
         view.appointment.meetingLink = appointment.meetingLink;
         view.appointment.password = appointment.password;
       }
@@ -267,14 +266,9 @@ export async function confirmCheckout(actor, { checkoutId, doctorId }) {
         throw failure(409, 'ASKDOC_DOCTOR_UNAVAILABLE', 'Payment was received, but the doctor is offline. Retry when they return or contact support with your reference.');
       }
       let meeting = claimed.meeting;
-      if (!meeting?.joinUrl) {
-        const created = await createZoomMeeting({ doctorName: claimed.doctorName, patientName: actor.name,
-          durationMinutes: VIDEO_MINUTES, allowFallback: false });
-        if (created.provider !== 'zoom' || !approvedUrl(created.joinUrl, ['zoom.us', 'zoom.com']) ||
-            !approvedUrl(created.startUrl, ['zoom.us', 'zoom.com'])) {
-          throw failure(503, 'ASKDOC_VIDEO_UNAVAILABLE', 'A video link couldn’t be created. Retry confirmation without paying again.');
-        }
-        meeting = { id: created.meetingId, joinUrl: created.joinUrl, startUrl: created.startUrl, password: created.password };
+      if (!isZoomUrl(meeting?.joinUrl) || !/^\d+$/.test(meeting?.id || '')) {
+        const created = await createZoomMeeting({ durationMinutes: VIDEO_MINUTES });
+        meeting = { id: created.meetingId, joinUrl: created.joinUrl, password: created.password };
         const write = await AskDocCheckout.updateOne({ _id: checkout._id, lease }, { $set: { meeting } });
         if (!write.matchedCount) return checkoutView(await AskDocCheckout.findById(checkout._id));
       }
@@ -284,7 +278,7 @@ export async function confirmCheckout(actor, { checkoutId, doctorId }) {
         timeSlot: now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
         status: 'Accepted', mode: 'Online', testName: 'AskDoc consultation', consultationFee: checkout.amount / 100,
         symptoms: checkout.symptoms, meetingId: meeting.id, meetingLink: meeting.joinUrl,
-        startUrl: meeting.startUrl, password: meeting.password, provider: 'zoom',
+        password: meeting.password, provider: 'zoom',
       } }, { upsert: true, new: true });
     }
 
@@ -295,7 +289,7 @@ export async function confirmCheckout(actor, { checkoutId, doctorId }) {
       await Promise.allSettled([
         Notification.create({ recipient: doctor.user._id, type: 'Appointment', relatedId: appointment._id, message })
           .then(() => sendRealTimeNotification(String(doctor.user._id), message)),
-        doctor.user.email ? sendEmailNotification(doctor.user.email, 'AskDoc consultation ready', `Start the visit at ${appointment.startUrl}`) : undefined,
+        doctor.user.email ? sendEmailNotification(doctor.user.email, 'AskDoc consultation ready', message) : undefined,
       ]);
     }
     return checkoutView(confirmed ?? await AskDocCheckout.findById(checkout._id));

@@ -16,7 +16,7 @@ const hospitalShape = {
     slotIntervalMinutes: Joi.number().integer().min(1).max(1440),
     defaultSlotCapacity: Joi.number().integer().min(1).max(10000),
     departmentCapacities: Joi.array().items(Joi.object({ departmentName: Joi.string().trim().custom((value, helpers) => value.toLowerCase() === SHARED_CAPACITY_DEPARTMENT_KEY ? helpers.error('any.invalid') : value).required(), capacity: Joi.number().integer().min(1).max(10000).required() })).max(100),
-    visitDurations: Joi.array().items(Joi.object({ code: Joi.string().valid('half_day', 'full_day').required(), label: Joi.string().trim().min(1).max(80).required(), minutes: Joi.number().integer().min(1).max(1440).required() })).min(1).max(2),
+    visitDurations: Joi.array().items(Joi.object({ code: Joi.string().valid('half_day', 'full_day').required(), label: Joi.string().trim().min(1).max(80).required(), minutes: Joi.number().integer().min(1).max(1440).required() })).max(2),
   }),
 };
 
@@ -24,7 +24,7 @@ export const createHospitalSchema = Joi.object({
   ...hospitalShape,
   address: Joi.object({ line1: Joi.string().trim().min(1).max(200).required(), line2: Joi.string().allow('').max(200), city: Joi.string().trim().min(1).max(100).required(), state: Joi.string().trim().min(1).max(100).required(), pinCode: Joi.string().trim().min(1).max(12).required(), country: Joi.string().trim().max(100) }).required(),
   location: Joi.object({ latitude: Joi.number().min(-90).max(90).required(), longitude: Joi.number().min(-180).max(180).required() }).required(),
-  bookingConfig: Joi.object({ slotIntervalMinutes: Joi.number().integer().min(1).max(1440).required(), defaultSlotCapacity: Joi.number().integer().min(1).max(10000).required(), departmentCapacities: hospitalShape.bookingConfig.extract('departmentCapacities').default([]), visitDurations: hospitalShape.bookingConfig.extract('visitDurations').required() }).required(),
+  bookingConfig: Joi.object({ slotIntervalMinutes: Joi.number().integer().min(1).max(1440).required(), defaultSlotCapacity: Joi.number().integer().min(1).max(10000).required(), departmentCapacities: hospitalShape.bookingConfig.extract('departmentCapacities').default([]), visitDurations: hospitalShape.bookingConfig.extract('visitDurations').min(1).required() }).required(),
 }).fork(['name', 'timeZone', 'departments', 'opdHours', 'gates', 'rekhaEnabled'], (schema) => schema.required()).unknown(false);
 export const updateHospitalSchema = Joi.object(hospitalShape).min(1).unknown(false);
 

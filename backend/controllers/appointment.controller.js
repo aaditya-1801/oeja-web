@@ -5,23 +5,20 @@ import Notification from '../models/Notification.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js';
 import { sendEmailNotification } from '../services/email.service.js';
 import { sendSms } from '../services/sms.service.js';
-import { createZoomMeeting } from '../services/zoom.service.js';
+import { createZoomMeeting, getZoomHostLink, hasZoomMeeting, zoomConfigured } from '../services/zoom.service.js';
 import logger from '../utils/logger.js';
-import { bookingDates, dayStartUtc, dayEndUtc, slotsForDate } from '../utils/appointmentSlots.js';
+import { appointmentSlotStart, bookingDates, dayStartUtc, dayEndUtc, overlapsAppointment, slotMinutes, slotsForDate } from '../utils/appointmentSlots.js';
+
+import { appointmentPricing } from '../utils/appointmentPricing.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
 
-const buildAppointmentStartTime = (dateValue, timeSlot) => {
-  const date = new Date(dateValue);
-  if (Number.isNaN(date.getTime())) return null;
-
-  if (typeof timeSlot === 'string' && /^\d{2}:\d{2}$/.test(timeSlot)) {
-    const [hours, minutes] = timeSlot.split(':').map(Number);
-    date.setHours(hours, minutes, 0, 0);
-  }
-
-  return date.toISOString();
+const validId = (id) => /^[a-f\d]{24}$/i.test(id);
+const publicAppointment = (appointment) => {
+  const { startUrl, zoomProvisioningUntil, meetingLink, password, ...details } = appointment.toObject();
+  const videoReady = details.mode === 'Online' && details.status === 'Accepted' && hasZoomMeeting(appointment);
+  return { ...details, videoReady, meetingLink: videoReady ? meetingLink : '', password: videoReady ? password : '' };
 };
 
 // @desc    Book a new appointment
@@ -31,8 +28,11 @@ export const bookAppointment = async (req, res) => {
   try {
     // FIX: Accept both 'doctor' and 'doctorId' to match the frontend payload perfectly
     const doctorId = req.body.doctorId || req.body.doctor;
-    const { timeSlot, testName } = req.body;
+    const { timeSlot, testName, durationMinutes = 5, expectedFee } = req.body;
     const mode = req.body.mode || 'Offline';
+    if (mode === 'Online' && !zoomConfigured()) {
+      return res.status(503).json({ code: 'ZOOM_UNAVAILABLE', message: 'Online booking is temporarily unavailable. Please try again later.' });
+    }
     const dateStr = new Date(req.body.date).toISOString().slice(0, 10);
     const date = dayStartUtc(dateStr); // the calendar day, stored as UTC midnight
 
@@ -41,7 +41,7 @@ export const bookAppointment = async (req, res) => {
       return res.status(404).json({ message: 'Patient profile not found' });
     }
 
-    const doctor = await Doctor.findById(doctorId);
+    const doctor = await Doctor.findOne({ _id: doctorId, verificationStatus: 'Approved', isVerified: true });
     if (!doctor) {
       return res.status(404).json({ message: 'Doctor not found' });
     }
@@ -55,13 +55,22 @@ export const bookAppointment = async (req, res) => {
       return res.status(400).json({ message: `This doctor does not offer ${mode.toLowerCase()} appointments.` });
     }
 
+    const step = slotMinutes(doctor);
+    const price = appointmentPricing(doctor, step).find((option) => option.durationMinutes === durationMinutes);
+    if (!price || (expectedFee !== undefined && price.totalFee !== expectedFee)) {
+      return res.status(409).json({
+        code: 'APPOINTMENT_PRICING_CHANGED',
+        message: 'The consultation duration or price changed. Refresh availability and review the new options.',
+      });
+    }
+
     // Booked slots are read from the db for that day; the slot must be one the doctor actually offers.
     const sameDay = await Appointment.find({
       doctor: doctorId,
       date: { $gte: date, $lt: dayEndUtc(dateStr) },
       status: { $in: ['Scheduled', 'Accepted'] },
-    }).select('timeSlot');
-    if (sameDay.some((a) => a.timeSlot === timeSlot)) {
+    }).select('timeSlot durationMinutes');
+    if (overlapsAppointment(timeSlot, step, sameDay, step)) {
       return res.status(400).json({ message: 'This time slot is already booked.' });
     }
     if (!slotsForDate(doctor, dateStr).includes(timeSlot)) {
@@ -74,7 +83,11 @@ export const bookAppointment = async (req, res) => {
       date,
       timeSlot,
       mode,
-      testName
+      testName,
+      durationMinutes,
+      consultationFee: price.totalFee,
+      baseConsultationFee: price.baseFee,
+      additionalConsultationFee: price.additionalFee,
     });
 
     res.status(201).json(appointment);
@@ -108,7 +121,7 @@ export const getPatientAppointments = async (req, res) => {
       })
       .sort({ date: 1, timeSlot: 1 });
 
-    res.json(appointments);
+    res.set('Cache-Control', 'private, no-store').json(appointments.map(publicAppointment));
   } catch (error) {
     logger.error('getPatientAppointments failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
@@ -135,7 +148,7 @@ export const getDoctorAppointments = async (req, res) => {
       })
       .sort({ date: 1, timeSlot: 1 });
 
-    res.json(appointments);
+    res.set('Cache-Control', 'private, no-store').json(appointments.map(publicAppointment));
   } catch (error) {
     logger.error('getDoctorAppointments failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
@@ -146,134 +159,97 @@ export const getDoctorAppointments = async (req, res) => {
 // @route   PUT /api/appointments/:id/status
 // @access  Private (Doctor only)
 export const updateAppointmentStatus = async (req, res) => {
+  let lease;
   try {
     const { status } = req.body;
+    if (!validId(req.params.id)) return res.status(404).json({ message: 'Appointment not found' });
+    const doctor = await Doctor.findOne({ user: req.user._id }).select('slotDuration user');
+    if (!doctor) return res.status(404).json({ message: 'Doctor profile not found' });
 
-    const appointment = await Appointment.findById(req.params.id)
-      .populate({
-        path:    'patient',
-        populate: { path: 'user', select: '_id email firstName lastName phone' }
-      })
-      .populate({
-        path:   'doctor',
-        select: 'specialization user',
-        populate: { path: 'user', select: 'firstName lastName phone email' },
-      });
+    const appointment = await Appointment.findOne({ _id: req.params.id, doctor: doctor._id })
+      .populate({ path: 'patient', populate: { path: 'user', select: '_id email phone' } });
+    if (!appointment) return res.status(404).json({ message: 'Appointment not found' });
 
-    if (!appointment) {
-      return res.status(404).json({ message: 'Appointment not found' });
-    }
-
-    const previousStatus = appointment.status;
-    if (previousStatus === status) {
-      return res.status(200).json({
-        message: `Appointment is already marked as ${status}.`,
-        appointment,
-      });
-    }
-
-    const isAcceptTransition = status === 'Accepted' && previousStatus !== 'Accepted';
-
-    // 1. Update Database Status
-    appointment.status = status;
-
-    if (isAcceptTransition && !appointment.meetingLink) {
-      const doctorName  = appointment.doctor?.user
-        ? `Dr. ${appointment.doctor.user.firstName} ${appointment.doctor.user.lastName}`
-        : 'Doctor';
-      const patientName = appointment.patient?.user
-        ? `${appointment.patient.user.firstName} ${appointment.patient.user.lastName || ''}`.trim()
-        : 'Patient';
-
-      const meeting = await createZoomMeeting({
-        doctorName,
-        patientName,
-        startTime: buildAppointmentStartTime(appointment.date, appointment.timeSlot),
-      });
-
-      appointment.meetingId   = meeting.meetingId;
-      appointment.meetingLink = meeting.joinUrl;
-      appointment.startUrl    = meeting.startUrl;
-      appointment.password    = meeting.password;
-      appointment.provider    = meeting.provider;
-    }
-
-    await appointment.save();
-
-    const baseMessage  = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.`;
-    const zoomDetails  = status === 'Accepted' && appointment.meetingLink
-      ? ` Join via Zoom: ${appointment.meetingLink}${appointment.password ? ` | Password: ${appointment.password}` : ''}`
-      : '';
-    const message      = `${baseMessage}${zoomDetails}`;
-
-    const doctorZoomLink  = appointment.startUrl || appointment.meetingLink;
-    const doctorMessage   = `You accepted an appointment for ${appointment.testName || 'Consultation'}.${doctorZoomLink ? ` Zoom link: ${doctorZoomLink}` : ''}${appointment.password ? ` | Password: ${appointment.password}` : ''}`;
-
-    // 2. Create In-App Notification
-    await Notification.create({
-      recipient: appointment.patient.user._id,
-      message,
-      type: 'Appointment',
-      relatedId: appointment._id,
+    const provision = status === 'Accepted' && appointment.mode === 'Online' && !hasZoomMeeting(appointment);
+    const response = () => res.set('Cache-Control', 'private, no-store').json({
+      message: `Appointment ${status}.`, appointment: publicAppointment(appointment),
     });
-
-    // 3. Emit Real-time Socket Event
-    if (appointment.patient.user._id) {
-      // sendRealTimeNotification is now safe and handles its own errors internally.
-      sendRealTimeNotification(appointment.patient.user._id.toString(), message);
+    if (appointment.status === status && !provision) return response();
+    if (status === 'Accepted' && !['Scheduled', 'Accepted'].includes(appointment.status)) {
+      return res.status(409).json({ message: 'This appointment can no longer be accepted.' });
     }
-
-    if (isAcceptTransition && appointment.doctor?.user?._id) {
-      await Notification.create({
-        recipient: appointment.doctor.user._id,
-        message:   doctorMessage,
-        type:      'Appointment',
-        relatedId: appointment._id,
-      });
-
-      sendRealTimeNotification(appointment.doctor.user._id.toString(), doctorMessage);
-    }
-
-    // 4. SAFE Email Handling — email failures must not fail the entire status update.
-    try {
-      if (appointment.patient.user.email) {
-        await sendEmailNotification(
-          appointment.patient.user.email,
-          'Appointment Status Update - OejaSwasthSetu',
-          message
-        );
+    const selector = { _id: appointment._id, doctor: doctor._id, status: appointment.status };
+    const update = { status };
+    if (provision) {
+      const startTime = appointmentSlotStart(appointment.date, appointment.timeSlot);
+      if (!startTime) return res.status(409).json({ message: 'This appointment has an invalid time slot.' });
+      const holdUntil = new Date(Date.now() + 60_000);
+      // An accepted legacy booking can be repaired without changing its status.
+      // Match its previous meeting fields so a competing repair cannot recreate it.
+      if (appointment.status === 'Accepted') {
+        selector.meetingId = appointment.meetingId || { $in: ['', null] };
+        selector.meetingLink = appointment.meetingLink || { $in: ['', null] };
       }
-    } catch (emailErr) {
-      logger.warn('Appointment email notification failed — status update still saved', {
-        appointmentId: appointment._id,
-        error: emailErr,
-      });
+      const claim = await Appointment.updateOne({
+        ...selector, $or: [{ zoomProvisioningUntil: null }, { zoomProvisioningUntil: { $lte: new Date() } }],
+      }, { $set: { zoomProvisioningUntil: holdUntil } }, { timestamps: false });
+      if (!claim.matchedCount) return res.status(409).json({ message: 'The video meeting is already being prepared. Refresh shortly.' });
+      lease = { _id: appointment._id, zoomProvisioningUntil: holdUntil };
+      selector.zoomProvisioningUntil = holdUntil;
+      const meeting = await createZoomMeeting({ startTime, durationMinutes: appointment.durationMinutes ?? slotMinutes(doctor) });
+      Object.assign(update, { meetingId: meeting.meetingId, meetingLink: meeting.joinUrl, password: meeting.password, provider: meeting.provider });
     }
+    const saved = await Appointment.updateOne(selector, { $set: update, $unset: { zoomProvisioningUntil: '' } });
+    if (!saved.matchedCount) return res.status(409).json({ message: 'The appointment changed. Refresh and try again.' });
+    lease = undefined;
+    appointment.set(update);
 
-    // 5. SAFE SMS Handling for registered users (phone on User profile)
-    try {
-      const patientPhone = appointment.patient?.user?.phone;
-      if (patientPhone) {
-        await sendSms(patientPhone, message);
-      }
-    } catch (smsErr) {
-      logger.warn('Appointment SMS notification failed — status update still saved', {
-        appointmentId: appointment._id,
-        error: smsErr,
-      });
+    const message = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.` +
+      (status === 'Accepted' && appointment.mode === 'Online' ? ' Open your appointment in Oeja to join Zoom.' : '');
+    const patient = appointment.patient?.user;
+    const notify = async (recipient, text) => {
+      await Notification.create({ recipient, message: text, type: 'Appointment', relatedId: appointment._id });
+      sendRealTimeNotification(String(recipient), text);
+    };
+    const results = await Promise.allSettled([
+      patient?._id && notify(patient._id, message),
+      patient?.email && sendEmailNotification(patient.email, 'Appointment Status Update - OejaSwasthSetu', message),
+      patient?.phone && sendSms(patient.phone, message),
+      status === 'Accepted' && notify(req.user._id, 'Your appointment was accepted. Open your schedule for details.'),
+    ]);
+    if (results.some((result) => result.status === 'rejected')) {
+      logger.warn('Appointment notification delivery failed', { appointmentId: appointment._id });
     }
-
-    res.json({
-      message:     `Appointment ${status} and notifications saved.`,
-      appointment
-    });
-
+    return response();
   } catch (error) {
-    logger.error('updateAppointmentStatus failed', {
-      appointmentId: req.params.id,
-      userId:        req.user?._id,
-      error,
-    });
-    res.status(500).json({ message: clientMessage(error) });
+    if (error.code === 'ZOOM_UNAVAILABLE') return res.status(503).json({ code: error.code, message: error.message });
+    logger.error('updateAppointmentStatus failed', { appointmentId: req.params.id, errorName: error.name, code: error.code });
+    return res.status(500).json({ message: 'Could not update the appointment.' });
+  } finally {
+    if (lease) await Appointment.updateOne(lease, { $unset: { zoomProvisioningUntil: '' } }, { timestamps: false })
+      .catch(() => logger.warn('Appointment video reservation could not be released', { appointmentId: req.params.id }));
+  }
+};
+
+export const getAppointmentHostLink = async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    if (!validId(req.params.id)) return res.status(404).json({ message: 'Appointment not found' });
+    const doctor = await Doctor.findOne({ user: req.user._id }).select('_id');
+    const filter = { _id: req.params.id, doctor: doctor?._id };
+    const appointment = doctor && await Appointment.findOne(filter);
+    if (!appointment) return res.status(404).json({ message: 'Appointment not found' });
+    if (appointment.mode !== 'Online' || appointment.status !== 'Accepted' || !hasZoomMeeting(appointment)) {
+      return res.status(409).json({ message: 'A confirmed Zoom meeting is required for this appointment.' });
+    }
+    const url = await getZoomHostLink(appointment.meetingId);
+    if (!await Appointment.exists({ ...filter, status: 'Accepted', meetingId: appointment.meetingId })) {
+      return res.status(409).json({ message: 'The appointment changed. Refresh and try again.' });
+    }
+    return res.json({ url });
+  } catch (error) {
+    if (error.code === 'ZOOM_UNAVAILABLE') return res.status(503).json({ code: error.code, message: error.message });
+    logger.error('getAppointmentHostLink failed', { errorName: error.name });
+    return res.status(500).json({ message: 'Could not start the video consultation.' });
   }
 };

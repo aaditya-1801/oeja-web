@@ -46,7 +46,7 @@ const AdminHelperReview = () => {
 
   const selectHelper = (helper) => {
     setSelected(helper);
-    setApprovedServices(helper.approvedServices?.length ? helper.approvedServices : (helper.requestedServices?.length ? helper.requestedServices : ['hospital_visit']));
+    setApprovedServices(helper.verificationStatus === 'Approved' ? (helper.approvedServices || []) : (helper.requestedServices?.length ? helper.requestedServices : ['hospital_visit']));
     setTrainingCompleted(Boolean(helper.trainingCompleted));
     setHeroReason(helper.heroReason || '');
     setError('');
@@ -76,6 +76,10 @@ const AdminHelperReview = () => {
 
   const review = async (action) => {
     if (!selected) return;
+    if (action === 'approve' && !approvedServices.length) {
+      setError('Choose at least one service when approving a worker.');
+      return;
+    }
     if (action === 'reject' && !reason.trim()) {
       setError('Enter a rejection reason before rejecting this application.');
       return;

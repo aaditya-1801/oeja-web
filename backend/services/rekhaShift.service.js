@@ -1,9 +1,20 @@
+import User from '../models/User.js';
+import { canServeRekhaService } from './rekhaServiceAccess.js';
 import RekhaBooking from '../models/RekhaBooking.js';
 import RekhaShift from '../models/RekhaShift.js';
 import Helper from '../models/Helper.js';
 import { getCurrentPricingConfig, getEffectiveHourlyConfig } from './rekhaPricing.service.js';
 import { recordVisitStepDirect } from './visitStep.service.js';
 import { emitRekhaEvent } from './rekhaNotification.service.js';
+
+const eligibleReplacement = async (helperId, serviceType) => {
+  const helper = await Helper.findOne({ _id: helperId, verificationStatus: 'Approved' }).lean();
+  if (!canServeRekhaService(helper, serviceType)
+      || !await User.exists({ _id: helper.user, role: 'Helper', status: 'Approved', isActive: { $ne: false } })) {
+    throw Object.assign(new Error('The replacement worker is unavailable or lacks approval for this service.'), { status: 409 });
+  }
+  return helper;
+};
 
 export const getBookingShifts = async (bookingId) => RekhaShift.find({ booking: bookingId })
   .populate({ path: 'helper', select: 'user locality gender ratingAvg isOejaHero', populate: { path: 'user', select: 'firstName lastName' } })
@@ -51,8 +62,7 @@ export const selectReplacementWorker = async ({
     throw Object.assign(new Error('Replacement worker must be a different Rekha worker while Worker A takes a 5-hour break.'), { status: 400 });
   }
 
-  const replacement = await Helper.findOne({ _id: replacementHelperId, verificationStatus: 'Approved' }).lean();
-  if (!replacement) throw Object.assign(new Error('Selected replacement worker is not verified.'), { status: 400 });
+  const replacement = await eligibleReplacement(replacementHelperId, booking.serviceType);
   if (replacement.breakUntil && new Date(replacement.breakUntil) > now) {
     throw Object.assign(new Error('Selected replacement worker is currently on a mandatory 5-hour break.'), { status: 409 });
   }
@@ -99,6 +109,9 @@ export const startBedsideHandoverOverlap = async ({
   if (!shift) {
     throw Object.assign(new Error('No pending shift handover found for this replacement worker.'), { status: 404 });
   }
+  const booking = await RekhaBooking.findById(bookingId).select('serviceType status').lean();
+  if (!booking || booking.status !== 'confirmed') throw Object.assign(new Error('Active confirmed booking not found.'), { status: 404 });
+  await eligibleReplacement(helperId, booking.serviceType);
   const currentConfig = await getCurrentPricingConfig().catch(() => null);
   const hc = getEffectiveHourlyConfig(currentConfig);
   const overlapMs = (hc.handoverOverlapMinutes || 5) * 60_000;
@@ -181,6 +194,7 @@ export const completeShiftHandover = async ({
     }
   }
 
+  if (shift.replacementHelper) await eligibleReplacement(shift.replacementHelper, booking.serviceType);
   shift.status = 'handed_over';
   shift.endedAt = now;
   shift.handover.handoverCompletedAt = now;

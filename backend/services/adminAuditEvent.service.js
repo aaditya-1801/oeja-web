@@ -16,8 +16,14 @@ export const getAuditRequestId = (req) => {
 export const createAdminAuditEventWriter = ({ AuditEventModel = AdminAuditEvent } = {}) => async ({
   adminActorId,
   helperId,
+  targetUserId,
   action,
   requestId,
-}) => AuditEventModel.create({ adminActorId, helperId, action, requestId });
+}, { session } = {}) => {
+  const event = { adminActorId, ...(helperId && { helperId }), ...(targetUserId && { targetUserId }), action, requestId };
+  if (!session) return AuditEventModel.create(event);
+  const [saved] = await AuditEventModel.create([event], { session });
+  return saved;
+};
 
 export const writeAdminAuditEvent = createAdminAuditEventWriter();

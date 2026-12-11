@@ -1,130 +1,94 @@
 import axios from 'axios';
 import logger from '../utils/logger.js';
 
-let tokenCache = {
-  accessToken: null,
-  expiresAt: 0,
+const configuredValue = (key) => {
+  const value = process.env[key]?.trim();
+  return value && !/^(your[-_ ]|replace[-_ ]|placeholder|changeme|<)/i.test(value) ? value : '';
 };
+const credentials = () => ({
+  accountId: configuredValue('ZOOM_ACCOUNT_ID'),
+  clientId: configuredValue('ZOOM_CLIENT_ID'),
+  clientSecret: configuredValue('ZOOM_CLIENT_SECRET'),
+  host: configuredValue('ZOOM_USER_ID'),
+});
 
-/**
- * Fetches a Zoom OAuth access token using the Server-to-Server OAuth flow.
- * Caches the token and only refreshes it 60 seconds before expiry.
- * Throws if credentials are missing or if the Zoom token endpoint returns an error.
- */
-const getZoomAccessToken = async () => {
-  const now = Date.now();
-  if (tokenCache.accessToken && now < tokenCache.expiresAt - 60_000) {
-    return tokenCache.accessToken;
-  }
+export const zoomConfigured = () => Object.values(credentials()).every(Boolean);
 
-  const accountId    = process.env.ZOOM_ACCOUNT_ID;
-  const clientId     = process.env.ZOOM_CLIENT_ID;
-  const clientSecret = process.env.ZOOM_CLIENT_SECRET;
-
-  if (!accountId || !clientId || !clientSecret) {
-    throw new Error('Zoom credentials are missing. Set ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID and ZOOM_CLIENT_SECRET.');
-  }
-
-  const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-
+export function isZoomUrl(value) {
   try {
-    const tokenUrl = `https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(accountId)}`;
-    const response = await axios.post(tokenUrl, null, {
-      headers: { Authorization: `Basic ${basicAuth}` },
-      timeout: 15_000,
-    });
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      ['zoom.us', 'zoom.com'].some((domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`));
+  } catch { return false; }
+}
 
-    tokenCache = {
-      accessToken: response.data.access_token,
-      expiresAt:   now + (response.data.expires_in || 3600) * 1000,
-    };
+export const hasZoomMeeting = (appointment) => appointment?.provider === 'zoom' &&
+  /^\d+$/.test(appointment.meetingId || '') && isZoomUrl(appointment.meetingLink);
 
-    return tokenCache.accessToken;
-  } catch (error) {
-    // Log the Zoom token error before re-throwing so it appears in server logs
-    // even when createZoomMeeting catches and falls back to a mock meeting.
-    const zoomMessage = error.response?.data?.message || error.message;
-    logger.error('Failed to obtain Zoom access token', { error: { message: zoomMessage } });
-    throw error;
+const unavailable = () => Object.assign(new Error('Zoom video is unavailable. Please try again shortly.'), {
+  status: 503, code: 'ZOOM_UNAVAILABLE',
+});
+
+let token;
+let tokenRequest;
+
+async function getAccessToken() {
+  if (!zoomConfigured()) throw unavailable();
+  if (token?.expiresAt > Date.now() + 60_000) return token.value;
+  if (!tokenRequest) {
+    const { accountId, clientId, clientSecret } = credentials();
+    tokenRequest = axios.post('https://zoom.us/oauth/token', null, {
+      params: { grant_type: 'account_credentials', account_id: accountId },
+      auth: { username: clientId, password: clientSecret },
+      timeout: 10_000,
+    }).then(({ data }) => {
+      if (typeof data?.access_token !== 'string' || !data.access_token) throw unavailable();
+      token = { value: data.access_token, expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000 };
+      return token.value;
+    }).finally(() => { tokenRequest = undefined; });
   }
-};
+  return tokenRequest;
+}
 
-const buildStartTimeIso = (startTime) => {
-  if (!startTime) {
-    return new Date(Date.now() + 5 * 60 * 1000).toISOString();
-  }
-
-  const parsed = new Date(startTime);
-  if (Number.isNaN(parsed.getTime())) {
-    return new Date(Date.now() + 5 * 60 * 1000).toISOString();
-  }
-
-  return parsed.toISOString();
-};
-
-export const createZoomMeeting = async ({
-  doctorName,
-  patientName,
-  startTime,
-  durationMinutes = 30,
-  allowFallback = true,
-}) => {
+async function zoomRequest(operation, method, path, data) {
   try {
-    const accessToken = await getZoomAccessToken();
-    const zoomUserId  = process.env.ZOOM_USER_ID || 'me';
-    const timezone    = process.env.ZOOM_TIMEZONE || 'Asia/Kolkata';
-
-    const payload = {
-      topic:      `OejaSwasthSetu Consult: ${doctorName} & ${patientName}`,
-      type:       2,
-      start_time: buildStartTimeIso(startTime),
-      duration:   Number(durationMinutes) || 30,
-      timezone,
-      agenda:     `Consultation between ${doctorName} and ${patientName}`,
-      settings: {
-        waiting_room:       true,
-        join_before_host:   false,
-        participant_video:  true,
-        host_video:         true,
-      },
-    };
-
-    const response = await axios.post(
-      `https://api.zoom.us/v2/users/${encodeURIComponent(zoomUserId)}/meetings`,
-      payload,
-      {
-        headers: {
-          Authorization:  `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 20_000,
-      },
-    );
-
-    return {
-      meetingId: String(response.data.id),
-      joinUrl:   response.data.join_url,
-      startUrl:  response.data.start_url,
-      password:  response.data.password || '',
-      provider:  'zoom',
-    };
+    const accessToken = await getAccessToken();
+    const config = { method, url: `https://api.zoom.us/v2${path}`, data, timeout: 15_000,
+      headers: { Authorization: `Bearer ${accessToken}` } };
+    try {
+      return (await axios(config)).data;
+    } catch (error) {
+      if (error.response?.status !== 401) throw error;
+      // Zoom rejected the request before processing it. Refresh the credential once.
+      if (token?.value === accessToken) token = undefined;
+      config.headers.Authorization = `Bearer ${await getAccessToken()}`;
+      return (await axios(config)).data;
+    }
   } catch (error) {
-    const zoomMessage = error.response?.data?.message || error.message;
-    if (!allowFallback) throw new Error('Zoom meeting could not be created.');
-    // Warn (not error) because the fallback keeps the application flow functional.
-    logger.warn('Zoom meeting creation failed — falling back to mock meeting', {
-      reason: zoomMessage,
-    });
-
-    // Generate a fallback mock Zoom meeting to keep the application flow functional
-    const mockId       = Math.floor(1000000000 + Math.random() * 9000000000).toString();
-    const mockPassword = Math.random().toString(36).substring(2, 8).toUpperCase();
-    return {
-      meetingId: mockId,
-      joinUrl:   `https://us04web.zoom.us/j/${mockId}?pwd=${mockPassword}`,
-      startUrl:  `https://us04web.zoom.us/s/${mockId}?pwd=${mockPassword}`,
-      password:  mockPassword,
-      provider:  'mock-zoom',
-    };
+    logger.warn('Zoom request unavailable', { operation, status: error.response?.status });
+    throw unavailable();
   }
-};
+}
+
+export async function createZoomMeeting({ startTime = new Date(), durationMinutes = 30 } = {}) {
+  const start = new Date(startTime);
+  if (!Number.isFinite(start.getTime())) throw unavailable();
+  const response = await zoomRequest('create meeting', 'POST', `/users/${encodeURIComponent(credentials().host)}/meetings`, {
+    topic: 'Oeja SwasthSetu video consultation',
+    type: 2,
+    start_time: start.toISOString(),
+    duration: durationMinutes,
+    timezone: 'UTC',
+    settings: { waiting_room: true, join_before_host: false, participant_video: true, host_video: true, auto_recording: 'none', use_pmi: false },
+  });
+  const meetingId = String(response?.id ?? '');
+  if (!/^\d+$/.test(meetingId) || !isZoomUrl(response?.join_url)) throw unavailable();
+  return { meetingId, joinUrl: response.join_url, password: response.password || '', provider: 'zoom' };
+}
+
+export async function getZoomHostLink(meetingId) {
+  if (!/^\d+$/.test(meetingId)) throw unavailable();
+  const response = await zoomRequest('get meeting host link', 'GET', `/meetings/${meetingId}`);
+  if (!isZoomUrl(response?.start_url)) throw unavailable();
+  return response.start_url;
+}

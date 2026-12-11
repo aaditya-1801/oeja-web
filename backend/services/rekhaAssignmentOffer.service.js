@@ -1,3 +1,4 @@
+import { canServeRekhaService } from './rekhaServiceAccess.js';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import Helper from '../models/Helper.js';
@@ -45,16 +46,16 @@ export const createRekhaAssignmentOfferService = ({
     booking: bookingId, state: 'captured', captureState: 'captured',
   }).session(session).lean();
 
-  const activeHelperIds = async (excludedIds, session) => {
+  const activeHelperIds = async (excludedIds, serviceType, session) => {
     const helpers = await helperModel.find({
       verificationStatus: 'Approved', _id: { $nin: excludedIds },
-    }).select('_id user createdAt').sort({ createdAt: 1, _id: 1 }).session(session).lean();
+    }).select('_id user approvedServices approvedServicesExplicit createdAt').sort({ createdAt: 1, _id: 1 }).session(session).lean();
     if (!helpers.length) return [];
     const activeUsers = await userModel.find({
-      _id: { $in: helpers.map(({ user }) => user) }, role: 'Helper', isActive: { $ne: false },
+      _id: { $in: helpers.map(({ user }) => user) }, role: 'Helper', status: 'Approved', isActive: { $ne: false },
     }).select('_id').session(session).lean();
     const activeIds = new Set(activeUsers.map(({ _id }) => _id.toString()));
-    return helpers.filter((helper) => activeIds.has(helper.user?.toString()));
+    return helpers.filter((helper) => activeIds.has(helper.user?.toString()) && canServeRekhaService(helper, serviceType));
   };
 
   const queueForRetry = async (booking, session, at) => bookingModel.updateOne({
@@ -119,18 +120,19 @@ export const createRekhaAssignmentOfferService = ({
       const preferred = await helperModel.findOne({
         _id: booking.selectedHelper,
         verificationStatus: 'Approved',
-      }).select('_id user').session(session).lean();
-      if (preferred) {
+      }).select('_id user approvedServices approvedServicesExplicit').session(session).lean();
+      if (canServeRekhaService(preferred, booking.serviceType)) {
         const activeUser = await userModel.findOne({
           _id: preferred.user,
           role: 'Helper',
+          status: 'Approved',
           isActive: { $ne: false },
         }).select('_id').session(session).lean();
         if (activeUser) nextHelper = preferred;
       }
     }
     if (!nextHelper) {
-      const candidates = await activeHelperIds(excluded, session);
+      const candidates = await activeHelperIds(excluded, booking.serviceType, session);
       nextHelper = candidates[0];
     }
     if (!nextHelper) {
@@ -195,13 +197,13 @@ export const createRekhaAssignmentOfferService = ({
   const assertHelperEligible = async (helperId, session) => {
     const helper = await helperModel.findOne({ _id: helperId, verificationStatus: 'Approved' }).session(session).lean();
     if (!helper) throw assignmentConflict('Only an approved Helper may respond to an assignment offer.');
-    const user = await userModel.findOne({ _id: helper.user, role: 'Helper', isActive: { $ne: false } }).select('_id').session(session).lean();
+    const user = await userModel.findOne({ _id: helper.user, role: 'Helper', status: 'Approved', isActive: { $ne: false } }).select('_id').session(session).lean();
     if (!user) throw assignmentConflict('This Helper account is not active.');
     return helper;
   };
 
   const acceptOffer = async ({ bookingId, helperId, actorUserId, requestId }) => transaction(async (session) => {
-    await assertHelperEligible(helperId, session);
+    const helper = await assertHelperEligible(helperId, session);
     const acceptedAt = now();
     const booking = await bookingModel.findOne({
       _id: bookingId, status: 'confirmed', capacityReservationState: 'held', helper: null,
@@ -222,6 +224,11 @@ export const createRekhaAssignmentOfferService = ({
     }).session(session).lean();
     if (!offer) throw assignmentConflict('There is no active offer for this Helper, or the offer has expired.');
 
+    if (!canServeRekhaService(helper, booking.serviceType)) {
+      throw assignmentConflict('This worker is no longer approved for the requested service.');
+    }
+    // Serialize offer acceptance with worker permission and sign-in changes.
+    await helperModel.updateOne({ _id: helperId }, { $inc: { __v: 1 } }, { session, timestamps: false });
     await assignBookingInSession({ bookingId, helperId, actorUserId, requestId, now: () => acceptedAt, session });
     const accepted = await offerModel.updateOne({
       _id: offer._id, booking: booking._id, helper: helperId, state: 'offered', expiresAt: { $gt: acceptedAt },
@@ -264,15 +271,19 @@ export const createRekhaAssignmentOfferService = ({
   });
 
   const listActiveOffers = async ({ helperId, at = now(), limit = 50 }) => {
+    const helper = await helperModel.findOne({ _id: helperId, verificationStatus: 'Approved' })
+      .select('approvedServices approvedServicesExplicit').lean();
+    if (!helper) return [];
     const offers = await offerModel.find({ helper: helperId, state: 'offered', expiresAt: { $gt: at } })
       .sort({ offeredAt: 1 }).limit(limit).populate({
         path: 'booking',
-        select: 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState',
+        select: 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState serviceType',
         populate: { path: 'hospital', select: 'name address timeZone gates' },
       }).lean();
     return offers.filter((offer) => offer.booking?.status === 'confirmed'
       && offer.booking.capacityReservationState === 'held'
-      && offer.booking.assignmentState === 'offered').map((offer) => ({
+      && offer.booking.assignmentState === 'offered'
+      && canServeRekhaService(helper, offer.booking.serviceType)).map((offer) => ({
       offerId: offer._id,
       sequence: offer.sequence,
       offeredAt: offer.offeredAt,

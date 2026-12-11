@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
+import { zoomLink } from '../../utils/zoomLink';
 import { 
   Calendar, Clock, Save, Loader2, CheckCircle2, 
   AlertCircle, User, LayoutDashboard 
@@ -50,12 +51,26 @@ const DoctorSchedule = () => {
   const handleStatusUpdate = async (appointmentId, newStatus) => {
     setUpdatingId(appointmentId);
     try {
-      await api.put(`/appointments/${appointmentId}/status`, { status: newStatus });
-      setAppointments(appointments.map(apt => 
-        apt._id === appointmentId ? { ...apt, status: newStatus } : apt
-      ));
-    } catch {
-      alert("Error: Failed to update status");
+      const { data } = await api.put(`/appointments/${appointmentId}/status`, { status: newStatus });
+      setAppointments((current) => current.map((apt) => apt._id === appointmentId
+        ? { ...apt, status: data.appointment.status, videoReady: data.appointment.videoReady } : apt));
+      setMessage({ type: '', text: '' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error.response?.data?.message || 'Could not update the appointment.' });
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const startZoom = async (id) => {
+    setUpdatingId(id);
+    try {
+      const { data } = await api.get(`/appointments/${id}/zoom-host-link`);
+      const url = zoomLink(data.url);
+      if (!url) throw new Error('Invalid Zoom link');
+      window.location.assign(url);
+    } catch (error) {
+      setMessage({ type: 'error', text: error.response?.data?.message || 'Could not start Zoom.' });
     } finally {
       setUpdatingId(null);
     }
@@ -167,7 +182,7 @@ const DoctorSchedule = () => {
                           <div className="p-2 bg-[#e8f2ff] text-[#0047ab]" style={{ borderRadius: 8 }}><User className="w-5 h-5" /></div>
                           <div>
                             <p className="font-bold text-[#07112e] text-sm">
-                              {apt.patient?.user?.firstName} {apt.patient?.user?.lastName}
+                              {apt.patient?.user ? `${apt.patient.user.firstName} ${apt.patient.user.lastName || ''}` : 'AskDoc guest'}
                             </p>
                             <p className="text-[10px] text-[#60748f] uppercase tracking-widest font-bold">Patient</p>
                           </div>
@@ -184,7 +199,7 @@ const DoctorSchedule = () => {
                         </div>
                         <div className="flex items-center text-xs text-[#49617f]">
                           <Clock className="w-3.5 h-3.5 mr-2 text-[#0047ab]" />
-                          {apt.timeSlot}
+                          {apt.timeSlot}{apt.durationMinutes ? ` · ${apt.durationMinutes} min` : ''}
                         </div>
                       </div>
 
@@ -208,6 +223,13 @@ const DoctorSchedule = () => {
                               Reject
                             </button>
                           </div>
+                        )}
+                        {apt.status === 'Accepted' && apt.mode === 'Online' && (
+                          <button type="button" disabled={updatingId !== null}
+                            onClick={() => apt.videoReady ? startZoom(apt._id) : handleStatusUpdate(apt._id, 'Accepted')}
+                            className="mb-2 w-full rounded-md bg-[#0047ab] py-2 text-sm font-semibold text-white disabled:opacity-50">
+                            {apt.videoReady ? 'Start Zoom' : 'Prepare Zoom link'}
+                          </button>
                         )}
                         {apt.status === 'Accepted' && (
                           <button 
@@ -236,7 +258,7 @@ const DoctorSchedule = () => {
                 <form onSubmit={handleSaveAvailability} className="space-y-6">
                   {/* Slot Duration */}
                   <div className="border border-[#cfe0f3] bg-white/86 p-6 shadow-[0_18px_48px_rgba(0,71,171,0.08)] backdrop-blur" style={{ borderRadius: 8 }}>
-                    <h3 className="text-sm font-black text-[#07112e] mb-4 uppercase tracking-[0.18em]">Consultation Duration</h3>
+                    <h3 className="text-sm font-black text-[#07112e] mb-4 uppercase tracking-[0.18em]">Appointment Slot Length</h3>
                     <div className="flex flex-wrap gap-3">
                       {[15, 30, 45, 60].map(mins => (
                         <button key={mins} type="button" onClick={() => setSlotDuration(mins)} className={`px-6 py-2 border font-bold text-sm transition-all ${slotDuration === mins ? 'border-[#0047ab] bg-[#e8f2ff] text-[#0047ab]' : 'border-[#dce8f5] bg-white text-[#49617f]'}`} style={{ borderRadius: 6 }}>{mins} Mins</button>
