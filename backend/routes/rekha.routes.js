@@ -23,6 +23,7 @@ import { estimateRekhaBookingPrice, getPublicRekhaPricing } from '../controllers
 import { requirePaymentInfrastructureReady } from '../middleware/paymentReadiness.middleware.js';
 import { createRekhaPaymentOrder, getRekhaPaymentStatus, verifyRekhaPayment } from '../controllers/rekhaPayment.controller.js';
 import { discoverAvailableRekhaWorkers } from '../controllers/helper.controller.js';
+import { readLocalPrivateDocumentByToken } from '../services/privateObjectStorage.service.js';
 import {
   chooseShiftReplacement,
   createRekhaComplaint,
@@ -42,6 +43,21 @@ import {
 } from '../controllers/rekhaOperations.controller.js';
 
 const router = express.Router();
+
+// Dev-only signed private KYC document endpoint (used only when REKHA_STORAGE_MODE=local in non-production)
+router.get('/private-documents/:token', async (req, res) => {
+  try {
+    const { buffer, contentType, key } = await readLocalPrivateDocumentByToken(req.params.token);
+    const filename = key.split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || 'document';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(buffer);
+  } catch (error) {
+    return res.status(error.status || 403).json({ message: error.message || 'Unable to load private document.' });
+  }
+});
 const rekhaPhotoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: VAULT_MAX_FILE_SIZE_BYTES },

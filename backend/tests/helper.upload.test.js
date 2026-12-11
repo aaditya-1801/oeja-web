@@ -90,3 +90,32 @@ test('Helper upload concurrency cap rejects excess in-flight requests and releas
   });
   assert.equal(afterRelease.status, 201);
 });
+
+test('Helper upload middleware accepts full 12-field Helper registration multipart payload with both documents', async (t) => {
+  process.env.REKHA_UPLOAD_MAX_CONCURRENT = '3';
+  const server = await startServer(createUploadApp());
+  t.after(() => server.close());
+
+  const form = new FormData();
+  const fields = {
+    firstName: 'Riya',
+    lastName: 'Shah',
+    email: 'riya@example.com',
+    password: 'strong-pass-123',
+    phone: '9876543210',
+    gender: 'Female',
+    locality: 'Lajpat Nagar',
+    city: 'Delhi',
+    privateAddress: 'House 12, Block B',
+    languages: 'Hindi, English',
+    skills: 'Elderly care, Wheelchair help',
+    requestedServices: 'hospital_visit,report_pickup',
+  };
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append('kycDocument', new Blob([Buffer.from('%PDF-1.7')], { type: 'application/pdf' }), 'kyc.pdf');
+  form.append('policeVerificationDocument', new Blob([Buffer.from('%PDF-1.7')], { type: 'application/pdf' }), 'police.pdf');
+
+  const response = await fetch(`${server.url}/`, { method: 'POST', body: form });
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { fileCount: 2 });
+});
