@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

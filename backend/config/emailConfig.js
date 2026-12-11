@@ -9,8 +9,8 @@ dotenv.config();
 // email send. Log a clear warning at startup so the issue is visible immediately.
 if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
   logger.warn('Email credentials (EMAIL_USER / EMAIL_PASS) are not configured. Email notifications will fail silently.', {
-    EMAIL_USER: process.env.EMAIL_USER ? '✓ set' : '✗ missing',
-    EMAIL_PASS: process.env.EMAIL_PASS ? '✓ set' : '✗ missing',
+    EMAIL_USER: process.env.EMAIL_USER ? 'set' : 'missing',
+    EMAIL_PASS: process.env.EMAIL_PASS ? 'set' : 'missing',
   });
 }
 
