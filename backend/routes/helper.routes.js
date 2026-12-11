@@ -13,9 +13,11 @@ import {
   acceptRekhaAssignment,
   cancelAcceptedRekhaAssignment,
   declineRekhaAssignment,
+  endRekhaJob,
   listAvailableRekhaAssignments,
   listMyRekhaAssignments,
   pushRekhaTripLocation,
+  startRekhaJob,
   transitionRekhaVisit,
   verifyRekhaMeetingCode,
 } from '../controllers/rekhaAssignment.controller.js';
@@ -36,6 +38,8 @@ router.get('/me/earnings', getMyHelperEarnings);
 router.use('/duty', requireApprovedHelper);
 router.get('/jobs', requireApprovedHelper, requireRekhaIndexes, listAvailableRekhaAssignments);
 router.post('/jobs/:bookingId/accept', requireApprovedHelper, requireRekhaIndexes, acceptRekhaAssignment);
+router.post('/jobs/:bookingId/start-job', requireApprovedHelper, startRekhaJob);
+router.post('/jobs/:bookingId/end-job', requireApprovedHelper, endRekhaJob);
 router.post('/jobs/:bookingId/decline', requireApprovedHelper, requireRekhaIndexes, declineRekhaAssignment);
 router.post('/jobs/:bookingId/cancel-accepted', requireApprovedHelper, requireRekhaIndexes, cancelAcceptedRekhaAssignment);
 router.post('/jobs/:bookingId/meeting-code', requireApprovedHelper, requireRekhaIndexes, verifyRekhaMeetingCode);

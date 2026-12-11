@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
 import Helper from '../models/Helper.js';
@@ -9,13 +10,19 @@ import RekhaComplaint from '../models/RekhaComplaint.js';
 import RekhaEmergencyIncident from '../models/RekhaEmergencyIncident.js';
 import RekhaInsuranceClaim from '../models/RekhaInsuranceClaim.js';
 import RekhaWorkerPayout from '../models/RekhaWorkerPayout.js';
+import storage from '../adapters/storage/index.js';
+import { VAULT_ALLOWED_MIME_TYPES, VAULT_SIGNED_URL_TTL_SECONDS } from '../constants/vault.js';
 import {
   assertChatParticipant,
+  closeBookingChatSession,
   initiateMaskedCall,
   listBookingChatMessages,
+  postSystemChatMessage,
   respondToQrPaymentRequest,
+  saveChatAttachmentToVault,
   sendBookingChatMessage,
 } from '../services/rekhaChat.service.js';
+import { broadcastToRekhaHelpers, emitRekhaEvent } from '../services/rekhaNotification.service.js';
 import {
   completeShiftHandover,
   getBookingShifts,
@@ -173,11 +180,11 @@ export const syncBookingReportsToAbha = async (req, res) => {
   } catch (error) { return sendErr(res, error, 'Unable to sync reports to ABHA.'); }
 };
 
-// ── In-App Chat, Verified QR Approval & Masked Call ─────────────────────────
+// ── In-App Chat, Map Pins, Documents, Vault Save, Dual Close & Masked Call ──
 export const getBookingChat = async (req, res) => {
   try {
-    const messages = await listBookingChatMessages({ bookingId: req.params.bookingId, user: req.user, helperId: req.helper?._id });
-    return res.json({ messages });
+    const result = await listBookingChatMessages({ bookingId: req.params.bookingId, user: req.user, helperId: req.helper?._id });
+    return res.json(result);
   } catch (error) { return sendErr(res, error, 'Unable to load booking chat.'); }
 };
 
@@ -189,13 +196,187 @@ export const postBookingChat = async (req, res) => {
       helperId: req.helper?._id,
       messageType: req.body?.messageType || 'text',
       text: req.body?.text,
+      locationPin: req.body?.locationPin || null,
       attachmentUrl: req.body?.attachmentUrl,
+      attachmentFileKey: req.body?.attachmentFileKey,
       attachmentName: req.body?.attachmentName,
       attachmentMimeType: req.body?.attachmentMimeType,
       qrPayment: req.body?.qrPayment,
+      req,
     });
     return res.status(201).json({ message });
   } catch (error) { return sendErr(res, error, 'Unable to send chat message.'); }
+};
+
+export const uploadBookingChatFile = async (req, res) => {
+  try {
+    const { booking } = await assertChatParticipant({
+      bookingId: req.params.bookingId,
+      user: req.user,
+      helperId: req.helper?._id,
+    });
+    if (booking.chatSession?.status === 'closed' && req.user.role !== 'Admin') {
+      return res.status(409).json({ message: 'This chat session is closed and read-only for audit.' });
+    }
+    if (!req.file?.buffer) {
+      return res.status(400).json({ message: 'Please attach a PDF, JPEG, or PNG file.' });
+    }
+    const ext = VAULT_ALLOWED_MIME_TYPES[req.file.mimetype];
+    if (!ext) {
+      return res.status(400).json({ message: 'Only PDF, JPEG, and PNG files are allowed in Rekha chat.' });
+    }
+    const fileKey = `patients/${booking.patient}/rekha/${booking._id}/${randomUUID()}.${ext}`;
+    await storage.putObject(fileKey, req.file.buffer, req.file.mimetype);
+
+    const allowedMsgTypes = ['document', 'slip', 'report', 'receipt'];
+    const msgType = allowedMsgTypes.includes(req.body?.messageType) ? req.body.messageType : 'document';
+    const message = await sendBookingChatMessage({
+      bookingId: booking._id,
+      user: req.user,
+      helperId: req.helper?._id,
+      messageType: msgType,
+      text: req.body?.caption || req.body?.text || '',
+      attachmentFileKey: fileKey,
+      attachmentName: String(req.file.originalname || `rekha-file.${ext}`).slice(0, 200),
+      attachmentMimeType: req.file.mimetype,
+      attachmentSize: req.file.buffer.length,
+      req,
+    });
+
+    const downloadUrl = await storage.getUrl(fileKey, VAULT_SIGNED_URL_TTL_SECONDS, {
+      inline: true,
+      filename: message.attachmentName,
+      contentType: req.file.mimetype,
+    });
+
+    return res.status(201).json({ message, downloadUrl, expiresIn: VAULT_SIGNED_URL_TTL_SECONDS });
+  } catch (error) { return sendErr(res, error, 'Unable to upload file to booking chat.'); }
+};
+
+export const getBookingChatFileUrl = async (req, res) => {
+  try {
+    const { booking } = await assertChatParticipant({
+      bookingId: req.params.bookingId,
+      user: req.user,
+      helperId: req.helper?._id,
+    });
+    const msg = await RekhaChatMessage.findOne({ _id: req.params.messageId, booking: booking._id }).lean();
+    if (!msg) return res.status(404).json({ message: 'Chat message not found.' });
+    if (msg.attachmentFileKey) {
+      const url = await storage.getUrl(msg.attachmentFileKey, VAULT_SIGNED_URL_TTL_SECONDS, {
+        inline: req.query.inline !== 'false',
+        filename: msg.attachmentName || 'rekha-attachment',
+        contentType: msg.attachmentMimeType || undefined,
+      });
+      return res.json({ url, expiresIn: VAULT_SIGNED_URL_TTL_SECONDS });
+    }
+    if (msg.attachmentUrl) return res.json({ url: msg.attachmentUrl, expiresIn: null });
+    return res.status(404).json({ message: 'No attachment found on this message.' });
+  } catch (error) { return sendErr(res, error, 'Unable to access chat attachment.'); }
+};
+
+export const saveBookingChatFileToVault = async (req, res) => {
+  try {
+    const result = await saveChatAttachmentToVault({
+      bookingId: req.params.bookingId,
+      messageId: req.params.messageId,
+      user: req.user,
+      recordType: req.body?.recordType || 'Report',
+    });
+    return res.status(result.alreadySaved ? 200 : 201).json(result);
+  } catch (error) { return sendErr(res, error, 'Unable to save chat document to Oeja Vault.'); }
+};
+
+export const closeBookingChat = async (req, res) => {
+  try {
+    const result = await closeBookingChatSession({
+      bookingId: req.params.bookingId,
+      user: req.user,
+      helperId: req.helper?._id,
+    });
+    return res.json(result);
+  } catch (error) { return sendErr(res, error, 'Unable to close chat session.'); }
+};
+
+/**
+ * Local Dev / Non-Production Upfront Deposit Confirmation Helper:
+ * Allows testing the complete simple Rekha chat flow locally when live Razorpay keys
+ * are not configured. Strictly blocked when NODE_ENV === 'production'.
+ */
+export const confirmDevRekhaBookingPayment = async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(403).json({ message: 'Simulated payment confirmation is disabled in production.' });
+  }
+  try {
+    const booking = await RekhaBooking.findOne({ _id: req.params.bookingId, bookedBy: req.user._id });
+    if (!booking) return res.status(404).json({ message: 'Booking not found.' });
+    if (booking.status === 'confirmed') return res.json({ booking, alreadyConfirmed: true });
+    if (booking.status !== 'pending_payment') {
+      return res.status(409).json({ message: `Cannot confirm payment for booking in status "${booking.status}".` });
+    }
+    const now = new Date();
+    booking.status = 'confirmed';
+    booking.assignmentState = 'pending';
+    booking.chatSession = { status: 'open', openedAt: booking.chatSession?.openedAt || now };
+    await booking.save();
+
+    await postSystemChatMessage({
+      booking,
+      actorUserId: req.user._id,
+      text: `Upfront booking deposit confirmed (₹${((booking.priceSnapshot?.totalAmountPaise || 0) / 100).toFixed(2)}). Your booking is now live — waiting for the first available verified Rekha Helper to accept. You can already share your exact address or map pin below.`,
+    }).catch(() => {});
+
+    broadcastToRekhaHelpers('rekha:new_job', {
+      bookingId: String(booking._id),
+      hospitalName: booking.hospitalName || 'Hospital Visit',
+      locality: booking.pickupAddress?.locality || '',
+      date: booking.date,
+      slotStart: booking.slotStart,
+      expectedHours: booking.expectedHours,
+    });
+
+    emitRekhaEvent({
+      bookingId: String(booking._id),
+      userIds: [booking.bookedBy],
+      event: 'rekha:status_update',
+      payload: { bookingId: String(booking._id), status: 'confirmed', visitStatus: 'unassigned' },
+      notifyOps: true,
+    });
+
+    return res.json({ booking, confirmed: true, mode: 'dev_upfront_confirmed' });
+  } catch (error) { return sendErr(res, error, 'Unable to confirm upfront booking deposit.'); }
+};
+
+export const getAdminBookingAuditChat = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.bookingId)) {
+      return res.status(400).json({ message: 'Invalid bookingId.' });
+    }
+    const booking = await RekhaBooking.findById(req.params.bookingId)
+      .populate('hospital', 'name address')
+      .populate({ path: 'patient', select: 'user', populate: { path: 'user', select: 'firstName lastName phone' } })
+      .populate({ path: 'bookedBy', select: 'firstName lastName email phone' })
+      .populate({ path: 'helper', select: 'user locality city', populate: { path: 'user', select: 'firstName lastName phone' } })
+      .lean();
+    if (!booking) return res.status(404).json({ message: 'Booking not found.' });
+
+    const messages = await RekhaChatMessage.find({ booking: booking._id }).sort({ createdAt: 1 }).lean();
+    const locationPins = messages.filter((m) => m.messageType === 'location' && m.locationPin);
+    const documents = messages.filter((m) => m.attachmentFileKey || m.attachmentUrl);
+
+    return res.json({
+      booking,
+      auditSummary: {
+        chatAuditConsent: booking.chatAuditConsent || null,
+        chatSession: booking.chatSession || null,
+        totalMessages: messages.length,
+        pinnedLocationsCount: locationPins.length,
+        sharedDocumentsCount: documents.length,
+      },
+      messages,
+      locationPins,
+    });
+  } catch (error) { return sendErr(res, error, 'Unable to load booking audit chat.'); }
 };
 
 export const handleQrPaymentAction = async (req, res) => {
@@ -607,7 +788,7 @@ export const getAdminRekhaLiveDesk = async (_req, res) => {
         status: 'confirmed',
         visitStatus: { $in: ['assigned', 'on_the_way', 'met_patient', 'checked_in', 'at_hospital', 'in_queue', 'in_progress', 'test_done', 'leaving'] },
       })
-        .select('patient hospital department date slotStart expectedHours serviceType visitStatus travelLog tripTimer insurance hasActiveEmergency shiftCount helper')
+        .select('patient hospital hospitalName department date slotStart expectedHours serviceType visitStatus travelLog tripTimer insurance hasActiveEmergency shiftCount helper chatSession chatAuditConsent pickupAddress finalBill priceSnapshot')
         .populate('hospital', 'name address location')
         .populate({ path: 'helper', select: 'user locality isOejaHero', populate: { path: 'user', select: 'firstName lastName phone' } })
         .populate({ path: 'patient', select: 'user', populate: { path: 'user', select: 'firstName lastName' } })

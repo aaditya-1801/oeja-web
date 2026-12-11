@@ -26,19 +26,24 @@ import { discoverAvailableRekhaWorkers } from '../controllers/helper.controller.
 import { readLocalPrivateDocumentByToken } from '../services/privateObjectStorage.service.js';
 import {
   chooseShiftReplacement,
+  closeBookingChat,
+  confirmDevRekhaBookingPayment,
   createRekhaComplaint,
   fileRekhaInsuranceClaim,
   finishShiftHandover,
   getBookingChat,
+  getBookingChatFileUrl,
   getBookingTimeline,
   handleQrPaymentAction,
   listBookingShifts,
   postBookingChat,
   raiseRekhaEmergency,
   requestMaskedCall,
+  saveBookingChatFileToVault,
   settleFinalBillBalance,
   submitRekhaRating,
   syncBookingReportsToAbha,
+  uploadBookingChatFile,
   uploadRekhaVisitPhotoToVault,
 } from '../controllers/rekhaOperations.controller.js';
 
@@ -76,6 +81,10 @@ const requireActivePatient = (req, res, next) => {
 router.get('/bookings/:bookingId/timeline', protect, authorizeRoles('Patient', 'Helper', 'Admin'), getBookingTimeline);
 router.get('/bookings/:bookingId/chat', protect, authorizeRoles('Patient', 'Helper', 'Admin'), getBookingChat);
 router.post('/bookings/:bookingId/chat', protect, authorizeRoles('Patient', 'Helper', 'Admin'), postBookingChat);
+router.post('/bookings/:bookingId/chat/upload', protect, authorizeRoles('Patient', 'Helper', 'Admin'), rekhaPhotoUpload.single('file'), uploadBookingChatFile);
+router.get('/bookings/:bookingId/chat/:messageId/file', protect, authorizeRoles('Patient', 'Helper', 'Admin'), getBookingChatFileUrl);
+router.post('/bookings/:bookingId/chat/:messageId/save-to-vault', protect, authorizeRoles('Patient', 'Admin'), saveBookingChatFileToVault);
+router.post('/bookings/:bookingId/chat/close', protect, authorizeRoles('Patient', 'Helper', 'Admin'), closeBookingChat);
 router.post('/bookings/:bookingId/chat/:messageId/qr-action', protect, authorizeRoles('Patient', 'Helper', 'Admin'), handleQrPaymentAction);
 router.post('/bookings/:bookingId/masked-call', protect, authorizeRoles('Patient', 'Helper', 'Admin'), requestMaskedCall);
 router.get('/bookings/:bookingId/shifts', protect, authorizeRoles('Patient', 'Helper', 'Admin'), listBookingShifts);
@@ -116,6 +125,7 @@ router.post('/bookings', validateRequest(createRekhaBookingSchema), createRekhaB
 router.post('/bookings/:bookingId/payment-orders', requirePaymentInfrastructureReady, createRekhaPaymentOrder);
 router.post('/bookings/:bookingId/payments/verify', requirePaymentInfrastructureReady, verifyRekhaPayment);
 router.get('/bookings/:bookingId/payment-status', requirePaymentInfrastructureReady, getRekhaPaymentStatus);
+router.post('/bookings/:bookingId/confirm-dev-payment', confirmDevRekhaBookingPayment);
 router.post('/bookings/:bookingId/settle-balance', settleFinalBillBalance);
 router.post('/bookings/:bookingId/sync-abha', syncBookingReportsToAbha);
 router.post('/bookings/:bookingId/shifts/replacement', chooseShiftReplacement);

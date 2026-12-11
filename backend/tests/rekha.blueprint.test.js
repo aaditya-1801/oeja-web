@@ -67,7 +67,7 @@ test('Blueprint Slide 5 Worked Example 3: 7h day booking ending at 7h 18m -> 7 x
   assert.equal(bill.serviceFeePaise, 56000); // ₹560
 });
 
-test('Blueprint Slide 5 Worked Example 4: 5h day booking prepays 3 x ₹80 = ₹240 upfront', () => {
+test('Rekha V2 Upfront Deposit: 5h day booking prepays 2 x ₹80 = ₹160 upfront + ₹15 cover', () => {
   const startAt = new Date('2026-12-01T04:30:00.000Z'); // 10:00 AM IST
   const quote = calculateHourlyQuote({
     startAt,
@@ -75,11 +75,11 @@ test('Blueprint Slide 5 Worked Example 4: 5h day booking prepays 3 x ₹80 = ₹
     offsetMinutes: 330,
   });
   assert.equal(quote.tier, 'over_3_hours');
-  assert.equal(quote.upfrontHours, 3);
-  assert.equal(quote.upfrontServiceFeePaise, 24000); // ₹240 upfront service fee
+  assert.equal(quote.upfrontHours, 2);
+  assert.equal(quote.upfrontServiceFeePaise, 16000); // ₹160 upfront (2h deposit)
   assert.equal(quote.estimatedServiceFeePaise, 40000); // ₹400 full 5h service fee
   assert.equal(quote.tripProtectionFeePaise, 1500); // ₹15 transparent insurance fee
-  assert.equal(quote.upfrontTotalPaise, 25500);
+  assert.equal(quote.upfrontTotalPaise, 17500);
 });
 
 test('Blueprint Slide 5 Day/Night split: night starts at 8:00 PM (₹125/hr <=3h, ₹100/hr >3h)', () => {

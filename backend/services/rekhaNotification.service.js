@@ -34,6 +34,15 @@ export const emitRekhaEvent = ({ bookingId, userIds = [], event, payload, notify
   }
 };
 
+export const broadcastToRekhaHelpers = (event, payload) => {
+  try {
+    const io = getIO();
+    io.to('helpers:rekha').emit(event, payload);
+  } catch {
+    // Socket server is optional in unit tests / CLI scripts
+  }
+};
+
 /**
  * Dispatches SMS updates for patients who do not have a smartphone (Blueprint Slide 2 & 4).
  * Integrates with SMS gateway when configured; logs structured delivery in dev/test.

@@ -95,6 +95,13 @@ export const initSocket = (server) => {
       logger.debug('Admin joined Ops Rekha live desk', { socketId: socket.id, userId: socket.authenticatedUserId });
     });
 
+    // ── Oeja Rekha Broadcast Pool Room (Approved Online Helpers) ────────────
+    socket.on('join_rekha_helpers', () => {
+      if (!socket.authenticatedUserId || socket.authenticatedUserRole !== 'Helper') return;
+      socket.join('helpers:rekha');
+      logger.debug('Helper joined Rekha broadcast job pool', { socketId: socket.id, userId: socket.authenticatedUserId });
+    });
+
     socket.on('disconnect', (reason) => {
       logger.info('Socket disconnected', { socketId: socket.id, reason });
     });

@@ -21,6 +21,13 @@ export const settleRekhaFinalBalance = (bookingId) => api.post(`/rekha/bookings/
 export const syncRekhaReportsToAbha = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/sync-abha`, payload);
 export const getRekhaBookingChat = (bookingId) => api.get(`/rekha/bookings/${bookingId}/chat`);
 export const postRekhaBookingChat = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/chat`, payload);
+export const uploadRekhaChatFile = (bookingId, formData) => api.post(`/rekha/bookings/${bookingId}/chat/upload`, formData, {
+  headers: { 'Content-Type': 'multipart/form-data' },
+});
+export const getRekhaChatFileUrl = (bookingId, messageId, inline = true) => api.get(`/rekha/bookings/${bookingId}/chat/${messageId}/file`, { params: { inline } });
+export const saveRekhaChatFileToVault = (bookingId, messageId, recordType = 'Report') => api.post(`/rekha/bookings/${bookingId}/chat/${messageId}/save-to-vault`, { recordType });
+export const closeRekhaBookingChat = (bookingId) => api.post(`/rekha/bookings/${bookingId}/chat/close`);
+export const confirmDevRekhaPayment = (bookingId) => api.post(`/rekha/bookings/${bookingId}/confirm-dev-payment`);
 export const actOnRekhaQrPayment = (bookingId, messageId, payload) => api.post(`/rekha/bookings/${bookingId}/chat/${messageId}/qr-action`, payload);
 export const requestRekhaMaskedCall = (bookingId) => api.post(`/rekha/bookings/${bookingId}/masked-call`);
 export const getRekhaBookingShifts = (bookingId) => api.get(`/rekha/bookings/${bookingId}/shifts`);
@@ -36,6 +43,7 @@ export const getAdminRekhaHospitals = () => api.get('/admin/rekha-hospitals');
 export const createAdminRekhaHospital = (payload) => api.post('/admin/rekha-hospitals', payload);
 export const updateAdminRekhaHospital = (id, payload) => api.put(`/admin/rekha-hospitals/${id}`, payload);
 export const getAdminRekhaBookings = () => api.get('/admin/rekha-bookings');
+export const getAdminRekhaAuditChat = (bookingId) => api.get(`/admin/rekha-bookings/${bookingId}/audit-chat`);
 export const getAdminRekhaRefunds = () => api.get('/admin/rekha-refunds');
 export const getAdminRekhaLiveDesk = () => api.get('/admin/rekha-live-desk');
 export const getAdminRekhaEmergencies = () => api.get('/admin/rekha-emergencies');
