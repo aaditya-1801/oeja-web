@@ -85,6 +85,12 @@ export const assertMongoTransactionCapability = async ({ connection = mongoose.c
   return true;
 };
 
+const allowStandaloneDev = () => (
+  String(process.env.REKHA_ALLOW_STANDALONE_DEV || '').trim().toLowerCase() === 'true'
+  && process.env.NODE_ENV !== 'production'
+  && process.env.APP_ENV !== 'production'
+);
+
 export const assertPaymentInfrastructureReady = async ({ force = false } = {}) => {
   if (!mongoose.connection.db) throw Object.assign(new Error('MongoDB is not connected.'), { code: 'PAYMENT_DATABASE_NOT_READY' });
   const now = Date.now();
@@ -99,7 +105,9 @@ export const assertPaymentInfrastructureReady = async ({ force = false } = {}) =
     }
     const missing = await getMissingPaymentIndexes();
     if (missing.length) throw Object.assign(new Error(`Required payment indexes are missing: ${missing.join('; ')}. Run npm run migrate:rekha-payment-foundation.`), { code: 'PAYMENT_INDEXES_MISSING' });
-    await assertMongoTransactionCapability();
+    if (!allowStandaloneDev()) {
+      await assertMongoTransactionCapability();
+    }
     cache = { checkedAt: now, error: null };
     return true;
   } catch (error) {

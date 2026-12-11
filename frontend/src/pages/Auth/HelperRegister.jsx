@@ -54,7 +54,11 @@ const HelperRegister = () => {
       localStorage.setItem('token', data.token);
       navigate('/rekha/helper');
     } catch (submitError) {
-      setError(submitError.response?.data?.message || 'Unable to submit your Helper application.');
+      const apiErrors = submitError.response?.data?.errors;
+      const detailedMessage = Array.isArray(apiErrors) && apiErrors.length
+        ? apiErrors.map((item) => item.message).join(' ')
+        : submitError.response?.data?.message;
+      setError(detailedMessage || 'Unable to submit your Helper application.');
     } finally {
       setLoading(false);
     }

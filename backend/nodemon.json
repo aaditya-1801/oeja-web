@@ -1,0 +1,8 @@
+{
+  "ignore": [
+    "storage/*",
+    "tests/*",
+    "*.test.js",
+    "*.log"
+  ]
+}

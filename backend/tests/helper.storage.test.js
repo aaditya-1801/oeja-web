@@ -166,3 +166,48 @@ test('Helper upload cleanup journals are finalized only after the profile save c
   await uploaded.complete();
   assert.deepEqual(calls, ['put', 'complete']);
 });
+
+test('local dev Rekha storage supports signed KYC document round-trip and is disabled in production', async (t) => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oeja-rekha-local-'));
+  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
+
+  const devStorage = createPrivateObjectStorage({
+    env: {
+      NODE_ENV: 'development',
+      APP_ENV: 'development',
+      REKHA_STORAGE_MODE: 'local',
+      REKHA_LOCAL_STORAGE_DIR: tmpDir,
+      JWT_SECRET: 'local-test-secret',
+    },
+  });
+
+  const key = 'rekha-kyc/user-1/kyc-doc';
+  await devStorage.storePrivateDocument({ key, buffer: Buffer.from('%PDF-1.7 test'), contentType: 'application/pdf' });
+  const signedUrl = await devStorage.createPrivateDocumentReadUrl(key, { baseUrl: 'https://demo.trycloudflare.com' });
+  assert.match(signedUrl, /^https:\/\/demo\.trycloudflare\.com\/api\/rekha\/private-documents\//);
+
+  const token = decodeURIComponent(signedUrl.split('/private-documents/')[1]);
+  const loaded = await devStorage.readLocalPrivateDocumentByToken(token);
+  assert.equal(loaded.contentType, 'application/pdf');
+  assert.equal(loaded.buffer.toString('utf8'), '%PDF-1.7 test');
+
+  await devStorage.deletePrivateDocument(key);
+  await assert.rejects(devStorage.readLocalPrivateDocumentByToken(token), /not found/i);
+
+  // Production must strictly ignore REKHA_STORAGE_MODE=local and require S3 configuration
+  const prodStorage = createPrivateObjectStorage({
+    env: {
+      NODE_ENV: 'production',
+      APP_ENV: 'production',
+      REKHA_STORAGE_MODE: 'local',
+      REKHA_LOCAL_STORAGE_DIR: tmpDir,
+    },
+  });
+  await assert.rejects(
+    prodStorage.storePrivateDocument({ key, buffer: Buffer.from('%PDF-1.7'), contentType: 'application/pdf' }),
+    /Private document storage is not configured/,
+  );
+});

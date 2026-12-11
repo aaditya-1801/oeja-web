@@ -64,6 +64,25 @@ test('shared registration cannot self-select Helper or replace Volunteer registr
   assert.ok(helperRoleOverride.error, 'dedicated Helper registration must reject role overrides');
 });
 
+test('Helper registration accepts full profile fields including empty optional strings', () => {
+  const { error, value } = helperRegistrationSchema.validate({
+    firstName: 'Riya',
+    lastName: 'Shah',
+    email: 'RIYA@example.com',
+    password: 'strong-pass-123',
+    phone: '9876543210',
+    gender: 'Female',
+    locality: '',
+    city: '',
+    privateAddress: '',
+    languages: '',
+    skills: '',
+    requestedServices: '',
+  });
+  assert.equal(error, undefined);
+  assert.equal(value.email, 'riya@example.com');
+});
+
 test('Helper rejection requires a non-empty bounded reason', () => {
   assert.ok(helperRejectionSchema.validate({ reason: 'Documents could not be verified.' }).error === undefined);
   assert.ok(helperRejectionSchema.validate({ reason: '   ' }).error);

@@ -65,8 +65,8 @@ export default function HelperHome() {
 
   const loadDutyLists = useCallback(async () => {
     const [availRes, mineRes, earnRes] = await Promise.all([
-      getAvailableRekhaAssignments(),
-      getMyRekhaAssignments(),
+      getAvailableRekhaAssignments().catch(() => ({ data: { assignments: [] } })),
+      getMyRekhaAssignments().catch(() => ({ data: { assignments: [] } })),
       getMyHelperEarnings().catch(() => ({ data: null })),
     ]);
     const avail = availRes.data?.assignments || [];

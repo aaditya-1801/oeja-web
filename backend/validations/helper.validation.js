@@ -13,11 +13,11 @@ export const helperRegistrationSchema = Joi.object({
   locality: Joi.string().trim().max(120).optional().allow(''),
   city: Joi.string().trim().max(100).optional().allow(''),
   privateAddress: Joi.string().trim().max(300).optional().allow(''),
-  languages: Joi.alternatives().try(Joi.array().items(Joi.string().trim().max(40)), Joi.string().trim().max(200)).optional(),
-  skills: Joi.alternatives().try(Joi.array().items(Joi.string().trim().max(60)), Joi.string().trim().max(300)).optional(),
+  languages: Joi.alternatives().try(Joi.array().items(Joi.string().trim().max(40)), Joi.string().trim().max(200).allow('')).optional(),
+  skills: Joi.alternatives().try(Joi.array().items(Joi.string().trim().max(60)), Joi.string().trim().max(300).allow('')).optional(),
   requestedServices: Joi.alternatives().try(
     Joi.array().items(Joi.string().valid(...REKHA_SERVICE_TYPES)),
-    Joi.string().trim().max(200),
+    Joi.string().trim().max(200).allow(''),
   ).optional(),
 });
 

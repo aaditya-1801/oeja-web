@@ -89,7 +89,10 @@ export const createAdminHelperHandlers = ({
       const helper = await HelperModel.findById(req.params.helperId).select('documents +documents.objectKey');
       const document = helper?.documents.find((item) => item.documentType === req.params.documentType);
       if (!document) return res.status(404).json({ message: 'Verification document not found.' });
-      const url = await createReadUrl(document.objectKey);
+      const host = typeof req.get === 'function' ? req.get('host') : req.headers?.host;
+      const proto = req.headers?.['x-forwarded-proto']?.split(',')[0]?.trim() || req.protocol || 'http';
+      const baseUrl = host ? `${proto}://${host}` : undefined;
+      const url = await createReadUrl(document.objectKey, baseUrl ? { baseUrl } : undefined);
 
       await auditWriter({
         adminActorId: req.user._id,
