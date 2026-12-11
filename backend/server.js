@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -21,6 +22,7 @@ import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
 import { createAuthModule, initializeAuthDatabase } from './src/modules/auth/index.js';
+import { disconnectAbhaRedis } from './services/abha.service.js';
 
 // Load environment variables
 dotenv.config();
@@ -238,6 +240,7 @@ const gracefulShutdown = (signal) => {
   logger.info(`Server stopping`, { signal, port: PORT });
   httpServer.close(() => {
     authModule.redis.disconnect();
+    disconnectAbhaRedis();
     logger.info('Server stopped cleanly');
     process.exit(0);
   });

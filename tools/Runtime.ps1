@@ -15,4 +15,8 @@ $Runtime = @{
     BackendCloudflaredPID  = $null
     FrontendCloudflaredPID = $null
 
+    # Startup failure tracking across dot-sourced toolkit modules
+    StartupFailed = $false
+    FailureReason = ""
+
 }

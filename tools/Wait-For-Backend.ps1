@@ -1,4 +1,4 @@
-﻿. "$PSScriptRoot\Config.ps1"
+. "$PSScriptRoot\Config.ps1"
 . "$PSScriptRoot\Helpers.ps1"
 . "$PSScriptRoot\Logger.ps1"
 
@@ -11,12 +11,18 @@ $PortTimeoutSeconds = 30
 $PortElapsed = 0
 while (!(Test-Port $config.backend.port)) {
     if ($Runtime.BackendProcess -and $Runtime.BackendProcess.HasExited) {
-        Write-Log "Backend process exited unexpectedly (ExitCode: $($Runtime.BackendProcess.ExitCode)) before opening port $($config.backend.port)." "ERROR"
-        exit 1
+        $Reason = "Backend process exited unexpectedly (ExitCode: $($Runtime.BackendProcess.ExitCode)) before opening port $($config.backend.port)."
+        Write-Log $Reason "ERROR"
+        $Runtime.StartupFailed = $true
+        $Runtime.FailureReason = $Reason
+        if ($MyInvocation.InvocationName -eq '.') { return } else { exit 1 }
     }
     if ($PortElapsed -ge ($PortTimeoutSeconds * 2)) {
-        Write-Log "Backend did not open port $($config.backend.port) within $PortTimeoutSeconds seconds." "ERROR"
-        exit 1
+        $Reason = "Backend did not open port $($config.backend.port) within $PortTimeoutSeconds seconds."
+        Write-Log $Reason "ERROR"
+        $Runtime.StartupFailed = $true
+        $Runtime.FailureReason = $Reason
+        if ($MyInvocation.InvocationName -eq '.') { return } else { exit 1 }
     }
     Start-Sleep -Milliseconds 500
     $PortElapsed++
@@ -47,8 +53,11 @@ while ($Attempt -lt $MaxAttempts) {
 }
 
 if (-not $BackendReady) {
-    Write-Log "Backend did not respond after $MaxAttempts seconds. Check the backend window for errors (e.g. MongoDB not running)." "ERROR"
-    exit 1
+    $Reason = "Backend did not respond after $MaxAttempts seconds. Check the backend logs for errors (e.g. MongoDB not running)."
+    Write-Log $Reason "ERROR"
+    $Runtime.StartupFailed = $true
+    $Runtime.FailureReason = $Reason
+    if ($MyInvocation.InvocationName -eq '.') { return } else { exit 1 }
 }
 
 Write-Log "Backend Ready." "SUCCESS"
