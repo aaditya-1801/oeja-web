@@ -77,8 +77,8 @@ const HelperHome = () => {
     });
     if (h?.verificationStatus === 'Approved') {
       const [available, mine, earnRes] = await Promise.all([
-        getAvailableRekhaAssignments(),
-        getMyRekhaAssignments(),
+        getAvailableRekhaAssignments().catch(() => ({ data: { assignments: [] } })),
+        getMyRekhaAssignments().catch(() => ({ data: { assignments: [] } })),
         getMyHelperEarnings().catch(() => ({ data: null })),
       ]);
       setJobs(available.data.assignments || []);

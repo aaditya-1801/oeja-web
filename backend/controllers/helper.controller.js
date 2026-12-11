@@ -173,7 +173,7 @@ export const discoverAvailableRekhaWorkers = async (req, res) => {
     if (excludeHelperId && /^[a-f\d]{24}$/i.test(excludeHelperId)) filter._id = { $ne: excludeHelperId };
 
     const helpers = await Helper.find(filter)
-      .select('-documents -privateAddress')
+      .select('user photoUrl gender locality city languages skills bio approvedServices workingHours isOnline ratingAvg ratingCount completedTripsCount verificationStatus trainingCompleted isOejaHero heroReason breakUntil')
       .populate('user', 'firstName lastName gender isActive')
       .sort({ isOejaHero: -1, ratingAvg: -1, completedTripsCount: -1 })
       .limit(50)

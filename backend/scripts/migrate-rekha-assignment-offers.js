@@ -36,7 +36,12 @@ const assertNoDuplicate = async (collection, groupId, description, match = {}) =
 export const migrateRekhaAssignmentOffers = async ({ db = mongoose.connection.db } = {}) => {
   if (!db) throw new Error('Connect MongoDB before running the Rekha assignment-offer migration.');
   const topology = await db.admin().command({ hello: 1 });
-  if (!(topology.setName || topology.msg === 'isdbgrid') || topology.logicalSessionTimeoutMinutes === undefined) {
+  const hasTransactions = Boolean(topology.setName || topology.msg === 'isdbgrid')
+    && topology.logicalSessionTimeoutMinutes !== undefined;
+  const allowStandaloneDev = String(process.env.REKHA_ALLOW_STANDALONE_DEV || '').trim().toLowerCase() === 'true'
+    && process.env.NODE_ENV !== 'production'
+    && process.env.APP_ENV !== 'production';
+  if (!hasTransactions && !allowStandaloneDev) {
     throw new Error('Rekha assignment offers require MongoDB replica-set or sharded-cluster transaction support.');
   }
 
@@ -63,26 +68,35 @@ export const migrateRekhaAssignmentOffers = async ({ db = mongoose.connection.db
 
   // Safely enqueue only legacy confirmed bookings with an authoritative captured
   // Rekha payment. Unpaid/manual records and all historical booking fields remain unchanged.
-  const session = await mongoose.startSession();
   let backfilled = 0;
-  try {
-    await session.withTransaction(async () => {
-      const captured = await RekhaPayment.collection.find({ state: 'captured', captureState: 'captured' }, { projection: { booking: 1 }, session }).toArray();
-      const bookingIds = [...new Map(captured.map(({ booking }) => [booking?.toString(), booking])).values()].filter(Boolean);
-      for (const bookingId of bookingIds) {
-        const result = await RekhaBooking.collection.updateOne({
-          _id: bookingId, status: 'confirmed', capacityReservationState: 'held',
-          helper: null, visitStatus: { $in: ['unassigned', null] },
-          $or: [{ assignmentState: 'not_started' }, { assignmentState: { $exists: false } }],
-        }, { $set: {
-          assignmentState: 'pending', assignmentOfferCount: 0,
-          activeAssignmentOffer: null, assignmentNextActionAt: new Date(),
-          assignmentRequestId: `assignment-migration:${bookingId}`,
-        } }, { session });
-        backfilled += result.modifiedCount;
-      }
-    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
-  } finally { await session.endSession(); }
+  const backfillCapturedBookings = async (session) => {
+    const opts = session ? { session } : {};
+    const captured = await RekhaPayment.collection.find({ state: 'captured', captureState: 'captured' }, { projection: { booking: 1 }, ...opts }).toArray();
+    const bookingIds = [...new Map(captured.map(({ booking }) => [booking?.toString(), booking])).values()].filter(Boolean);
+    for (const bookingId of bookingIds) {
+      const result = await RekhaBooking.collection.updateOne({
+        _id: bookingId, status: 'confirmed', capacityReservationState: 'held',
+        helper: null, visitStatus: { $in: ['unassigned', null] },
+        $or: [{ assignmentState: 'not_started' }, { assignmentState: { $exists: false } }],
+      }, { $set: {
+        assignmentState: 'pending', assignmentOfferCount: 0,
+        activeAssignmentOffer: null, assignmentNextActionAt: new Date(),
+        assignmentRequestId: `assignment-migration:${bookingId}`,
+      } }, opts);
+      backfilled += result.modifiedCount;
+    }
+  };
+
+  if (hasTransactions) {
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await backfillCapturedBookings(session);
+      }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
+    } finally { await session.endSession(); }
+  } else {
+    await backfillCapturedBookings(undefined);
+  }
 
   resetRekhaIndexReadinessCache();
   const missing = await getMissingRekhaIndexes(db);
