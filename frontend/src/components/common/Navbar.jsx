@@ -895,6 +895,14 @@ const Navbar = () => {
                   >
                     Careers
                   </Link>
+                  <Link
+                    className="oeja-mobile-link"
+                    to="/internship"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    style={dropdownItemStyle}
+                  >
+                    Internship
+                  </Link>
                   <div style={{ height: 1, background: '#eaf3fb', margin: '6px 8px' }} />
                   <Link
                     className="oeja-mobile-link"
@@ -1002,6 +1010,14 @@ const Navbar = () => {
                         style={dropdownItemStyle}
                       >
                         Careers
+                      </Link>
+                      <Link
+                        className="oeja-mobile-link"
+                        to="/internship"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        style={dropdownItemStyle}
+                      >
+                        Internship
                       </Link>
                       <div style={{ height: 1, background: '#eaf3fb', margin: '6px 8px' }} />
                     </>

@@ -49,6 +49,7 @@ import AboutPage from "../pages/About/AboutPage";
 import TeamPage from "../pages/Team/TeamPage";
 import CareersPage from "../pages/Careers/CareersPage";
 import ResearchPage from "../pages/Research/ResearchPage";
+import InternshipPage from "../pages/Internship/InternshipPage";
 
 // OejaScan Pages
 import ScanIntakePage from "../pages/OejaScan/ScanIntakePage";
@@ -82,6 +83,7 @@ const AppRoutes = () => {
       <Route path="/team" element={<TeamPage />} />
       <Route path="/careers" element={<CareersPage />} />
       <Route path="/research" element={<ResearchPage />} />
+      <Route path="/internship" element={<InternshipPage />} />
 
       {/* Public Secure Vault Sharing */}
       <Route path="/s/:token" element={<SharedVault />} />

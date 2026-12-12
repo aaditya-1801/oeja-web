@@ -260,6 +260,9 @@ const Footer = () => {
                 <Link to="/careers" className="ft-link" style={linkStyle}>
                   Careers
                 </Link>
+                <Link to="/internship" className="ft-link" style={linkStyle}>
+                  Internship
+                </Link>
                 <Link to="/research" className="ft-link" style={linkStyle}>
                   R&amp;D
                 </Link>
