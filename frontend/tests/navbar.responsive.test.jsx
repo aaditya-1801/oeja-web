@@ -42,19 +42,20 @@ describe('responsive navbar authentication states', () => {
     mocks.endPhoneSession.mockReset().mockResolvedValue(undefined);
   });
 
-  it('keeps public navigation, sign-in and registration available when signed out', () => {
+  it('keeps public navigation, AskDoc, sign-in and registration available when signed out', () => {
     renderNavbar({ user: null, token: null, role: null, isAuthenticated: false });
 
     expect(screen.getByRole('link', { name: 'Sign In' }).getAttribute('href')).toBe('/login');
     expect(screen.getByRole('link', { name: 'Register' }).getAttribute('href')).toBe('/register');
+    expect(screen.getByRole('link', { name: 'AskDoc' }).getAttribute('href')).toBe('/askdoc');
 
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('button', { name: 'Products' })).toBeTruthy();
     expect(within(menu).getByRole('button', { name: 'Platform' })).toBeTruthy();
-    expect(within(menu).getByRole('button', { name: 'About section' })).toBeTruthy();
-    expect(within(menu).getByRole('link', { name: 'About us' }).getAttribute('href')).toBe('/about');
-    expect(within(menu).getByRole('link', { name: 'Team' })).toBeTruthy();
+    expect(within(menu).getByRole('button', { name: 'About' })).toBeTruthy();
+    expect(within(menu).getByRole('link', { name: 'Leadership' }).getAttribute('href')).toBe('/team');
+    expect(within(menu).getByRole('link', { name: 'Research' }).getAttribute('href')).toBe('/research');
   });
 
   it('keeps role-specific links and notifications available to an authenticated Patient', () => {

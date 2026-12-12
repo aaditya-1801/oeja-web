@@ -19,6 +19,7 @@ import {
   PhoneCall,
 } from 'lucide-react';
 import Footer from '../../components/common/Footer';
+import Sidebar from '../../components/common/Sidebar';
 import oejaScanService from '../../services/oejaScanService';
 
 const ScanReportPage = () => {
@@ -101,32 +102,38 @@ const ScanReportPage = () => {
 
   if (loading) {
     return (
-      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb]">
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin text-[#0047ab]" />
+      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc]">
+        <Sidebar />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex-1 flex items-center justify-center">
+            <Loader2 size={32} className="animate-spin text-[#0047ab]" />
+          </div>
+          <Footer />
         </div>
-        <Footer />
       </div>
     );
   }
 
   if (error || !report) {
     return (
-      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb]">
-        <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
-          <div className="bg-white border border-amber-200 rounded-3xl p-8 max-w-lg text-center shadow-lg">
-            <ShieldCheck size={44} className="text-amber-500 mx-auto mb-3" />
-            <h2 className="text-2xl font-serif font-bold text-[#07112e] mb-2">Report Not Released Yet</h2>
-            <p className="text-xs text-slate-600 mb-5">{error}</p>
-            <Link
-              to={`/scan/${id}`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0047ab] text-white text-xs font-bold uppercase"
-            >
-              <ArrowLeft size={15} /> Back to Case Status
-            </Link>
+      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc]">
+        <Sidebar />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
+            <div className="bg-white border border-amber-200 rounded-3xl p-8 max-w-lg text-center shadow-lg">
+              <ShieldCheck size={44} className="text-amber-500 mx-auto mb-3" />
+              <h2 className="text-2xl font-serif font-bold text-[#07112e] mb-2">Report Not Released Yet</h2>
+              <p className="text-xs text-slate-600 mb-5">{error}</p>
+              <Link
+                to={`/scan/${id}`}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0047ab] text-white text-xs font-bold uppercase"
+              >
+                <ArrowLeft size={15} /> Back to Case Status
+              </Link>
+            </div>
           </div>
+          <Footer />
         </div>
-        <Footer />
       </div>
     );
   }
@@ -187,7 +194,9 @@ const ScanReportPage = () => {
   const resultBanner = getResultBanner();
 
   return (
-    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
+    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc] text-slate-900 font-sans">
+      <Sidebar />
+      <div className="flex-1 min-w-0 flex flex-col">
       <main className="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         {/* Top Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
@@ -494,6 +503,7 @@ const ScanReportPage = () => {
       </main>
 
       <Footer />
+      </div>
     </div>
   );
 };

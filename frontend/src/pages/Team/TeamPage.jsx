@@ -89,7 +89,7 @@ const TEAM = [
       {
         photo: '/assets/team/saurabh-raghav.jpg',
         initials: 'SR',
-        name: 'Mr.Saurabh Raghav',
+        name: 'Mr. Saurabh Raghav',
         role: 'FINANCE & MANAGEMENT',
         desc: "Manages financial planning, resource allocation, and organizational operations. Ensures sustainable growth while maintaining fiscal responsibility. Oversees investor relations and strategic partnerships for scaling Oeja's impact across India.",
         gradient: 'linear-gradient(135deg, #c9a84c, #dfc06e)',
@@ -112,7 +112,7 @@ const TEAM = [
         initials: 'AY',
         name: 'Ms. Anjali Yadav',
         role: 'DATABASE ENGINEER',
-        desc: 'Designing and maintaining robust database systems for health records and patient data. Ensures data integrity, security, and optimal performance. Implements HIPAA-compliant storage solutions for sensitive health information.',
+        desc: 'Designing and maintaining robust database systems for health records and patient data. Ensures data integrity, security, and optimal performance with DPDP-aligned storage architecture for sensitive health information.',
         gradient: 'linear-gradient(135deg, #ec4899, #f472b6)',
       },
       {
