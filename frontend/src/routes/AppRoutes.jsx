@@ -45,6 +45,7 @@ import AdminRekhaOpsDesk from "../pages/AdminDashboard/AdminRekhaOpsDesk";
 
 // Public Marketing Pages
 import LandingPage from "../pages/Home/LandingPage";
+import AboutPage from "../pages/About/AboutPage";
 import TeamPage from "../pages/Team/TeamPage";
 import CareersPage from "../pages/Careers/CareersPage";
 import ResearchPage from "../pages/Research/ResearchPage";
@@ -77,6 +78,7 @@ const AppRoutes = () => {
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/about" element={<AboutPage />} />
       <Route path="/team" element={<TeamPage />} />
       <Route path="/careers" element={<CareersPage />} />
       <Route path="/research" element={<ResearchPage />} />
