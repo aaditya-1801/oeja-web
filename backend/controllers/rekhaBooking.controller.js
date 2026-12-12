@@ -27,6 +27,7 @@ const errorMessage = (error) => process.env.NODE_ENV === 'production' ? 'Interna
 
 const publicBooking = (booking) => {
   const result = booking?.toObject ? booking.toObject() : { ...booking };
+  if (!result.hospital && result.manualHospital) result.hospital = result.manualHospital;
   for (const key of [
     'idempotencyKey', 'requestFingerprint', 'reservationLeaseUntil', 'reservedSlotKeys',
     'capacityReservationState', 'reservationFailureCode', 'meetingCode', 'meetingCodeHash',
@@ -151,6 +152,7 @@ export const createRekhaBooking = async (req, res) => {
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({
       patientId: req.body.patientId,
       hospitalId: req.body.hospitalId || null,
+      ...(req.body.manualHospital && { manualHospital: req.body.manualHospital }),
       department: req.body.department || 'General OPD',
       date: req.body.date,
       slotStart: req.body.slotStart,
@@ -218,6 +220,7 @@ export const createRekhaBooking = async (req, res) => {
         patient: patient._id,
         bookedBy: req.user._id,
         hospital: hospital?._id || null,
+        manualHospital: req.body.manualHospital,
         department: req.body.department || 'General OPD',
         date: req.body.date,
         slotStart: req.body.slotStart,

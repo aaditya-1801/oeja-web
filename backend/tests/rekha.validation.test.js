@@ -41,6 +41,19 @@ test('booking payload rejects client-controlled fields and date parser rejects i
   assert.equal(validateDate('2026-11-09'), true);
 });
 
+test('hourly visits accept a complete manual hospital address as an alternative to a listed hospital', () => {
+  const manualHospital = { name: ' City Hospital ', address: { line1: '42 Main Road', city: 'Pune', state: 'Maharashtra', pinCode: '411001' } };
+  const input = { patientId: 'a'.repeat(24), date: '2026-11-09', slotStart: '09:00', duration: 'hourly', expectedHours: 3 };
+  const { error, value } = createRekhaBookingSchema.validate({ ...input, manualHospital });
+  assert.equal(error, undefined);
+  assert.equal(value.manualHospital.name, 'City Hospital');
+  assert.ok(createRekhaBookingSchema.validate(input).error);
+  assert.ok(createRekhaBookingSchema.validate({ ...input, manualHospital, hospitalId: 'b'.repeat(24) }).error);
+  assert.ok(createRekhaBookingSchema.validate({ ...input, manualHospital, duration: 'half_day', department: 'OPD' }).error);
+  assert.ok(createRekhaBookingSchema.validate({ ...input, manualHospital: { ...manualHospital, address: { ...manualHospital.address, pinCode: ' ' } } }).error);
+  assert.equal(createRekhaBookingSchema.validate({ ...input, serviceType: 'park_walk' }).error, undefined);
+});
+
 test('hospital local time resolution skips spring gaps and exposes both fall-back folds', () => {
   assert.equal(resolveHospitalLocalTime('2026-03-08', '02:30', 'America/New_York').length, 0);
   const repeated = resolveHospitalLocalTime('2026-11-01', '01:30', 'America/New_York');

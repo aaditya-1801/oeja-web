@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import BookingChat from '../../components/rekha/BookingChat';
 import Sidebar from '../../components/common/Sidebar';
+import { formatHospitalAddress } from '../../utils/formatHospitalAddress';
 import {
   acceptRekhaAssignment,
   cancelAcceptedRekhaAssignment,
@@ -303,6 +304,7 @@ const HelperHome = () => {
                           <li key={job._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f8fbff] p-4">
                             <div>
                               <p className="font-semibold">{job.hospital?.name || 'Rekha Service'} · {job.department}</p>
+                              {job.hospital?.address?.city && <p className="text-sm text-slate-600">{[job.hospital.address.city, job.hospital.address.state].filter(Boolean).join(', ')}</p>}
                               <p className="mt-1 text-sm text-slate-600">{job.date} at {job.slotStart} · {job.durationCode?.replace('_', ' ')}</p>
                               <p className="mt-1 text-xs text-amber-800">Offer {job.sequence} of 3 · expires {new Date(job.expiresAt).toLocaleTimeString()}</p>
                             </div>
@@ -328,6 +330,7 @@ const HelperHome = () => {
                               <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
                                   <p className="text-base font-bold text-slate-900">{job.hospital?.name || 'Rekha Visit'} · {job.department}</p>
+                                  {job.hospital?.address && <p className="text-sm text-slate-600">{formatHospitalAddress(job.hospital.address)}</p>}
                                   <p className="text-sm text-slate-600">{job.date} at {job.slotStart} · {job.expectedHours ? `${job.expectedHours} hrs` : job.durationCode?.replace('_', ' ')}</p>
                                   <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-blue-800">
                                     Status: {job.visitStatus?.replaceAll('_', ' ') || 'assigned'} · Insurance: {job.insurance?.coverStatus || 'inactive'}

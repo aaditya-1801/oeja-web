@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Hospital from '../models/Hospital.js';
 import Partner from '../models/Partner.js';
-import { createHospital } from '../controllers/hospital.controller.js';
+import { createHospital, listHospitals } from '../controllers/hospital.controller.js';
 
 const payload = {
   name: 'Test Hospital', address: { line1: 'Main Road', city: 'Pune', state: 'Maharashtra', pinCode: '411001' },
@@ -12,6 +12,23 @@ const payload = {
   bookingConfig: { slotIntervalMinutes: 15, defaultSlotCapacity: 4, departmentCapacities: [], visitDurations: [{ code: 'half_day', label: 'Half day', minutes: 60 }] },
 };
 const responseMock = () => ({ statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } });
+
+test('hospital search queries enabled facilities with literal partial matches across fields', async (t) => {
+  const hospitals = [{ _id: 'hospital-1', name: 'A.B. Hospital' }];
+  const find = t.mock.method(Hospital, 'find', () => ({
+    select: () => ({ sort: () => ({ lean: async () => hospitals }) }),
+  }));
+
+  const res = responseMock();
+  await listHospitals({ query: { search: ' A.B.  Pun ' } }, res);
+
+  assert.deepEqual(res.body, { hospitals });
+  const [filter] = find.mock.calls[0].arguments;
+  assert.equal(filter.rekhaEnabled, true);
+  assert.equal(filter.$and.length, 2);
+  assert.deepEqual(filter.$and[0].$or[0], { name: { $regex: 'A\\.B\\.', $options: 'i' } });
+  assert.deepEqual(filter.$and[1].$or[1], { 'address.city': { $regex: 'Pun', $options: 'i' } });
+});
 
 test('Admin hospital creation stores Partner association and audit events atomically in the hospital outbox', async () => {
   const originals = { create: Hospital.create, exists: Partner.exists };

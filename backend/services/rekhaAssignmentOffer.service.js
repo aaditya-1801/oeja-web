@@ -277,7 +277,7 @@ export const createRekhaAssignmentOfferService = ({
     const offers = await offerModel.find({ helper: helperId, state: 'offered', expiresAt: { $gt: at } })
       .sort({ offeredAt: 1 }).limit(limit).populate({
         path: 'booking',
-        select: 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState serviceType',
+        select: 'hospital manualHospital.name manualHospital.address.city manualHospital.address.state department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState serviceType',
         populate: { path: 'hospital', select: 'name address timeZone gates' },
       }).lean();
     return offers.filter((offer) => offer.booking?.status === 'confirmed'
@@ -289,7 +289,7 @@ export const createRekhaAssignmentOfferService = ({
       offeredAt: offer.offeredAt,
       expiresAt: offer.expiresAt,
       _id: offer.booking._id,
-      hospital: offer.booking.hospital,
+      hospital: offer.booking.manualHospital || offer.booking.hospital,
       department: offer.booking.department,
       date: offer.booking.date,
       slotStart: offer.booking.slotStart,

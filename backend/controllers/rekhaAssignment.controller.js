@@ -13,7 +13,7 @@ import { rekhaAssignmentOfferService } from '../services/rekhaAssignmentOffer.se
 import { emitRekhaEvent, notifyRekhaChatReady } from '../services/rekhaNotification.service.js';
 import { assertMeetingCodeConfigured } from '../services/rekhaMeetingCode.service.js';
 
-const bookingProjection = 'hospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper visitStatus visitStartedAt workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
+const bookingProjection = 'hospital manualHospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper visitStatus visitStartedAt workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
 
 const startInstant = (booking) => {
   if (!Number.isInteger(booking.slotOffsetMinutes)) return null;
@@ -24,7 +24,7 @@ const startInstant = (booking) => {
 
 const publicAssignment = (booking) => ({
   _id: booking._id,
-  hospital: booking.hospital,
+  hospital: booking.manualHospital || booking.hospital,
   department: booking.department,
   date: booking.date,
   slotStart: booking.slotStart,

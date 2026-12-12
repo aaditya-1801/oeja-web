@@ -9,6 +9,7 @@ const services = vi.hoisted(() => ({
   getRekhaHospitals: vi.fn(), getBookablePatients: vi.fn(), getPatientFamilyAccess: vi.fn(), getPublicRekhaPricing: vi.fn(),
   getRekhaSlots: vi.fn(), createRekhaBooking: vi.fn(), getRekhaBooking: vi.fn(), getRekhaPaymentStatus: vi.fn(),
   createRekhaPaymentOrder: vi.fn(), verifyRekhaPayment: vi.fn(), getMyRekhaBookings: vi.fn(), cancelRekhaBooking: vi.fn(),
+  discoverRekhaWorkers: vi.fn(), getRekhaBookingTimeline: vi.fn(), estimateRekhaPricing: vi.fn(),
 }));
 const checkout = vi.hoisted(() => ({ loadRazorpaySdk: vi.fn(), openRazorpayCheckout: vi.fn() }));
 
@@ -38,6 +39,9 @@ describe('OejaRekha family booking and checkout', () => {
     sessionStorage.clear();
     services.getRekhaHospitals.mockResolvedValue({ data: { hospitals: [{ _id: 'hospital-1', name: 'Oeja Hospital', address: { city: 'Delhi', line1: 'Main Road' }, timeZone: 'Asia/Kolkata', departments: [{ name: 'Cardiology', enabled: true }], bookingConfig: { visitDurations: [{ code: 'half_day', label: 'Half day' }] } }] } });
     services.getBookablePatients.mockResolvedValue({ data: { patients: [{ _id: 'patient-record-1', name: 'Asha Patient' }] } });
+    services.discoverRekhaWorkers.mockResolvedValue({ data: { workers: [] } });
+    services.getRekhaBookingTimeline.mockResolvedValue({ data: { timeline: [] } });
+    services.estimateRekhaPricing.mockResolvedValue({ data: {} });
     services.getPatientFamilyAccess.mockResolvedValue({ data: { access: [] } });
     services.getPublicRekhaPricing.mockResolvedValue({ data: { pricing: { version: 3, currency: 'INR', components: { REKHA_HALF: { amountPaise: 14900, availableForBooking: true }, REKHA_FULL: { amountPaise: 24900, availableForBooking: true }, REKHA_EXTRA_30: { amountPaise: 4000, availableForBooking: false } } } } });
     services.getRekhaSlots.mockResolvedValue({ data: { slots: [{ slotId: 'slot-1', start: '09:00', end: '10:00', offsetMinutes: 330, offsetLabel: 'UTC+05:30', remainingCapacity: 2 }] } });
@@ -59,8 +63,8 @@ describe('OejaRekha family booking and checkout', () => {
     services.getRekhaBooking.mockImplementation(async () => ({ data: { booking: services.getRekhaBooking.mock.calls.length > 1 ? { ...pendingBooking, status: 'confirmed' } : pendingBooking } }));
 
     renderFlow();
-    await screen.findByText('Asha Patient');
     fireEvent.change(screen.getByLabelText('Search hospitals'), { target: { value: 'Oeja' } });
+    await screen.findByRole('option', { name: /Oeja Hospital/ });
     fireEvent.change(screen.getByLabelText('Hospital'), { target: { value: 'hospital-1' } });
     fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'Cardiology' } });
     fireEvent.change(screen.getByLabelText('Visit duration'), { target: { value: 'half_day' } });
@@ -76,6 +80,52 @@ describe('OejaRekha family booking and checkout', () => {
     expect(services.createRekhaPaymentOrder).toHaveBeenCalledWith('booking-1', expect.any(String));
     expect(checkout.openRazorpayCheckout).toHaveBeenCalledWith(expect.objectContaining({ key: 'rzp_test_public', order_id: 'order-1', amount: 14900, currency: 'INR' }));
     expect(services.verifyRekhaPayment).toHaveBeenCalledWith('booking-1', { razorpay_order_id: 'order-1', razorpay_payment_id: 'pay-1', razorpay_signature: 'signed-callback' });
+  });
+
+  it('shows hospitals returned by a new search despite a profile access error and retains the selection', async () => {
+    services.getPatientFamilyAccess.mockRejectedValueOnce(new Error('Network error'));
+    services.getRekhaHospitals.mockImplementation(async (search) => ({ data: { hospitals: search === 'Pun'
+      ? [{ _id: 'hospital-2', name: 'City Hospital', address: { city: 'Pune' }, timeZone: 'Asia/Kolkata' }]
+      : [] } }));
+
+    renderFlow();
+    await screen.findByText('No hospitals are currently available for Rekha booking.');
+    const search = screen.getByLabelText('Search hospitals');
+    const hospitalSelect = screen.getByLabelText('Hospital');
+    fireEvent.change(search, { target: { value: '  Pun  ' } });
+    await screen.findByRole('option', { name: /City Hospital/ });
+    expect(services.getRekhaHospitals).toHaveBeenLastCalledWith('Pun', expect.any(AbortSignal));
+    fireEvent.change(hospitalSelect, { target: { value: 'hospital-2' } });
+    fireEvent.change(search, { target: { value: 'Delhi' } });
+    await screen.findByText('No matching hospitals found.');
+    expect(hospitalSelect.value).toBe('hospital-2');
+  });
+
+  it('books hourly assistance at a manually entered hospital with a full address', async () => {
+    const address = { line1: '42 Main Road', city: 'Pune', state: 'Maharashtra', pinCode: '411001' };
+    const manualHospital = { name: 'City Hospital', address };
+    const booking = { ...pendingBooking, hospital: manualHospital, durationCode: 'hourly' };
+    services.getRekhaHospitals.mockRejectedValue(new Error('Hospital directory unavailable'));
+    services.createRekhaBooking.mockResolvedValue({ data: { booking } });
+    services.getRekhaBooking.mockResolvedValue({ data: { booking } });
+
+    renderFlow();
+    await screen.findByText('Asha Patient');
+    fireEvent.click(screen.getByRole('button', { name: 'Enter hospital manually' }));
+    const submit = screen.getByRole('button', { name: 'Create booking hold' });
+    expect(submit.disabled).toBe(true);
+    for (const [label, value] of Object.entries({ 'Hospital name': manualHospital.name, 'Street address': address.line1, City: address.city, State: address.state, 'PIN code': address.pinCode })) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+
+    await screen.findByRole('heading', { name: 'City Hospital' });
+    expect(screen.getByText('42 Main Road, Pune, Maharashtra, 411001')).toBeTruthy();
+    const [[payload]] = services.createRekhaBooking.mock.calls;
+    expect(payload).toMatchObject({ manualHospital, duration: 'hourly', expectedHours: 3, serviceType: 'hospital_visit' });
+    expect(payload).not.toHaveProperty('hospitalId');
+    expect(services.getRekhaSlots).not.toHaveBeenCalled();
   });
 
   it('keeps an uncertain checkout on the same payment identity and waits for backend status', async () => {

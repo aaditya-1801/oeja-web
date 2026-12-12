@@ -30,10 +30,15 @@ export const estimateRekhaPricingSchema = Joi.object({
 
 export const createRekhaBookingSchema = Joi.object({
   patientId: Joi.string().hex().length(24).required(),
-  hospitalId: Joi.string().hex().length(24).when('serviceType', {
-    is: 'hospital_visit',
-    then: Joi.required(),
-    otherwise: Joi.optional().allow('', null),
+  hospitalId: Joi.string().hex().length(24).allow('', null),
+  manualHospital: Joi.object({
+    name: Joi.string().trim().max(160).required(),
+    address: Joi.object({
+      line1: Joi.string().trim().max(300).required(),
+      city: Joi.string().trim().max(100).required(),
+      state: Joi.string().trim().max(100).required(),
+      pinCode: Joi.string().trim().max(12).required(),
+    }).required(),
   }),
   department: Joi.string().trim().min(1).max(100).when('duration', {
     is: 'hourly',
@@ -63,7 +68,17 @@ export const createRekhaBookingSchema = Joi.object({
     idDocUrl: Joi.string().trim().max(500).allow(''),
   }).optional(),
   notes: Joi.string().trim().max(1000).allow('').default(''),
-}).unknown(false);
+}).unknown(false).custom((booking, helpers) => {
+  if (booking.manualHospital) {
+    if (booking.hospitalId) return helpers.message({ custom: 'Choose a listed hospital or enter a hospital manually.' });
+    if (booking.duration !== 'hourly' || booking.serviceType === 'park_walk') {
+      return helpers.message({ custom: 'A manually entered hospital requires an hourly hospital visit or report pickup.' });
+    }
+  } else if (!booking.hospitalId && (booking.serviceType === 'hospital_visit' || (booking.duration !== 'hourly' && booking.expectedHours == null))) {
+    return helpers.message({ custom: 'Choose a hospital or enter its name and address.' });
+  }
+  return booking;
+});
 
 export const grantFamilyAccessSchema = Joi.object({
   email: Joi.string().email().max(254).required(),

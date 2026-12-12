@@ -634,7 +634,7 @@ export const getAdminRekhaLiveDesk = async (_req, res) => {
         status: 'confirmed',
         visitStatus: { $in: ['assigned', 'on_the_way', 'met_patient', 'checked_in', 'at_hospital', 'in_queue', 'in_progress', 'test_done', 'leaving'] },
       })
-        .select('patient hospital department date slotStart expectedHours serviceType visitStatus travelLog tripTimer insurance hasActiveEmergency shiftCount helper')
+        .select('patient hospital manualHospital department date slotStart expectedHours serviceType visitStatus travelLog tripTimer insurance hasActiveEmergency shiftCount helper')
         .populate('hospital', 'name address location')
         .populate({ path: 'helper', select: 'user locality isOejaHero', populate: { path: 'user', select: 'firstName lastName phone' } })
         .populate({ path: 'patient', select: 'user', populate: { path: 'user', select: 'firstName lastName' } })
@@ -653,7 +653,7 @@ export const getAdminRekhaLiveDesk = async (_req, res) => {
         openComplaintsCount: openComplaints.length,
         fakeQrPendingCount: openComplaints.filter((c) => c.category === 'fake_qr' && c.refundFirstStatus !== 'family_refunded').length,
         openClaimsCount: openClaims.length,
-        activeTrips,
+        activeTrips: activeTrips.map((trip) => ({ ...trip, hospital: trip.manualHospital || trip.hospital })),
         activeEmergencies,
         openComplaints,
         openClaims,

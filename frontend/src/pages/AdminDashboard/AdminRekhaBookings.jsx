@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import { getAdminRekhaBookings } from '../../services/rekha.service';
+import { formatHospitalAddress } from '../../utils/formatHospitalAddress';
 
 const displayStatus = (value) => (value || 'unknown').replaceAll('_', ' ');
 
@@ -23,7 +24,7 @@ export default function AdminRekhaBookings() {
       <table className="w-full min-w-[980px] text-left text-sm"><thead className="bg-slate-100 text-slate-600"><tr><th className="p-4">Patient</th><th className="p-4">Visit</th><th className="p-4">Price</th><th className="p-4">Booking status</th><th className="p-4">Helper</th><th className="p-4">Offers / operations</th></tr></thead>
         <tbody className="divide-y">{bookings.map((booking) => <tr key={booking._id}>
           <td className="p-4 font-medium">{booking.patient?.user?.firstName} {booking.patient?.user?.lastName}</td>
-          <td className="p-4"><strong>{booking.hospital?.name}</strong><br />{booking.department} · {booking.date} at {booking.slotStart}<br /><span className="text-slate-500">{displayStatus(booking.durationCode)}</span></td>
+          <td className="p-4"><strong>{booking.hospital?.name || 'Oeja Rekha Service'}</strong>{booking.hospital?.address && <p className="text-sm text-slate-600">{formatHospitalAddress(booking.hospital.address)}</p>}{booking.department} · {booking.date} at {booking.slotStart}<br /><span className="text-slate-500">{displayStatus(booking.durationCode)}</span></td>
           <td className="p-4">{booking.priceSnapshot ? `₹${(booking.priceSnapshot.totalAmountPaise / 100).toFixed(2)} ${booking.priceSnapshot.currency}` : 'No snapshot'}</td>
           <td className="p-4"><span className="capitalize">{displayStatus(booking.status)}</span>{booking.visitStatus && booking.visitStatus !== 'unassigned' && <span className="block capitalize text-xs text-blue-800">Visit: {displayStatus(booking.visitStatus)}</span>}{booking.status === 'pending_payment' && booking.expiresAt && <span className="block text-xs text-amber-800">Hold until {new Date(booking.expiresAt).toLocaleTimeString()}</span>}</td>
           <td className="p-4">{booking.helper?.user ? `${booking.helper.user.firstName} ${booking.helper.user.lastName}` : 'Unassigned'}</td>

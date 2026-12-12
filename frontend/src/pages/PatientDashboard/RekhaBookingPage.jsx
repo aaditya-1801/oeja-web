@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -33,18 +33,28 @@ const SERVICE_OPTIONS = [
   { code: 'report_pickup', title: 'Report Collection & Drop', subtitle: 'Patient not present · Requires family signed authorisation & ID in app' },
   { code: 'park_walk', title: 'Park Walk (Approved Add-on)', subtitle: 'Assisted outdoor walk with police-verified companion' },
 ];
+const MANUAL_ADDRESS_FIELDS = [
+  { key: 'line1', label: 'Street address', maxLength: 300, placeholder: 'Building, street and locality' },
+  { key: 'city', label: 'City', maxLength: 100 },
+  { key: 'state', label: 'State', maxLength: 100 },
+  { key: 'pinCode', label: 'PIN code', maxLength: 12 },
+];
 
 export default function RekhaBookingPage() {
   const navigate = useNavigate();
-  const [hospitals, setHospitals] = useState([]);
+  const [hospitalResult, setHospitalResult] = useState(null);
+  const [hospitalRetry, setHospitalRetry] = useState(0);
   const [pricing, setPricing] = useState(null);
   const [patients, setPatients] = useState([]);
   const [workers, setWorkers] = useState([]);
   const [patientId, setPatientId] = useState('');
   const [serviceType, setServiceType] = useState('hospital_visit');
   const [bookingMode, setBookingMode] = useState('scheduled');
-  const [hospitalId, setHospitalId] = useState('');
+  const [hospital, setHospital] = useState(null);
   const [hospitalSearch, setHospitalSearch] = useState('');
+  const [enterHospitalManually, setEnterHospitalManually] = useState(false);
+  const [manualHospitalName, setManualHospitalName] = useState('');
+  const [manualHospitalAddress, setManualHospitalAddress] = useState({ line1: '', city: '', state: '', pinCode: '' });
   const [department, setDepartment] = useState('');
   const [duration, setDuration] = useState('');
   const [expectedHours, setExpectedHours] = useState(3);
@@ -70,27 +80,48 @@ export default function RekhaBookingPage() {
   const [canTrack, setCanTrack] = useState(true);
   const [familyAccess, setFamilyAccess] = useState([]);
 
-  const hospital = useMemo(() => hospitals.find((item) => item._id === hospitalId), [hospitals, hospitalId]);
+  const hospitalId = hospital?._id || '';
+  const isManualHospital = enterHospitalManually && serviceType !== 'park_walk';
+  const hasManualHospitalAddress = manualHospitalName.trim() && Object.values(manualHospitalAddress).every((value) => value.trim());
   const hospitalToday = hospital ? dateInTimeZone(hospital.timeZone) : today;
-  const filteredHospitals = useMemo(
-    () => hospitals.filter((item) => `${item.name} ${item.address?.city} ${item.address?.state}`.toLowerCase().includes(hospitalSearch.toLowerCase())),
-    [hospitals, hospitalSearch],
-  );
+  const search = hospitalSearch.trim();
+  const currentHospitalResult = hospitalResult?.search === search && hospitalResult.retry === hospitalRetry ? hospitalResult : null;
+  const hospitals = currentHospitalResult?.hospitals || [];
+  const hospitalOptions = hospital && !hospitals.some((item) => item._id === hospitalId) ? [hospital, ...hospitals] : hospitals;
   const departments = hospital?.departments?.filter((item) => item.enabled) || [];
   const durations = hospital?.bookingConfig?.visitDurations || [];
   const isHourlyMode = duration === 'hourly';
 
   useEffect(() => {
-    Promise.all([getRekhaHospitals(), getBookablePatients(), getPatientFamilyAccess(), getPublicRekhaPricing()])
-      .then(([hospitalResult, patientResult, accessResult, pricingResult]) => {
-        setHospitals(hospitalResult.data.hospitals || []);
-        setPatients(patientResult.data.patients || []);
-        setPatientId(patientResult.data.patients?.[0]?._id || '');
-        setFamilyAccess(accessResult.data.access || []);
-        setPricing(pricingResult.data.pricing || null);
-      })
-      .catch(() => setError('Could not load your patient profile and available hospitals. Please try again.'));
+    let active = true;
+    Promise.allSettled([getBookablePatients(), getPatientFamilyAccess(), getPublicRekhaPricing()])
+      .then(([patientResult, accessResult, pricingResult]) => {
+        if (!active) return;
+        const bookablePatients = patientResult.value?.data.patients || [];
+        setPatients(bookablePatients);
+        setPatientId(bookablePatients[0]?._id || '');
+        setFamilyAccess(accessResult.value?.data.access || []);
+        setPricing(pricingResult.value?.data.pricing || null);
+        if (patientResult.status === 'rejected' || accessResult.status === 'rejected' || pricingResult.status === 'rejected') {
+          setError('Some patient or pricing information could not load. Please reload to try again.');
+        }
+      });
+    return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (isManualHospital) return;
+    const controller = new AbortController();
+    const loadHospitals = () => getRekhaHospitals(search, controller.signal)
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setHospitalResult({ search, retry: hospitalRetry, hospitals: data.hospitals || [] });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setHospitalResult({ search, retry: hospitalRetry, failed: true });
+      });
+    const timer = setTimeout(loadHospitals, search ? 250 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [search, hospitalRetry, isManualHospital]);
 
   useEffect(() => {
     if (typeof discoverRekhaWorkers !== 'function') return;
@@ -126,9 +157,15 @@ export default function RekhaBookingPage() {
   }, [isHourlyMode, hospitalId, department, duration, date]);
 
   const selectHospital = (value) => {
-    setHospitalId(value); setDepartment(''); setDuration(''); setSlots([]); setSelectedSlot(null); setError(''); setSuccess('');
-    const selectedHospital = hospitals.find((item) => item._id === value);
+    const selectedHospital = hospitalOptions.find((item) => item._id === value) || null;
+    setHospital(selectedHospital); setDepartment(''); setDuration(''); setSlots([]); setSelectedSlot(null); setError(''); setSuccess('');
     if (selectedHospital) setDate((current) => current < dateInTimeZone(selectedHospital.timeZone) ? dateInTimeZone(selectedHospital.timeZone) : current);
+  };
+
+  const toggleManualHospital = () => {
+    selectHospital('');
+    if (!isManualHospital || serviceType === 'report_pickup') setDuration('hourly');
+    setEnterHospitalManually(!isManualHospital);
   };
 
   const submit = async (event) => {
@@ -138,7 +175,9 @@ export default function RekhaBookingPage() {
       const payload = isHourlyMode
         ? {
             patientId,
-            ...(hospitalId ? { hospitalId } : {}),
+            ...(isManualHospital
+              ? { manualHospital: { name: manualHospitalName, address: manualHospitalAddress } }
+              : hospitalId ? { hospitalId } : {}),
             department: department || 'General OPD',
             duration: 'hourly',
             expectedHours: Number(expectedHours),
@@ -200,7 +239,7 @@ export default function RekhaBookingPage() {
   };
 
   const canSubmit = isHourlyMode
-    ? Boolean(patientId && slotTime && expectedHours >= 1 && (serviceType !== 'hospital_visit' || hospitalId))
+    ? Boolean(patientId && slotTime && expectedHours >= 1 && (isManualHospital ? hasManualHospitalAddress : serviceType !== 'hospital_visit' || hospitalId))
     : Boolean(patientId && hospital && selectedSlot && pricing);
 
   return (
@@ -249,6 +288,7 @@ export default function RekhaBookingPage() {
                   onClick={() => {
                     setServiceType(opt.code);
                     if (opt.code !== 'hospital_visit') setDuration('hourly');
+                    if (opt.code === 'park_walk') setEnterHospitalManually(false);
                   }}
                   className={`rounded-xl border p-3.5 text-left transition ${serviceType === opt.code ? 'border-blue-700 bg-blue-50 ring-1 ring-blue-700' : 'bg-white hover:border-blue-400'}`}
                 >
@@ -261,13 +301,45 @@ export default function RekhaBookingPage() {
 
           {/* 2. Hospital & Route */}
           <section className="space-y-3">
-            <label className="block text-sm font-semibold" htmlFor="hospital-search">Search hospitals</label>
-            <input id="hospital-search" value={hospitalSearch} onChange={(event) => setHospitalSearch(event.target.value)} placeholder="Hospital, city or state" className="w-full rounded-xl border p-3" />
-            <label className="block text-sm font-semibold" htmlFor="hospital">Hospital</label>
-            <select id="hospital" required={serviceType === 'hospital_visit'} value={hospitalId} onChange={(event) => selectHospital(event.target.value)} className="w-full rounded-xl border p-3">
-              <option value="">Choose a hospital</option>
-              {filteredHospitals.map((item) => <option key={item._id} value={item._id}>{item.name} · {item.address?.city}</option>)}
-            </select>
+            <div hidden={isManualHospital} className="space-y-3">
+              <label className="block text-sm font-semibold" htmlFor="hospital-search">Search hospitals</label>
+              <input id="hospital-search" value={hospitalSearch} onChange={(event) => setHospitalSearch(event.target.value)} maxLength={100} placeholder="Hospital, city or PIN code" className="w-full rounded-xl border p-3" />
+              <label className="block text-sm font-semibold" htmlFor="hospital">Hospital</label>
+              <select id="hospital" required={serviceType === 'hospital_visit' && !isManualHospital} disabled={isManualHospital} value={hospitalId} onChange={(event) => selectHospital(event.target.value)} className="w-full rounded-xl border p-3">
+                <option value="">Choose a hospital</option>
+                {hospitalOptions.map((item) => <option key={item._id} value={item._id}>{item.name} · {item.address?.city}</option>)}
+              </select>
+              <div role="status" className="text-sm text-slate-600">
+                {!currentHospitalResult && 'Loading hospitals…'}
+                {currentHospitalResult?.failed && (
+                  <>Could not load hospitals. <button type="button" onClick={() => setHospitalRetry((attempt) => attempt + 1)} className="font-semibold text-blue-700">Retry</button></>
+                )}
+                {currentHospitalResult && !currentHospitalResult.failed && hospitals.length === 0 && (
+                  search ? 'No matching hospitals found.' : 'No hospitals are currently available for Rekha booking.'
+                )}
+              </div>
+            </div>
+            {serviceType !== 'park_walk' && (
+              <button type="button" onClick={toggleManualHospital} className="text-sm font-semibold text-blue-700 underline">
+                {isManualHospital ? 'Search the hospital directory' : 'Enter hospital manually'}
+              </button>
+            )}
+            {isManualHospital && (
+              <fieldset className="space-y-3 rounded-xl border p-4">
+                <legend className="px-1 font-semibold">Hospital details</legend>
+                <label className="block text-sm font-semibold">Hospital name
+                  <input required maxLength={160} value={manualHospitalName} onChange={(event) => setManualHospitalName(event.target.value)} className="mt-1 w-full rounded-xl border p-2.5 font-normal" />
+                </label>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {MANUAL_ADDRESS_FIELDS.map(({ key, label, maxLength, placeholder }) => (
+                    <label key={key} className={`block text-sm font-semibold ${key === 'line1' ? 'md:col-span-3' : ''}`}>{label}
+                      <input required maxLength={maxLength} placeholder={placeholder} value={manualHospitalAddress[key]} onChange={(event) => setManualHospitalAddress({ ...manualHospitalAddress, [key]: event.target.value })} className="mt-1 w-full rounded-xl border p-2.5 font-normal" />
+                    </label>
+                  ))}
+                </div>
+                <p className="text-sm text-slate-600">Choose a start time and book hourly assistance at this hospital.</p>
+              </fieldset>
+            )}
             {hospital && (
               <p className="flex items-center gap-2 text-sm text-slate-600">
                 <MapPin size={16} />
@@ -293,7 +365,7 @@ export default function RekhaBookingPage() {
           </section>
 
           {/* 3. Department, Duration (Hourly Blueprint OR Hospital Package), Date & Booking Mode */}
-          {(hospital || serviceType !== 'hospital_visit') && (
+          {(hospital || isManualHospital || serviceType !== 'hospital_visit') && (
             <div className="grid gap-5 md:grid-cols-3">
               {hospital && (
                 <section>
@@ -307,7 +379,7 @@ export default function RekhaBookingPage() {
               <section>
                 <label className="mb-2 block text-sm font-semibold" htmlFor="duration">Visit duration</label>
                 <select id="duration" required value={duration} onChange={(event) => setDuration(event.target.value)} className="w-full rounded-xl border p-3">
-                  <option value="">Choose</option>
+                  {!isManualHospital && <option value="">Choose</option>}
                   <option value="hourly">Flexible hourly (₹100/hr ≤3h · ₹80/hr &gt;3h)</option>
                   {durations.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
                 </select>

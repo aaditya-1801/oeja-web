@@ -6,7 +6,7 @@ All paths below are mounted under `/api`.
 
 | Method and path | Access | Purpose |
 | --- | --- | --- |
-| `GET /hospitals?search=` | Public | List Rekha-enabled hospitals; optional text search across name, department, city, and state. |
+| `GET /hospitals?search=` | Public | List Rekha-enabled hospitals. Optional case-insensitive partial search by name, department, city, state or PIN code. |
 | `GET /hospitals/:hospitalId` | Public | Read an enabled hospital's operational details. |
 | `GET /admin/rekha-hospitals` | Admin | List all configured hospitals. |
 | `POST /admin/rekha-hospitals` | Admin | Create a hospital. |
@@ -46,12 +46,14 @@ Family permissions are scoped to booking and tracking. There is no access to med
 | Method and path | Access | Purpose |
 | --- | --- | --- |
 | `GET /rekha/slots?hospitalId=&date=YYYY-MM-DD&department=&duration=half_day\|full_day` | Patient | Return start times fitting the configured OPD hours and requested duration, with current remaining capacity. |
-| `POST /rekha/bookings` | Patient | Create a pending booking and atomically reserve every configured interval it occupies for ten minutes. |
+| `POST /rekha/bookings` | Patient | Create a pending booking. Package bookings also reserve their configured intervals for ten minutes. |
 | `GET /rekha/bookings` | Patient with `canTrack` | List bookings for owned or actively authorized Patient records. |
 | `GET /rekha/bookings/:bookingId` | Patient with `canTrack` | Read one authorized booking. |
 | `POST /rekha/bookings/:bookingId/cancel` | Patient with `canBook` or `canTrack` | Cancel a pending/confirmed booking and release its own reserved intervals. |
 
 The booking request accepts `patientId`, `hospitalId`, `department`, `date`, `slotStart`, `duration`, and optional `notes`. Actor identity, duration minutes, status, payment state, helper, and capacity are server controlled. New bookings use `pending_payment`; payment and confirmation transitions are not implemented in Phase 2.
+
+For hourly hospital visits and report pickups, send `duration: "hourly"`, `expectedHours`, and either a listed `hospitalId` or `manualHospital`. A manually entered hospital requires `name` and an `address` with `line1`, `city`, `state`, and `pinCode`. The details are saved with the booking and appear in its `hospital` response. An hourly booking uses the requested start time and does not reserve hospital OPD capacity.
 
 Example request body:
 

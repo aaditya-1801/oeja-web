@@ -13,6 +13,7 @@ import {
 import BookingChat from '../../components/rekha/BookingChat';
 import Sidebar from '../../components/common/Sidebar';
 import { loadRazorpaySdk, openRazorpayCheckout } from '../../utils/razorpay';
+import { formatHospitalAddress } from '../../utils/formatHospitalAddress';
 import {
   cancelRekhaBooking,
   chooseRekhaShiftReplacement,
@@ -348,6 +349,7 @@ export default function RekhaBookingDetailsPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-bold">{booking.hospital?.name || 'Oeja Rekha Service'}</h2>
+                  {booking.hospital?.address && <p className="mt-1 text-sm text-slate-600">{formatHospitalAddress(booking.hospital.address)}</p>}
                   <p className="mt-1 text-slate-600">
                     {booking.department} · {booking.expectedHours ? `${booking.expectedHours} hrs` : booking.durationCode?.replace('_', ' ')} · {booking.date} at {booking.slotStart}
                   </p>

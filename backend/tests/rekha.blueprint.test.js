@@ -9,11 +9,16 @@ import {
 } from '../services/rekhaPricing.service.js';
 import { parseUpiUri } from '../services/rekhaChat.service.js';
 import { toPublicWorkerCard } from '../controllers/helper.controller.js';
+import { createRekhaBooking } from '../controllers/rekhaBooking.controller.js';
 import { activateTripCover, deactivateTripCover } from '../services/rekhaInsurance.service.js';
 import { createRekhaBookingSchema } from '../validations/rekhaBooking.validation.js';
 import { calculatePolicyRefundAmountPaise } from '../services/rekhaRefund.service.js';
 import RekhaBooking from '../models/RekhaBooking.js';
 import PricingConfig from '../models/PricingConfig.js';
+import PricingConfigState from '../models/PricingConfigState.js';
+import Hospital from '../models/Hospital.js';
+import Patient from '../models/Patient.js';
+import PatientFamilyAccess from '../models/PatientFamilyAccess.js';
 import mongoose from 'mongoose';
 
 // ── Blueprint Slide 5: Pricing, Grace Minutes & Worked Examples ─────────────
@@ -192,6 +197,43 @@ test('Blueprint hourly booking validation supports serviceType, bookingMode, exp
   assert.equal(error, undefined);
   assert.equal(value.expectedHours, 5);
   assert.equal(value.serviceType, 'hospital_visit');
+});
+
+test('manual hospital details are saved with the hourly booking and included in its idempotency check', async (t) => {
+  const patientId = new mongoose.Types.ObjectId();
+  const userId = new mongoose.Types.ObjectId();
+  const manualHospital = { name: 'City Hospital', address: { line1: '42 Main Road', city: 'Pune', state: 'Maharashtra', pinCode: '411001' } };
+  const hospitalLookup = t.mock.method(Hospital, 'findOne', () => { throw new Error('Unexpected hospital lookup'); });
+  const patient = { _id: patientId };
+  t.mock.method(Patient, 'findOne', () => ({ select: () => ({ lean: async () => patient }), populate: () => ({ lean: async () => patient }) }));
+  t.mock.method(PatientFamilyAccess, 'find', () => ({ select: () => ({ lean: async () => [] }) }));
+  t.mock.method(PricingConfigState, 'findById', () => ({ lean: async () => null }));
+  let saved;
+  t.mock.method(RekhaBooking, 'findOne', () => ({ select: async () => saved }));
+  const insert = t.mock.method(RekhaBooking.collection, 'insertOne', async (document) => {
+    saved = RekhaBooking.hydrate(document);
+    return { insertedId: document._id };
+  });
+  const submit = async (details) => {
+    const { error, value } = createRekhaBookingSchema.validate({
+      patientId: patientId.toString(), date: '2030-12-05', slotStart: '09:30', duration: 'hourly', expectedHours: 3, manualHospital: details,
+    });
+    assert.equal(error, undefined);
+    const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; } };
+    await createRekhaBooking({ user: { _id: userId }, body: value, idempotencyKey: 'manual-hospital-test' }, res);
+    return res;
+  };
+
+  const first = await submit(manualHospital);
+  assert.equal(first.statusCode, 201);
+  assert.equal(saved.hospital, null);
+  assert.deepEqual(saved.manualHospital.toObject(), manualHospital);
+  assert.deepEqual(first.body.booking.hospital, manualHospital);
+  assert.equal(first.body.booking.priceSnapshot.pricingModel, 'hourly_v2');
+  assert.equal((await submit(manualHospital)).statusCode, 200);
+  assert.equal((await submit({ ...manualHospital, name: 'Different Hospital' })).statusCode, 409);
+  assert.equal(insert.mock.callCount(), 1);
+  assert.equal(hospitalLookup.mock.callCount(), 0);
 });
 
 test('Blueprint Slide 6 & 11: Refund policy supports cancellation_before_lock (100%) and fake_qr_refund_first (100%)', () => {

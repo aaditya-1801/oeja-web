@@ -1,4 +1,5 @@
 import Hospital from '../models/Hospital.js';
+import RekhaAdminAuditEvent from '../models/RekhaAdminAuditEvent.js';
 import logger from '../utils/logger.js';
 
 // Partner types whose facility is offered for Rekha hospital visits once an admin approves the partner.
@@ -27,18 +28,26 @@ const addressOf = (partner) => ({
   country: partner.address?.country || 'India',
 });
 
+export async function needsRekhaApprovalSync(partner, facility, session = null) {
+  if (partner.verificationStatus !== 'Fully Operational' || partner.isVerified !== true || !REKHA_TYPES.has(partner.partnerType)) return false;
+  if (!facility) return true;
+  // Admin edits and bookings advance this counter. Creation events cover facilities
+  // added by an admin before their first edit, including events waiting in the outbox.
+  if (facility.rekhaEnabled || facility.bookingActivitySeq || facility.auditOutbox?.length) return false;
+  return !(await RekhaAdminAuditEvent.exists({ hospitalId: facility._id }).session(session));
+}
+
 /**
  * Keeps one `hospitals` record per partner, whatever its type (found by the `partner` link).
  * - Created when the partner registers (not offered for Rekha yet).
  * - Name, address and type follow the partner profile afterwards.
  * - On approval, a Hospital / Clinic is also switched on for Rekha with the standard setup when it has none yet;
  *   a Rejected partner is switched off.
- * Never throws: a failure here must not break registration or approval, it is logged and the backfill script can repair it.
+ * Returns false on failure outside a transaction so registration and approval can continue.
  */
 export async function syncPartnerFacility(partner, { session = null } = {}) {
   try {
-    const approved = partner.verificationStatus === 'Fully Operational' && partner.isVerified === true;
-    const existing = await Hospital.findOne({ partner: partner._id }).session(session);
+    const existing = await Hospital.findOne({ partner: partner._id }).select('+bookingActivitySeq +auditOutbox').session(session);
     const synced = {
       name: partner.clinicName,
       address: addressOf(partner),
@@ -46,25 +55,34 @@ export async function syncPartnerFacility(partner, { session = null } = {}) {
     };
 
     if (!existing) {
+      const setup = defaultSetup();
       await Hospital.create([{
         ...synced,
-        ...defaultSetup(),
-        departments: REKHA_TYPES.has(partner.partnerType) ? defaultSetup().departments : [],
-        rekhaEnabled: approved && REKHA_TYPES.has(partner.partnerType),
+        ...setup,
+        departments: REKHA_TYPES.has(partner.partnerType) ? setup.departments : [],
+        rekhaEnabled: await needsRekhaApprovalSync(partner, null),
         partner: partner._id,
       }], { session });
-      return;
+      return true;
     }
 
     Object.assign(existing, synced);
     if (partner.verificationStatus === 'Rejected') existing.rekhaEnabled = false;
-    else if (approved && REKHA_TYPES.has(partner.partnerType) && !existing.rekhaEnabled && !existing.bookingConfig?.visitDurations?.length) {
-      const setup = defaultSetup();
-      existing.set({ ...setup, rekhaEnabled: true });
+    else if (await needsRekhaApprovalSync(partner, existing, session)) {
+      if (!existing.bookingConfig?.visitDurations?.length) existing.set(defaultSetup());
+      existing.rekhaEnabled = true;
+      // If an admin edits the facility during approval, keep their newer decision.
+      existing.$where = {
+        rekhaEnabled: { $ne: true },
+        'auditOutbox.0': { $exists: false },
+        $or: [{ bookingActivitySeq: 0 }, { bookingActivitySeq: { $exists: false } }],
+      };
     }
     await existing.save({ session });
+    return true;
   } catch (error) {
     if (session) throw error;
     logger.error('syncPartnerFacility failed', { partnerId: String(partner?._id), error });
+    return false;
   }
 }

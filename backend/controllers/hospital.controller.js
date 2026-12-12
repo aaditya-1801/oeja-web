@@ -45,10 +45,18 @@ export const validHospitalOperationalConfig = (data) => {
   return true;
 };
 
-export const listHospitals = async (_req, res) => {
+export const listHospitals = async (req, res) => {
   try {
     const filter = { rekhaEnabled: true };
-    if (_req.query.search?.trim()) filter.$text = { $search: _req.query.search.trim().slice(0, 100) };
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+    if (search) {
+      const words = search.split(/\s+/);
+      const fields = ['name', 'address.city', 'address.state', 'address.pinCode', 'departments.name'];
+      filter.$and = words.map((word) => {
+        const literal = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return { $or: fields.map((field) => ({ [field]: { $regex: literal, $options: 'i' } })) };
+      });
+    }
     const hospitals = await Hospital.find(filter).select(publicFields).sort({ name: 1 }).lean();
     res.json({ hospitals });
   } catch (error) {

@@ -45,10 +45,21 @@ const addressPointSchema = new mongoose.Schema({
   lng: { type: Number, default: null },
 }, { _id: false });
 
+const manualHospitalSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 160 },
+  address: {
+    line1: { type: String, required: true, trim: true, maxlength: 300 },
+    city: { type: String, required: true, trim: true, maxlength: 100 },
+    state: { type: String, required: true, trim: true, maxlength: 100 },
+    pinCode: { type: String, required: true, trim: true, maxlength: 12 },
+  },
+}, { _id: false });
+
 const rekhaBookingSchema = new mongoose.Schema({
   patient: { type: mongoose.Schema.Types.ObjectId, ref: 'Patient', required: true, immutable: true },
   bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
   hospital: { type: mongoose.Schema.Types.ObjectId, ref: 'Hospital', required: false, default: null, immutable: true },
+  manualHospital: { type: manualHospitalSchema, immutable: true },
   department: { type: String, required: false, trim: true, maxlength: 100, default: 'General OPD', immutable: true },
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/, immutable: true },
   slotStart: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/, immutable: true },

@@ -1,6 +1,6 @@
 import api from './api';
 
-export const getRekhaHospitals = () => api.get('/hospitals');
+export const getRekhaHospitals = (search, signal) => api.get('/hospitals', { params: { search }, signal });
 export const getPublicRekhaPricing = () => api.get('/rekha/pricing');
 export const estimateRekhaPricing = (payload) => api.post('/rekha/pricing/estimate', payload);
 export const discoverRekhaWorkers = (params) => api.get('/rekha/workers', { params });

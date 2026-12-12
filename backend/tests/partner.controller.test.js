@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Partner from '../models/Partner.js';
 import User from '../models/User.js';
+import Hospital from '../models/Hospital.js';
+import RekhaAdminAuditEvent from '../models/RekhaAdminAuditEvent.js';
 import { updatePartnerProfile } from '../controllers/partner.controller.js';
 import { approvePartner, rejectPartner } from '../controllers/admin.controller.js';
 
@@ -55,11 +57,15 @@ test('home delivery is not stored for other partner types or non-boolean values'
 });
 
 test('approving a partner marks the profile Fully Operational and the user Approved', async () => {
-  const partner = fakePartner('Hospital');
+  const partner = fakePartner('Hospital', { clinicName: 'Test Hospital' });
+  const facility = new Hospital({ rekhaEnabled: false, bookingConfig: { visitDurations: [{ code: 'half_day', label: 'Half day', minutes: 240 }] } });
+  facility.save = async () => facility;
   let userUpdate;
   await withStubs([
     [Partner, 'findById', async () => partner],
     [User, 'findByIdAndUpdate', async (id, update) => { userUpdate = { id, update }; return { firstName: 'Test' }; }],
+    [Hospital, 'findOne', () => ({ select: () => ({ session: async () => facility }) })],
+    [RekhaAdminAuditEvent, 'exists', () => ({ session: async () => null })],
   ], async () => {
     const res = responseMock();
     await approvePartner({ params: { id: 'partner-1' }, user: { _id: 'admin-1' } }, res);
@@ -68,6 +74,13 @@ test('approving a partner marks the profile Fully Operational and the user Appro
     assert.equal(partner.verificationStatus, 'Fully Operational');
     assert.equal(partner.saved, 1);
     assert.deepEqual(userUpdate, { id: 'user-1', update: { status: 'Approved' } });
+    assert.equal(facility.rekhaEnabled, true);
+    assert.equal(facility.bookingConfig.visitDurations[0].minutes, 240);
+
+    facility.rekhaEnabled = false;
+    facility.bookingActivitySeq = 1;
+    await approvePartner({ params: { id: 'partner-1' }, user: { _id: 'admin-1' } }, responseMock());
+    assert.equal(facility.rekhaEnabled, false);
   });
 });
 

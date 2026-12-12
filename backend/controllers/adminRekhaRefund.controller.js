@@ -7,7 +7,7 @@ export const listAdminRekhaRefunds = async (_req, res) => {
     const operations = await RefundOperation.find({}).sort({ createdAt: -1 }).limit(500)
       .select('payment booking amountPaise currency policyVersion reason state providerRefundId providerRefundStatus providerRefundCreatedAt completedAt attempts nextAttemptAt lastFailureCode createdAt updatedAt')
       .populate({ path: 'payment', select: 'providerPaymentId capturedAmountPaise refundedAmountPaise currency captureState' })
-      .populate({ path: 'booking', select: 'status date hospital', populate: { path: 'hospital', select: 'name' } })
+      .populate({ path: 'booking', select: 'status date hospital manualHospital.name', populate: { path: 'hospital', select: 'name' } })
       .lean();
     const operationIds = operations.map(({ _id }) => _id);
     const events = await RefundAuditEvent.find({ refundOperation: { $in: operationIds } })
@@ -21,6 +21,7 @@ export const listAdminRekhaRefunds = async (_req, res) => {
     }
     return res.json({ refunds: operations.map((operation) => ({
       ...operation,
+      booking: operation.booking ? { ...operation.booking, hospital: operation.booking.manualHospital || operation.booking.hospital } : operation.booking,
       providerPaymentId: operation.payment?.providerPaymentId || null,
       payment: operation.payment ? {
         captureState: operation.payment.captureState,
