@@ -2,8 +2,7 @@ import express from 'express';
 import { 
   registerUser, 
   loginUser, 
-  registerDoctor, 
-  registerPartner 
+  registerDoctor
 } from '../controllers/auth.controller.js';
 import { registerHelper } from '../controllers/helperAuth.controller.js';
 import { refreshAccessToken } from '../controllers/authSession.controller.js';
@@ -46,17 +45,6 @@ router.post(
   handleMulterError
 );
 
-// Partner registration with document uploads
-router.post(
-  '/register-partner',
-  authRateLimit,
-  upload.fields([
-    { name: 'governmentIdProof', maxCount: 1 },
-    { name: 'medicalRegistrationCert', maxCount: 1 }
-  ]),
-  cleanupUploadedFilesOnFailure,
-  registerPartner,
-  handleMulterError
-);
+// Partner registration is temporarily unhooked (controller preserved in auth.controller.js).
 
 export default router;

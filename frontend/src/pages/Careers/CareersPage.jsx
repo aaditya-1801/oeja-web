@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { FlaskConical, Globe, Rocket } from 'lucide-react';
 import Footer from '../../components/common/Footer';
 
-const ROLES = ['AI / ML Research', 'Medical Imaging', 'Full-Stack Dev', 'Operations', 'Health Policy', 'Partnerships'];
+const ROLES = ['AI / ML Research', 'Medical Imaging', 'Full-Stack Dev', 'Clinical Operations', 'Health Policy', 'Healthcare Infrastructure'];
 const WHY = [
-  { icon: '🔬', title: 'Research-First Culture', desc: 'File patents before publishing. Work on proprietary datasets and novel AI models for Indian healthcare.' },
-  { icon: '🌍', title: 'Real-World Impact', desc: 'Every line of code, every model trained directly shapes access to healthcare for millions of underserved Indians.' },
-  { icon: '🚀', title: 'Early-Stage Ownership', desc: 'Join at the foundation. Shape the product, the culture, and the direction of a company built to last — not to exit.' },
+  { icon: FlaskConical, title: 'Research-First Culture', desc: 'Work on rigorous clinical validation, medical imaging workflows, and applied health intelligence built for Indian healthcare.' },
+  { icon: Globe, title: 'Real-World Clinical Impact', desc: 'Every system engineered directly improves access to trusted diagnostics, health records, and dignified hospital care.' },
+  { icon: Rocket, title: 'Foundational Ownership', desc: 'Join early and shape the product, engineering discipline, and clinical standards of a company built for the long term.' },
 ];
 
 const CareersPage = () => {
@@ -66,20 +67,26 @@ const CareersPage = () => {
           Why Join Oeja
         </span>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 18 }}>
-          {WHY.map(w => (
+          {WHY.map((w) => {
+            const Icon = w.icon;
+            return (
             <div key={w.title} style={{
-              background: '#ffffff', borderRadius: 14,
-              padding: '24px 20px', border: '1.5px solid #c2d6ec',
+              background: '#ffffff', borderRadius: 16,
+              padding: '26px 22px', border: '1px solid #d5e2f0',
+              boxShadow: '0 8px 24px rgba(7,17,46,0.04)',
               transition: 'transform 0.2s, box-shadow 0.2s',
             }}
-              onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 10px 36px rgba(11,26,63,0.10)'; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = ''; }}
+              onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 14px 36px rgba(7,17,46,0.09)'; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 8px 24px rgba(7,17,46,0.04)'; }}
             >
-              <div style={{ fontSize: '1.6rem', marginBottom: 12 }}>{w.icon}</div>
-              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#071228', marginBottom: 7 }}>{w.title}</div>
-              <div style={{ fontSize: '0.8rem', color: '#3d5070', lineHeight: 1.65 }}>{w.desc}</div>
+              <div style={{ width: 42, height: 42, borderRadius: 10, background: '#edf4ff', border: '1px solid #d5e5fa', color: '#0047ab', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                <Icon size={20} />
+              </div>
+              <div style={{ fontWeight: 700, fontSize: '0.94rem', color: '#07112e', marginBottom: 7 }}>{w.title}</div>
+              <div style={{ fontSize: '0.84rem', color: '#475b75', lineHeight: 1.65 }}>{w.desc}</div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

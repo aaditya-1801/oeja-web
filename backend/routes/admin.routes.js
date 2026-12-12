@@ -1,8 +1,5 @@
 import express from 'express';
 import {
-  getPendingApprovals,
-  approvePartner,
-  rejectPartner,
   getPendingDoctors,
   getPendingDoctorDetails,
   approveDoctor,
@@ -52,12 +49,7 @@ const requireActiveAdmin = (req, res, next) => {
   next();
 };
 
-// ============================================
-// PARTNER VERIFICATION ROUTES
-// ============================================
-router.get('/pending-approvals', getPendingApprovals);
-router.put('/approve-partner/:id', approvePartner);
-router.put('/reject-partner/:id', rejectPartner);
+// Partner verification routes are temporarily unhooked (controllers preserved in admin.controller.js).
 
 // ============================================
 // DOCTOR VERIFICATION ROUTES

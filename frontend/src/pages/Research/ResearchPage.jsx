@@ -62,7 +62,7 @@ const PROJECTS_ENG = [
     avatarGrad: 'linear-gradient(135deg,#1a3a8f,#07112e)',
     title: 'Unified Healthcare Platform Development',
     subtitle: 'Full-stack web application integrating AI models, patient records, and care coordination',
-    desc: 'Engineering the core web application that serves as the central interface for patients, healthcare providers, and administrators. Integrates all AI diagnostic models, manages ABHA-linked health records, and orchestrates the OejaRekha volunteer network.',
+    desc: 'Engineering the core web application that serves as the central interface for patients, healthcare providers, and administrators. Integrates radiology review workflows, manages ABHA-linked health records, and orchestrates the OejaRekha verified hospital companion network.',
     progress: 65, updated: '29 March 2026',
     phases: [
       { name: 'Architecture Design', state: 'completed' }, { name: 'Frontend Framework', state: 'completed' },
@@ -196,30 +196,34 @@ const ResearchPage = () => {
       </header>
 
       {/* AI Research */}
-      <section ref={reveal} style={{ padding: '80px 6vw', background: '#f4f8fd' }}>
-        <div style={{ marginBottom: 48 }}>
+      <section ref={reveal} style={{ padding: '72px 6vw', background: '#f7f9fc' }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+        <div style={{ marginBottom: 44 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(13,148,136,0.10)', border: '1px solid rgba(13,148,136,0.25)', padding: '4px 12px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#0d9488', marginBottom: 16 }}>Research &amp; Development</span>
-          <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(1.8rem, 3vw, 2.6rem)', fontWeight: 700, color: '#071228', marginBottom: 12 }}>AI Research &amp; Model Development</h2>
-          <p style={{ fontSize: '0.92rem', color: '#3d5070', lineHeight: 1.7, maxWidth: 640 }}>Our research division is developing foundational AI models for symptom analysis, medical imaging, and diagnostic support. Each project follows rigorous research methodology with transparent progress tracking.</p>
+          <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(1.8rem, 3vw, 2.6rem)', fontWeight: 700, color: '#07112e', marginBottom: 12 }}>AI Research &amp; Model Development</h2>
+          <p style={{ fontSize: '0.94rem', color: '#475b75', lineHeight: 1.7, maxWidth: 640 }}>Our research division is developing foundational AI models for symptom analysis, medical imaging, and diagnostic support. Each project follows rigorous research methodology with transparent progress tracking.</p>
         </div>
         {PROJECTS_AI.map(p => <ProjectCard key={p.title} p={p} />)}
+        </div>
       </section>
 
       {/* Divider */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '0 6vw' }}>
-        <div style={{ flex: 1, height: 1, background: '#c2d6ec' }} />
-        <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#3d5070', padding: '12px 16px', background: '#ffffff', borderRadius: 20, border: '1px solid #c2d6ec', whiteSpace: 'nowrap' }}>Platform Engineering</div>
-        <div style={{ flex: 1, height: 1, background: '#c2d6ec' }} />
+      <div style={{ maxWidth: 1120, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 16, padding: '0 6vw' }}>
+        <div style={{ flex: 1, height: 1, background: '#d5e2f0' }} />
+        <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#3d5070', padding: '10px 18px', background: '#ffffff', borderRadius: 20, border: '1px solid #d5e2f0', whiteSpace: 'nowrap' }}>Platform Engineering</div>
+        <div style={{ flex: 1, height: 1, background: '#d5e2f0' }} />
       </div>
 
       {/* Engineering */}
-      <section ref={reveal} style={{ padding: '80px 6vw 96px', background: '#ffffff' }}>
-        <div style={{ marginBottom: 48 }}>
+      <section ref={reveal} style={{ padding: '72px 6vw 96px', background: '#ffffff' }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+        <div style={{ marginBottom: 44 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(0,71,171,0.07)', border: '1px solid rgba(0,71,171,0.2)', padding: '4px 12px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#0047ab', marginBottom: 16 }}>Platform Engineering</span>
-          <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(1.8rem, 3vw, 2.6rem)', fontWeight: 700, color: '#071228', marginBottom: 12 }}>Web Application &amp; Integration Development</h2>
-          <p style={{ fontSize: '0.92rem', color: '#3d5070', lineHeight: 1.7, maxWidth: 640 }}>Building the unified healthcare platform that connects AI models, patient records, and care networks into a seamless, ABHA-integrated experience accessible across India.</p>
+          <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(1.8rem, 3vw, 2.6rem)', fontWeight: 700, color: '#07112e', marginBottom: 12 }}>Web Application &amp; Integration Development</h2>
+          <p style={{ fontSize: '0.94rem', color: '#475b75', lineHeight: 1.7, maxWidth: 640 }}>Building the unified healthcare platform that connects radiology review, patient records, doctor consultations, and hospital companion networks into a seamless, ABHA-integrated experience.</p>
         </div>
         {PROJECTS_ENG.map(p => <ProjectCard key={p.title} p={p} />)}
+        </div>
       </section>
 
       <style>{`

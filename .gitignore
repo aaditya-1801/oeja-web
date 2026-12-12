@@ -11,6 +11,8 @@ backend-.env
 # Logs
 logs
 *.log
+*.err
+*.bak
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

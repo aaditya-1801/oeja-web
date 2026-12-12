@@ -32,8 +32,6 @@ import {
 } from '../../services/rekha.service';
 import { endRekhaJob, startRekhaJob } from '../../services/helper.service';
 
-const rupees = (paise) => (Number.isSafeInteger(paise) ? `₹${(paise / 100).toFixed(2)}` : '₹0.00');
-
 const formatElapsed = (startedAt, endedAt, nowMs) => {
   if (!startedAt) return '00:00:00';
   const start = new Date(startedAt).getTime();

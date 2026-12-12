@@ -92,11 +92,11 @@ const MyAppointments = () => {
           <div className="max-w-5xl mx-auto">
 
             <div className="mb-8">
-              <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">
-                My <span className="text-3xl font-bold text-[#07112e]">Appointments</span>
+              <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl sm:text-4xl font-bold text-[#07112e]">
+                My Appointments
               </h1>
-              <p className="mt-1.5 text-[#49617f] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
-                View and manage your upcoming and past consultations.
+              <p className="mt-1.5 text-[#475b75] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+                View and manage your upcoming and past doctor consultations.
               </p>
             </div>
 

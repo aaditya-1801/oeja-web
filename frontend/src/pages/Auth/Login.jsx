@@ -23,8 +23,6 @@ const Login = () => {
       case 'Patient': navigate('/patient/dashboard'); break;
       case 'Doctor': navigate('/doctor/dashboard'); break;
       case 'Admin': navigate('/admin/dashboard'); break;
-      case 'Partner': navigate('/partner/dashboard'); break;
-      case 'Volunteer': navigate('/volunteer/dashboard'); break;
       case 'Helper': navigate('/rekha/helper'); break;
       case 'Researcher': navigate('/research/datasets'); break;
       default: navigate('/');
@@ -37,8 +35,6 @@ const Login = () => {
     if (path.startsWith('/patient')) return role === 'Patient';
     if (path.startsWith('/doctor')) return role === 'Doctor';
     if (path.startsWith('/admin')) return role === 'Admin';
-    if (path.startsWith('/partner')) return role === 'Partner';
-    if (path.startsWith('/volunteer')) return role === 'Volunteer';
     if (path.startsWith('/rekha/helper')) return role === 'Helper';
     if (path.startsWith('/radiology')) return role === 'Doctor' || role === 'Admin';
     if (path.startsWith('/research/datasets')) return role === 'Researcher' || role === 'Admin';
@@ -100,14 +96,14 @@ const Login = () => {
       const token = response.data.token;
       const user = response.data.user ? response.data.user : response.data;
 
-      // Guard: Doctors and Partners must be approved by Admin before dashboard access
-      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Pending') {
+      // Guard: Doctors must be approved by Admin before dashboard access
+      if (user.role === 'Doctor' && user.status === 'Pending') {
         setError('Your account is pending Admin approval. You will be notified once your application has been reviewed.');
         setLoading(false);
         return;
       }
 
-      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Rejected') {
+      if (user.role === 'Doctor' && user.status === 'Rejected') {
         setError('Your application has been rejected. Please contact support for more information.');
         setLoading(false);
         return;
@@ -204,12 +200,18 @@ const Login = () => {
 
       <div className="login-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
 
-        {/* Back to Home — top right */}
-<div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 20px', height: 64 }}>
-  <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
-    <ChevronLeft size={15} /> Back to Home
-  </Link>
-</div>
+        {/* Header */}
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(10px)', borderBottom: '1px solid #d5e2f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', height: 68 }}>
+          <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
+            <img src="/logo.png" alt="Oeja Swasthsetu" style={{ width: 34, height: 34, objectFit: 'contain' }} />
+            <span style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '1.35rem', fontWeight: 700, color: '#07112e' }}>
+              Oeja <span style={{ color: '#0047ab' }}>Swasthsetu</span>
+            </span>
+          </Link>
+          <Link to="/" className="back-home-btn">
+            <ChevronLeft size={15} /> Back to Home
+          </Link>
+        </div>
 
         <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '88px 16px 40px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />

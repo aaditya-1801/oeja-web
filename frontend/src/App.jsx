@@ -7,7 +7,6 @@ import ScrollToTop from './components/common/ScrollToTop';
 const HIDE_NAVBAR_PATHS = [
     '/login/phone',
     '/register-doctor',
-    '/register-partner',
 ];
 
 function App() {
