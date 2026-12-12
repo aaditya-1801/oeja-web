@@ -181,7 +181,7 @@ export default function HelperHome() {
   const StatusIcon = meta.Icon;
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <main className="mx-auto w-full max-w-6xl p-6 md:p-8">
         {/* Top Bar */}
@@ -239,11 +239,11 @@ export default function HelperHome() {
         )}
 
         {loading ? (
-          <div className="flex items-center gap-2 rounded-3xl border bg-white p-10 text-slate-500">
+          <div className="flex items-center gap-2 rounded-3xl border bg-white p-6 sm:p-10 text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin" /> Loading your Helper portal…
           </div>
         ) : helper?.verificationStatus !== 'Approved' ? (
-          <div className={`rounded-3xl border p-8 ${meta.cls}`}>
+          <div className={`rounded-3xl border p-5 sm:p-8 ${meta.cls}`}>
             <div className="flex items-center gap-3">
               <StatusIcon className="h-7 w-7" />
               <h2 className="text-xl font-bold">{meta.label}</h2>
@@ -354,7 +354,7 @@ export default function HelperHome() {
                     onBookingUpdated={loadDutyLists}
                   />
                 ) : (
-                  <div className="flex h-[420px] flex-col items-center justify-center rounded-3xl border border-dashed border-[#bdd4ed] bg-white p-8 text-center text-slate-500">
+                  <div className="flex min-h-[260px] sm:h-[420px] flex-col items-center justify-center rounded-3xl border border-dashed border-[#bdd4ed] bg-white p-5 sm:p-8 text-center text-slate-500">
                     <MessageSquare className="mb-2 h-8 w-8 text-[#4a7ab5]" />
                     <p className="text-sm font-bold text-[#10265f]">Select a job to open the Live Chat</p>
                     <p className="mt-1 max-w-sm text-xs">

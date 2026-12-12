@@ -83,11 +83,11 @@ const Footer = () => {
         .ft-social:hover { background: rgba(255,255,255,0.1) !important; border-color: rgba(255,255,255,0.2) !important; }
         .ft-partner:hover { background: #1a5cb8 !important; }
         @media(max-width:860px) {
-          .ft-grid { grid-template-columns: 1fr 1fr !important; }
+          .ft-grid { grid-template-columns: 1fr 1fr !important; gap: 32px 24px !important; }
           .ft-brand { grid-column: 1/-1 !important; }
         }
         @media(max-width:540px) {
-          .ft-grid { grid-template-columns: 1fr !important; }
+          .ft-grid { grid-template-columns: 1fr !important; gap: 28px !important; }
         }
       `}</style>
 

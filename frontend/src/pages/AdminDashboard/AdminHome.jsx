@@ -75,11 +75,11 @@ const AdminHome = () => {
   // ====================================================
   if (selectedPartner) {
     return (
-      <div className="flex bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
+      <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
         <Sidebar />
         <div className="relative flex-1 overflow-hidden">
           <BgLayers />
-          <div className="relative p-8 overflow-y-auto">
+          <div className="relative p-4 sm:p-6 lg:p-8 overflow-y-auto">
             <div className="max-w-4xl mx-auto">
               
               {/* Header */}
@@ -99,7 +99,7 @@ const AdminHome = () => {
               <div className="space-y-6">
                 
                 {/* Organization Info */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <Building2 className="w-5 h-5" style={{ color: '#0047ab' }} /> Organization Details
                   </h2>
@@ -138,7 +138,7 @@ const AdminHome = () => {
                 </div>
 
                 {/* Contact Person Info */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <UserCheck className="w-5 h-5" style={{ color: '#14a397' }} /> Primary Contact Person
                   </h2>
@@ -163,7 +163,7 @@ const AdminHome = () => {
                 </div>
 
                 {/* Location */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <MapPin className="w-5 h-5" style={{ color: '#9a6c14' }} /> Location Details
                   </h2>
@@ -175,7 +175,7 @@ const AdminHome = () => {
                 </div>
 
                 {/* Documents */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <FileText className="w-5 h-5" style={{ color: '#0047ab' }} /> Submitted Documents
                   </h2>
@@ -218,7 +218,7 @@ const AdminHome = () => {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6">Verification Decision</h2>
                   <div className="flex flex-col md:flex-row gap-4">
                     <button
@@ -256,11 +256,11 @@ const AdminHome = () => {
   // MAIN DASHBOARD VIEW
   // ====================================================
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
       <Sidebar />
       <div className="relative flex-1 overflow-hidden">
         <BgLayers />
-        <div className="relative p-8 overflow-y-auto">
+        <div className="relative p-4 sm:p-6 lg:p-8 overflow-y-auto">
           <div className="max-w-6xl mx-auto">
             
             <div className="mb-8">
@@ -296,7 +296,7 @@ const AdminHome = () => {
               {/* Quick Stats */}
               <div className="bg-white/86 backdrop-blur p-6 rounded-2xl border" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                 <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">Pending Partners</p>
-                <p className="text-5xl font-bold" style={{ fontFamily: "'Cormorant Garamond', serif", color: '#9a6c14' }}>
+                <p className="text-3xl sm:text-5xl font-bold" style={{ fontFamily: "'Cormorant Garamond', serif", color: '#9a6c14' }}>
                   {pendingPartners.length}
                 </p>
               </div>

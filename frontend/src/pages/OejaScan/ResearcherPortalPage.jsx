@@ -259,10 +259,10 @@ const ResearcherPortalPage = () => {
   }
 
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 78px)' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}>
       <Sidebar />
 
-      <div className="relative flex-1 overflow-x-hidden">
+      <div className="relative flex-1 min-w-0 overflow-x-hidden">
         {/* Consistent subtle clinical grid canvas */}
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.045)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_10%,rgba(20,163,151,0.14),transparent_32%),linear-gradient(115deg,#f8fbff_0%,#eef6ff_55%,#e9f8f6_100%)]" />

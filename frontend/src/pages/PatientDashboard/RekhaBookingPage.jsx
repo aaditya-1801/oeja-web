@@ -135,7 +135,7 @@ export default function RekhaBookingPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <main className="mx-auto w-full max-w-4xl p-6 md:p-10">
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">

@@ -217,7 +217,7 @@ export default function RekhaBookingDetailsPage() {
   const title = booking?.hospitalName || booking?.hospital?.name || 'Oeja Rekha Visit';
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <main className="mx-auto w-full max-w-5xl p-6 md:p-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">

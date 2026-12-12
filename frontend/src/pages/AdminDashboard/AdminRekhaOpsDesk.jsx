@@ -162,7 +162,7 @@ export default function AdminRekhaOpsDesk() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50">
       <Sidebar />
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-6 md:p-10">
         <div className="flex flex-wrap items-center justify-between gap-4">

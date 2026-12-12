@@ -253,9 +253,9 @@ const TeamPage = () => {
 
       {/* Hero */}
       <section style={{
-        minHeight: '50vh',
+        minHeight: '42vh',
         display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
-        padding: '130px 6vw 80px',
+        padding: 'clamp(44px, 8vw, 96px) 6vw 64px',
         background: '#07112e', textAlign: 'center',
         position: 'relative', overflow: 'hidden',
       }}>
@@ -309,15 +309,19 @@ const TeamPage = () => {
               <div style={{ width: 60, height: 2, background: '#c2d6ec', borderRadius: 2 }} />
             </div>
 
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: members.length === 1
-    ? '1fr'           // single card — centered, not full width
-    : members.length === 2
-    ? 'repeat(2, minmax(0, 1fr))'      // exactly 2 columns
-    : 'repeat(3, minmax(0, 1fr))',     // exactly 3 columns
-  gap: 28,
-            }}>
+            <div
+              className={
+                members.length === 1
+                  ? 'team-grid-1'
+                  : members.length === 2
+                  ? 'team-grid-2'
+                  : 'team-grid-3'
+              }
+              style={{
+                display: 'grid',
+                gap: 24,
+              }}
+            >
               {members.map(m => <MemberCard key={m.name} m={m} />)}
             </div>
           </div>
@@ -327,6 +331,16 @@ const TeamPage = () => {
 
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap');
+        .team-grid-1 { grid-template-columns: 1fr; }
+        .team-grid-2 { grid-template-columns: 1fr; }
+        .team-grid-3 { grid-template-columns: 1fr; }
+        @media (min-width: 640px) {
+          .team-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .team-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 1024px) {
+          .team-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
         @keyframes fadeUp { from { opacity:0; transform:translateY(22px); } to { opacity:1; transform:translateY(0); } }
         @keyframes pulseGlow { 0%,100% { box-shadow:0 0 0 0 rgba(20,184,166,0.6); } 50% { box-shadow:0 0 0 6px rgba(20,184,166,0); } }
       `}</style>

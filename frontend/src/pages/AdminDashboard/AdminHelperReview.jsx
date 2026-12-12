@@ -128,7 +128,7 @@ const AdminHelperReview = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <main className="flex-1 px-5 py-10 sm:px-8">
         <div className="mx-auto max-w-6xl">

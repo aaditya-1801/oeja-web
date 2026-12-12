@@ -141,22 +141,22 @@ const PatientHome = () => {
   ];
 
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}>
       <Sidebar />
 
-      <div className="relative flex-1 overflow-hidden">
+      <div className="relative flex-1 min-w-0 overflow-x-hidden">
         {/* Same layered blue background treatment as Doctor / Partner dashboards */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-8 overflow-y-auto">
+        <div className="relative p-4 sm:p-6 lg:p-8 overflow-y-auto">
           <div className="max-w-5xl mx-auto">
 
             {/* Hero / Command Row */}
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
               {/* Welcome Command Card */}
               <div
-                className="relative overflow-hidden rounded-3xl p-9"
+                className="relative overflow-hidden rounded-3xl p-5 sm:p-7 lg:p-9"
                 style={{ background: 'linear-gradient(135deg, #10265f 0%, #0c2a4d 55%, #07112e 100%)' }}
               >
                 <div
@@ -184,7 +184,7 @@ const PatientHome = () => {
 
                   <h1
                     style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                    className="mt-4 text-5xl font-bold text-white"
+                    className="mt-4 text-3xl sm:text-4xl lg:text-5xl font-bold text-white"
                   >
                     Welcome back, <span className="italic" style={{ color: '#8fb8f0' }}>{user?.firstName}</span>
                   </h1>
@@ -302,7 +302,7 @@ const PatientHome = () => {
                               </div>
                             </div>
                             <p
-                              className="mt-3 text-6xl font-bold"
+                              className="mt-3 text-4xl sm:text-5xl lg:text-6xl font-bold"
                               style={{ fontFamily: "'Cormorant Garamond', serif", color: '#07112e' }}
                             >
                               {value}
@@ -339,7 +339,7 @@ const PatientHome = () => {
                         style={{ border: '1px solid #cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
                       >
                         <div className="h-1.5 w-full" style={{ background: a.bar }} />
-                        <div className="flex items-start gap-5 p-7">
+                        <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-5 p-5 sm:p-7">
                           <div
                             className="flex items-center justify-center w-14 h-14 rounded-2xl shrink-0"
                             style={{ background: a.tint }}

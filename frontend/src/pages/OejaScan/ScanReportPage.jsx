@@ -18,7 +18,6 @@ import {
   ChevronUp,
   PhoneCall,
 } from 'lucide-react';
-import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
 import oejaScanService from '../../services/oejaScanService';
 
@@ -102,8 +101,7 @@ const ScanReportPage = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#eaf3fb]">
-        <Navbar />
+      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb]">
         <div className="flex-1 flex items-center justify-center">
           <Loader2 size={32} className="animate-spin text-[#0047ab]" />
         </div>
@@ -114,9 +112,8 @@ const ScanReportPage = () => {
 
   if (error || !report) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#eaf3fb]">
-        <Navbar />
-        <div className="flex-1 flex items-center justify-center p-6">
+      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb]">
+        <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <div className="bg-white border border-amber-200 rounded-3xl p-8 max-w-lg text-center shadow-lg">
             <ShieldCheck size={44} className="text-amber-500 mx-auto mb-3" />
             <h2 className="text-2xl font-serif font-bold text-[#07112e] mb-2">Report Not Released Yet</h2>
@@ -190,10 +187,8 @@ const ScanReportPage = () => {
   const resultBanner = getResultBanner();
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
-      <Navbar />
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16">
+    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         {/* Top Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <Link

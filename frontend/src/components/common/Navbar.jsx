@@ -259,10 +259,10 @@ const Navbar = () => {
         .oeja-nav-link:hover { color: #0047ab !important; }
         .oeja-notif-item:hover { background: #f0f6ff !important; }
         .oeja-mobile-link:hover { color: #0047ab !important; background: #f4f8fd !important; }
-        @media (max-width: 1579px) {
+        @media (max-width: 1279px) {
           .oeja-primary-links { display: none !important; }
         }
-        @media (min-width: 768px) and (max-width: 1199px) {
+        @media (max-width: 1023px) {
           .oeja-desktop-actions { display: none !important; }
         }
         .oeja-connect-cta { display: none !important; }
@@ -270,8 +270,19 @@ const Navbar = () => {
           .oeja-connect-cta { display: inline-flex !important; }
         }
         .oeja-compact-only { display: none; }
-        @media (max-width: 1199px) {
+        @media (max-width: 1023px) {
           .oeja-compact-only { display: block; }
+        }
+        .oeja-nav-inner {
+          height: var(--oeja-nav-h, 64px);
+          padding: 0 12px;
+          gap: 8px;
+        }
+        @media (min-width: 768px) {
+          .oeja-nav-inner {
+            padding: 0 20px;
+            gap: 14px;
+          }
         }
         @keyframes oejaDropdownIn {
           from { opacity: 0; transform: translateY(-6px) scale(0.98); }
@@ -286,28 +297,31 @@ const Navbar = () => {
                 boxShadow: scrolled ? '0 2px 20px rgba(0,71,171,0.07)' : 'none',
                 transition: 'box-shadow 0.3s, border-color 0.3s',
             }}>
-                <div style={{
-                    position: 'relative',
-                    maxWidth: 1850, margin: '0 auto',
-                    padding: '0 20px',
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    height: 78,
-                }}>
+                <div
+                    className="oeja-nav-inner"
+                    style={{
+                        position: 'relative',
+                        maxWidth: 1850, margin: '0 auto',
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    }}>
 
                     <div
-                        className="oeja-brand min-w-0 md:min-w-[320px]"
-                        style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textDecoration: 'none', flexShrink: 0 }}
+                        className="oeja-brand min-w-0"
+                        style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textDecoration: 'none', flexShrink: 1 }}
                         onClick={() => handleNavClick('')}
                     >
                         <OejaLogo />
                         <span style={{
                             fontFamily: "'Cormorant Garamond', serif",
-                            fontSize: 'clamp(1.5rem, 4vw, 2.1rem)',
+                            fontSize: 'clamp(1.2rem, 3.6vw, 2rem)',
                             fontWeight: 800,
                             color: '#0047ab',
                             letterSpacing: '-0.03em',
                             lineHeight: 1,
-                            transform: 'translateY(-2px)',
+                            transform: 'translateY(-1px)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
                         }}>
                             Oeja Swasthsetu
                         </span>
@@ -409,7 +423,7 @@ const Navbar = () => {
                                     {showNotifications && (
                                         <div style={{
                                             position: 'absolute', right: 0, top: 'calc(100% + 8px)',
-                                            width: 310, background: '#fff', borderRadius: 8,
+                                            width: 'min(310px, calc(100vw - 24px))', background: '#fff', borderRadius: 8,
                                             boxShadow: '0 8px 32px rgba(0,71,171,0.12)', border: '1px solid #dce8f5',
                                             overflow: 'hidden', zIndex: 300,
                                         }}>
@@ -529,18 +543,18 @@ const Navbar = () => {
                                 style={{
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    height: '44px',
-                                    minWidth: '200px',
-                                    padding: '0 18px',
+                                    height: '42px',
+                                    padding: '0 16px',
                                     background: '#0047ab',
                                     color: '#fff',
                                     borderRadius: 10,
                                     textDecoration: 'none',
                                     fontFamily: "'DM Sans', sans-serif",
-                                    fontSize: '0.76rem',
+                                    fontSize: '0.74rem',
                                     fontWeight: 700,
-                                    letterSpacing: '0.12em',
+                                    letterSpacing: '0.1em',
                                     textTransform: 'uppercase',
+                                    whiteSpace: 'nowrap',
                                     boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
                                     transition: 'background 0.2s',
                                 }}
