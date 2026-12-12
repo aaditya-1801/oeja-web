@@ -1,0 +1,20 @@
+{
+  "eventId": "AUD-1797066174785-796caf1c5526",
+  "action": "SCAN_CASE_REJECTED",
+  "caseId": "6b1d0db622df9e111da57db3",
+  "caseNo": "OS-20005-2107",
+  "actorUser": "6b151e11acef3bfa0868e54c",
+  "actorRole": "Patient",
+  "copyType": "clinical",
+  "reason": "Zip-bomb protection: archive contains 586 entries (maximum allowed: 500)",
+  "breakGlass": false,
+  "ipAddress": "",
+  "device": "",
+  "metadata": {
+    "autoRefunded": false
+  },
+  "region": "ap-south-1",
+  "eventHash": "759db500bb870b216ced97fdfd101fc82e2c77a4089807f939fc38474e560609",
+  "occurredAt": "2026-12-12T09:02:54.785Z",
+  "retainUntil": "2027-06-10T09:02:54.785Z"
+}

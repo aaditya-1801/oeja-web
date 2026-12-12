@@ -1,0 +1,30 @@
+{
+  "eventId": "AUD-1797066174438-967d0b2371fe",
+  "action": "CONSENTS_RECORDED",
+  "caseId": "6b1d0db622df9e111da57db3",
+  "caseNo": "OS-20005-2107",
+  "actorUser": "6b151e11acef3bfa0868e54c",
+  "actorRole": "Patient",
+  "copyType": "clinical",
+  "reason": "Patient/guardian recorded DPDP consents",
+  "breakGlass": false,
+  "ipAddress": "::1",
+  "device": "Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "metadata": {
+    "second_opinion": true,
+    "research": true,
+    "abha_link": false,
+    "paid_vault": false,
+    "language": "en",
+    "versions": [
+      "second_opinion:v1.0-2026-10",
+      "research:v1.0-2026-10",
+      "abha_link:v1.0-2026-10",
+      "paid_vault:v1.0-2026-10"
+    ]
+  },
+  "region": "ap-south-1",
+  "eventHash": "8e58fd0cf9967ebd9f3735fde90a49349b2c94c0bf9b691d059ecc2e2d1b54ce",
+  "occurredAt": "2026-12-12T09:02:54.438Z",
+  "retainUntil": "2027-06-10T09:02:54.438Z"
+}
