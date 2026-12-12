@@ -119,6 +119,12 @@ const Register = () => {
           transition: all .2s;
         }
         .back-home-btn:hover { border-color: #0047ab; color: #0047ab; background: #edf4ff; }
+        .reg-roles-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .reg-grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+        @media (min-width: 540px) {
+          .reg-roles-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+          .reg-grid-2 { grid-template-columns: 1fr 1fr; }
+        }
         @keyframes spin { to { transform: rotate(360deg); } }
         .spin { animation: spin .8s linear infinite; }
       `}</style>
@@ -132,11 +138,11 @@ const Register = () => {
   </Link>
 </div>
 
-        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '100px 24px 60px', position: 'relative' }}>
+        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '88px 16px 48px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 640 }}>
-            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '48px 44px' }}>
+            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: 'clamp(22px, 5vw, 44px)' }}>
 
               <div style={{ textAlign: 'center', marginBottom: 36 }}>
                 <span style={{ fontSize: '.65rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase', color: '#0d9488', display: 'block', marginBottom: 12 }}>
@@ -163,7 +169,7 @@ const Register = () => {
                   <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 12 }}>
                     I am registering as
                   </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+                  <div className="reg-roles-grid">
                     {roleOptions.map((opt) => (
                       <button
                         key={opt.id}
@@ -182,7 +188,7 @@ const Register = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div className="reg-grid-2">
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>First Name</label>
                     <input name="firstName" required placeholder="First Name" className="reg-input" onChange={handleChange} />
@@ -193,7 +199,7 @@ const Register = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div className="reg-grid-2">
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
                     <input name="email" type="email" required placeholder="Email Address" className="reg-input" onChange={handleChange} />
@@ -204,7 +210,7 @@ const Register = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div className="reg-grid-2">
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Date of Birth</label>
                     <input name="dateOfBirth" type="date" required className="reg-input" onChange={handleChange} />

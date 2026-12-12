@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
+import Sidebar from '../../components/common/Sidebar';
 import { 
   Building2, 
   MapPin, 
@@ -135,7 +136,9 @@ const ManageServices = () => {
   }
 
   return (
-    <div className="bg-slate-50 p-8" style={{ minHeight: '100vh' }}>
+    <div className="flex flex-col lg:flex-row bg-slate-50" style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}>
+      <Sidebar />
+      <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
       <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500">
         <div className="mb-8">
           <h2 className="text-2xl font-bold text-slate-900 font-serif flex items-center gap-3">
@@ -156,7 +159,7 @@ const ManageServices = () => {
         <form onSubmit={handleSubmit} className="space-y-8">
           
           {/* SECTION 1: General Information */}
-          <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="bg-white p-4 sm:p-6 lg:p-8 rounded-2xl border border-slate-200 shadow-sm">
             <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
               <Building2 className="w-5 h-5 text-indigo-500" /> General Information
             </h3>
@@ -193,7 +196,7 @@ const ManageServices = () => {
           </div>
 
           {/* SECTION 2: Dynamic Role-Specific Settings */}
-          <div className="bg-indigo-50 p-8 rounded-2xl border border-indigo-100 shadow-sm">
+          <div className="bg-indigo-50 p-4 sm:p-6 lg:p-8 rounded-2xl border border-indigo-100 shadow-sm">
             
             {formData.partnerType === 'Hospital' && (
               <>
@@ -264,14 +267,14 @@ const ManageServices = () => {
 
           {/* SECTION 3: Location & Hours */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
+            <div className="bg-white p-4 sm:p-6 lg:p-8 rounded-2xl border border-slate-200 shadow-sm">
               <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-indigo-500" /> Location
               </h3>
               <div className="space-y-4">
                 <input name="address.street" value={formData.address.street} onChange={handleChange} placeholder="Street Address"
                   className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <input name="address.city" value={formData.address.city} onChange={handleChange} placeholder="City"
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
                   <input name="address.zipCode" value={formData.address.zipCode} onChange={handleChange} placeholder="ZIP Code"
@@ -280,12 +283,12 @@ const ManageServices = () => {
               </div>
             </div>
 
-            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
+            <div className="bg-white p-4 sm:p-6 lg:p-8 rounded-2xl border border-slate-200 shadow-sm">
               <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
                 <Clock className="w-5 h-5 text-indigo-500" /> Operating Hours
               </h3>
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Opening Time</label>
                     <input type="time" name="operatingHours.openTime" value={formData.operatingHours.openTime} onChange={handleChange}
@@ -316,6 +319,7 @@ const ManageServices = () => {
           </div>
 
         </form>
+      </div>
       </div>
     </div>
   );

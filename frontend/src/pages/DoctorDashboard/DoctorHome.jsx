@@ -127,7 +127,7 @@ const DoctorHome = () => {
   };
 
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
       <Sidebar />
 
       <div className="relative flex-1 overflow-hidden">
@@ -232,7 +232,7 @@ const DoctorHome = () => {
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <h3 className="text-xs font-black uppercase tracking-[0.18em] text-[#60748f]">{card.label}</h3>
-                        <p className={`mt-4 text-5xl font-black leading-none ${card.valueClass}`}>{stats[card.key]}</p>
+                        <p className={`mt-4 text-3xl sm:text-4xl lg:text-5xl font-black leading-none ${card.valueClass}`}>{stats[card.key]}</p>
                       </div>
                       <div className={`flex h-12 w-12 items-center justify-center ${card.badgeClass}`} style={{ borderRadius: 8 }}>
                         <Icon className="h-6 w-6" />

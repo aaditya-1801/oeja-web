@@ -15,8 +15,7 @@ import {
   Stethoscope,
   UserCheck,
 } from 'lucide-react';
-import Navbar from '../../components/common/Navbar';
-import Footer from '../../components/common/Footer';
+import Sidebar from '../../components/common/Sidebar';
 import oejaScanService from '../../services/oejaScanService';
 
 const AdminOejaScanPage = () => {
@@ -216,10 +215,13 @@ const AdminOejaScanPage = () => {
       ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
-      <Navbar />
+    <div
+      className="flex flex-col lg:flex-row bg-[#eaf3fb] text-slate-900 font-sans"
+      style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}
+    >
+      <Sidebar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16">
+      <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
             <span className="px-2.5 py-0.5 rounded-full bg-[#0047ab]/10 text-[#0047ab] text-xs font-bold uppercase">
@@ -736,8 +738,6 @@ const AdminOejaScanPage = () => {
           </div>
         )}
       </main>
-
-      <Footer />
     </div>
   );
 };

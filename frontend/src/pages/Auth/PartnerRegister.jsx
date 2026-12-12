@@ -125,6 +125,10 @@ const PartnerRegister = () => {
         .pr-hint { font-size:.65rem; fontWeight:600; color:#0047ab; }
         .back-home-btn { display:inline-flex; align-items:center; gap:5px; font-family:'DM Sans',sans-serif; font-size:.78rem; font-weight:600; color:#536274; text-decoration:none; padding:8px 14px; border-radius:8px; border:1.5px solid #d4e2ef; background:#fff; transition:all .2s; }
         .back-home-btn:hover { border-color:#0047ab; color:#0047ab; background:#edf4ff; }
+        .pr-grid-2 { display:grid; grid-template-columns:1fr; gap:16px; }
+        @media (min-width: 640px) {
+          .pr-grid-2 { grid-template-columns:1fr 1fr; }
+        }
         @keyframes spin { to { transform:rotate(360deg); } }
         .spin { animation:spin .8s linear infinite; }
       `}</style>
@@ -138,7 +142,7 @@ const PartnerRegister = () => {
   </Link>
 </div>
 
-        <main style={{ flex: 1, padding: '85px 24px 60px', position: 'relative' }}>
+        <main style={{ flex: 1, padding: '80px 16px 48px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, maxWidth: 760, margin: '0 auto' }}>
@@ -170,7 +174,7 @@ const PartnerRegister = () => {
             </div>
 
             {/* Card */}
-            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '44px 40px' }}>
+            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: 'clamp(20px, 5vw, 44px)' }}>
 
               <div style={{ marginBottom: 32 }}>
                 <span style={{ fontSize: '.65rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase', color: '#0d9488', display: 'block', marginBottom: 8 }}>Step {step} of 4</span>
@@ -190,7 +194,7 @@ const PartnerRegister = () => {
 
                 {step === 1 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="pr-grid-2">
                       <div>
                         <label style={labelCls}>Full Name *</label>
                         <input name="contactFullName" value={formData.contactFullName} onChange={handleInputChange} required placeholder="John Doe" className="pr-input" />
@@ -227,7 +231,7 @@ const PartnerRegister = () => {
 
                 {step === 2 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="pr-grid-2">
                       <div>
                         <label style={labelCls}>Organization Name *</label>
                         <input name="orgName" value={formData.orgName} onChange={handleInputChange} required placeholder="City Healthcare" className="pr-input" />
@@ -278,7 +282,7 @@ const PartnerRegister = () => {
                       <label style={labelCls}>Full Address *</label>
                       <input name="address" value={formData.address} onChange={handleInputChange} required placeholder="Street / Building No." className="pr-input" />
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="pr-grid-2">
                       <div>
                         <label style={labelCls}>City *</label>
                         <input name="city" value={formData.city} onChange={handleInputChange} required placeholder="City" className="pr-input" />

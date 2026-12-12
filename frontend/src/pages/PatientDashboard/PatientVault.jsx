@@ -576,7 +576,7 @@ export default function PatientVault() {
   const abhaShareGranted = Boolean(consents?.abha_share?.granted);
 
   return (
-    <div className="flex min-h-[calc(100vh-64px)] bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-[calc(100vh-64px)] bg-[#f3f8ff]">
       <Sidebar />
 
       <main className="mx-auto w-full max-w-6xl p-5 md:p-8">
@@ -868,7 +868,7 @@ export default function PatientVault() {
                         value={uploadNotes}
                         onChange={(e) => setUploadNotes(e.target.value)}
                         placeholder="Optional notes (doctor name, hospital, visit summary)…"
-                        className="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                        className="min-w-0 w-full sm:w-auto sm:min-w-[220px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
                       />
                       <button
                         type="submit"
@@ -888,7 +888,7 @@ export default function PatientVault() {
 
                 {/* Filter Bar */}
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#cfe0f3] bg-white p-4">
-                  <div className="relative min-w-[200px] flex-1">
+                  <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[200px] flex-1">
                     <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                     <input
                       type="text"
@@ -1379,7 +1379,7 @@ export default function PatientVault() {
                       value={familyEmail}
                       onChange={(e) => setFamilyEmail(e.target.value)}
                       placeholder="Family member's Oeja Patient email"
-                      className="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                      className="min-w-0 w-full sm:w-auto sm:min-w-[220px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
                     />
                     <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                       <input
@@ -1687,7 +1687,7 @@ export default function PatientVault() {
                         type="text"
                         value={m3HospitalName}
                         onChange={(e) => setM3HospitalName(e.target.value)}
-                        className="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                        className="min-w-0 w-full sm:w-auto sm:min-w-[220px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
                       />
                       <button
                         type="submit"

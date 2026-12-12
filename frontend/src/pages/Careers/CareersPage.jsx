@@ -16,7 +16,7 @@ const CareersPage = () => {
 
       {/* Hero */}
       <div style={{
-        padding: '140px 6vw 60px',
+        padding: 'clamp(44px, 8vw, 96px) 6vw 56px',
         background: 'linear-gradient(135deg, #07112e 0%, #0e2255 55%, #162d6e 100%)',
         position: 'relative', overflow: 'hidden',
       }}>
@@ -65,7 +65,7 @@ const CareersPage = () => {
         <span style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#0d9488', marginBottom: 22, display: 'block' }}>
           Why Join Oeja
         </span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 18 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 18 }}>
           {WHY.map(w => (
             <div key={w.title} style={{
               background: '#ffffff', borderRadius: 14,
@@ -91,7 +91,7 @@ const CareersPage = () => {
           boxShadow: '0 12px 50px rgba(11,26,63,0.10)', overflow: 'hidden',
         }}>
           <div style={{
-            padding: '28px 32px 22px', borderBottom: '1px solid #c2d6ec',
+            padding: 'clamp(18px, 4vw, 28px) clamp(16px, 4vw, 32px) 20px', borderBottom: '1px solid #c2d6ec',
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
           }}>
             <div>
@@ -129,12 +129,12 @@ const CareersPage = () => {
               title="Oeja Swasthsetu Career Application Form"
               loading="lazy"
               onLoad={() => setIframeLoaded(true)}
-              style={{ display: 'block', width: '100%', height: 820, border: 'none' }}
+              style={{ display: 'block', width: '100%', height: 'clamp(520px, 75vh, 820px)', border: 'none' }}
             />
           </div>
 
           <div style={{
-            padding: '18px 32px', borderTop: '1px solid #c2d6ec',
+            padding: '16px clamp(16px, 4vw, 32px)', borderTop: '1px solid #c2d6ec',
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
             background: '#eaf3fb',
           }}>

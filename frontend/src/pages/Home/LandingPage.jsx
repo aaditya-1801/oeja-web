@@ -316,18 +316,24 @@ export default function LandingPage() {
         }
         .lp-product-card { background:#fff; padding:36px 32px; border-bottom:1px solid #d4e2ef; border-right:1px solid #d4e2ef; transition:background .2s; }
         .lp-product-card:hover { background:#f5f9fd; }
-        @media(max-width:860px) {
-          .lp-hero-side { display:none !important; }
-          .oeja-hero { grid-template-columns: 1fr; min-height: auto; }
-          .oeja-copy { padding: 90px 6vw 30px; }
-          .lp-products-header { grid-template-columns:1fr !important; gap:24px !important; }
-          .lp-products-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
-          .lp-platform-grid { grid-template-columns:1fr !important; }
-          .lp-stats-grid { grid-template-columns:repeat(2,1fr) !important; }
-          .lp-mission-grid { grid-template-columns:1fr !important; }
+        .lp-platform-row { display:flex; align-items:center; gap:12px; padding:14px 0; flex-wrap:wrap; }
+        @media(max-width:1024px) {
+          .oeja-hero { grid-template-columns: 1fr !important; min-height: auto !important; }
+          .oeja-copy { padding: 36px 6vw 28px !important; }
+          .lp-hero-side { padding: 12px 6vw 40px !important; min-height: 320px !important; }
+          .lp-problem-grid { grid-template-columns: 1fr !important; gap: 28px !important; }
+          .lp-products-header { grid-template-columns: 1fr !important; gap: 20px !important; margin-bottom: 36px !important; }
+          .lp-products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+          .lp-platform-grid { grid-template-columns: 1fr !important; gap: 36px !important; }
+          .lp-stats-grid { grid-template-columns: repeat(2, 1fr) !important; }
+          .lp-mission-grid { grid-template-columns: 1fr !important; gap: 28px !important; }
         }
-        @media(max-width:540px) {
-          .lp-products-grid { grid-template-columns:1fr !important; }
+        @media(max-width:640px) {
+          .lp-hero-side { display: none !important; }
+          .oeja-copy { padding: 28px 5vw 28px !important; }
+          .oeja-btn-solid, .lp-btn-solid, .lp-btn-ghost { min-width: 0 !important; width: 100%; text-align: center; }
+          .lp-products-grid { grid-template-columns: 1fr !important; }
+          .lp-stats-grid { padding: 28px 5vw !important; gap: 18px !important; }
         }
       `}</style>
 
@@ -455,7 +461,7 @@ export default function LandingPage() {
             </h2>
 
             {/* Two col layout */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8vw', alignItems: 'start' }}>
+            <div className="lp-problem-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8vw', alignItems: 'start' }}>
 
               {/* Left — quote */}
               <div style={{ borderLeft: '3px solid #0d9488', paddingLeft: 28 }}>
@@ -520,8 +526,8 @@ export default function LandingPage() {
               <h2
                 style={{
                   fontFamily: "'Cormorant Garamond', serif",
-                  fontSize: 'clamp(3rem,3.5vw,4.8rem)',
-                  lineHeight: 0.95,
+                  fontSize: 'clamp(2rem, 4.5vw, 4.2rem)',
+                  lineHeight: 0.98,
                   fontWeight: 500,
                   letterSpacing: '-.04em',
                   color: '#08152e',
@@ -725,10 +731,10 @@ export default function LandingPage() {
                 { name: 'OejaRekha — Hospital Visit Support', bar: 15, dot: 'rgba(200,220,244,.25)', badge: 'Planning', badgeBg: 'rgba(200,220,244,.08)', badgeColor: 'rgba(200,220,244,.4)' },
                 { name: 'Pan India Rollout', bar: 5, dot: 'rgba(200,220,244,.15)', badge: 'Roadmap', badgeBg: 'rgba(200,220,244,.06)', badgeColor: 'rgba(200,220,244,.3)' },
               ].map((s, i, arr) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', borderBottom: i < arr.length - 1 ? '1px solid rgba(255,255,255,.06)' : 'none' }}>
+                <div key={i} className="lp-platform-row" style={{ borderBottom: i < arr.length - 1 ? '1px solid rgba(255,255,255,.06)' : 'none' }}>
                   <div style={{ width: 9, height: 9, borderRadius: '50%', background: s.dot, flexShrink: 0 }} />
-                  <span style={{ fontSize: '.82rem', fontWeight: 400, color: 'rgba(200,220,244,.82)', flex: 1 }}>{s.name}</span>
-                  <div style={{ width: 90, height: 3, background: 'rgba(255,255,255,.07)', borderRadius: 2, overflow: 'hidden', flexShrink: 0 }}>
+                  <span style={{ fontSize: '.82rem', fontWeight: 400, color: 'rgba(200,220,244,.82)', flex: '1 1 160px', minWidth: 0 }}>{s.name}</span>
+                  <div style={{ width: 72, height: 3, background: 'rgba(255,255,255,.07)', borderRadius: 2, overflow: 'hidden', flexShrink: 0 }}>
                     <div style={{ height: '100%', width: `${s.bar}%`, background: s.dot, borderRadius: 2 }} />
                   </div>
                   <span style={{ fontSize: '.58rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: s.badgeBg, color: s.badgeColor, whiteSpace: 'nowrap' }}>

@@ -170,7 +170,13 @@ const DoctorRegister = () => {
         .dr-btn-back:hover { background:#e8f0fb; border-color:#0047ab; color:#0047ab; }
         .dr-upload-zone { display:flex; align-items:center; justify-content:center; gap:12px; padding:24px; border:2px dashed #d4e2ef; border-radius:12px; cursor:pointer; transition:all .2s; background:#f4f8fd; }
         .dr-upload-zone:hover { border-color:#0047ab; background:#edf4ff; }
-        .dr-avail-row { display:flex; align-items:center; gap:12px; padding:12px 16px; background:#f4f8fd; border:1.5px solid #d4e2ef; border-radius:10px; }
+        .dr-avail-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; padding:12px 14px; background:#f4f8fd; border:1.5px solid #d4e2ef; border-radius:10px; }
+        .dr-grid-2 { display:grid; grid-template-columns:1fr; gap:16px; }
+        .dr-grid-3 { display:grid; grid-template-columns:1fr; gap:10px; }
+        @media (min-width: 640px) {
+          .dr-grid-2 { grid-template-columns:1fr 1fr; }
+          .dr-grid-3 { grid-template-columns:1fr 1fr 1fr; }
+        }
         @keyframes spin { to { transform:rotate(360deg); } }
         .spin { animation:spin .8s linear infinite; }
       `}</style>
@@ -178,7 +184,7 @@ const DoctorRegister = () => {
       <div className="dr-wrap" style={{ fontFamily: "'DM Sans',sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         <TopBar />
 
-        <main style={{ flex: 1, padding: '88px 24px 60px', position: 'relative' }}>
+        <main style={{ flex: 1, padding: '80px 16px 48px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, maxWidth: 760, margin: '0 auto' }}>
@@ -210,7 +216,7 @@ const DoctorRegister = () => {
             </div>
 
             {/* Card */}
-            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '44px 40px' }}>
+            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: 'clamp(20px, 5vw, 44px)' }}>
 
               {/* Step label */}
               <div style={{ marginBottom: 32 }}>
@@ -235,7 +241,7 @@ const DoctorRegister = () => {
                 {/* ── STEP 1 ── */}
                 {step === 1 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="dr-grid-2">
                       <div>
                         <label style={labelCls}>First Name</label>
                         <div style={{ position: 'relative' }}>
@@ -258,7 +264,7 @@ const DoctorRegister = () => {
                         <input name="email" type="email" value={formData.email} onChange={handleInputChange} placeholder="john@example.com" className="dr-input-icon" />
                       </div>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="dr-grid-2">
                       <div>
                         <label style={labelCls}>Phone Number</label>
                         <div style={{ position: 'relative' }}>
@@ -280,7 +286,7 @@ const DoctorRegister = () => {
                 {/* ── STEP 2 ── */}
                 {step === 2 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="dr-grid-2">
                       <div>
                         <label style={labelCls}>Specialization</label>
                         <div style={{ position: 'relative' }}>
@@ -321,7 +327,7 @@ const DoctorRegister = () => {
                               <button type="button" onClick={() => removeQualification(index)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#e11d48' }}><X size={16} /></button>
                             )}
                           </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                          <div className="dr-grid-3">
                             <select value={qual.degree} onChange={(e) => handleQualificationChange(index, 'degree', e.target.value)} className="dr-input" style={{ fontSize: '.82rem' }}>
                               <option value="">Degree</option>
                               {QUALIFICATIONS.map(d => <option key={d} value={d}>{d}</option>)}

@@ -250,7 +250,7 @@ const AiAnalysis = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <div className="relative flex-1 overflow-hidden">
         {/* Same layered blue background treatment as Doctor / Partner dashboards */}

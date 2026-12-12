@@ -407,10 +407,10 @@ const RadiologyPortalPage = () => {
   const currentStepIdx = workflowSteps.findIndex((s) => !s.done);
 
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 78px)' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}>
       <Sidebar />
 
-      <div className="relative flex-1 overflow-x-hidden">
+      <div className="relative flex-1 min-w-0 overflow-x-hidden">
         {/* Subtle clinical grid background matching Doctor/Patient dashboards */}
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.045)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_10%,rgba(20,163,151,0.12),transparent_32%),linear-gradient(115deg,#f8fbff_0%,#eef6ff_55%,#e9f8f6_100%)]" />
@@ -518,15 +518,15 @@ const RadiologyPortalPage = () => {
               </div>
 
               {/* Search & Modality Filter */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+              <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     placeholder="Search OP-code or body part..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0047ab]/30 w-52"
+                    className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0047ab]/30 w-full sm:w-52"
                   />
                 </div>
                 <div className="flex gap-1">

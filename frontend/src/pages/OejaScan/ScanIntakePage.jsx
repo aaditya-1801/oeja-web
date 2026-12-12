@@ -29,7 +29,6 @@ import {
   X,
   FlaskConical,
 } from 'lucide-react';
-import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
 import oejaScanService from '../../services/oejaScanService';
 
@@ -473,10 +472,8 @@ const ScanIntakePage = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
-      <Navbar />
-
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16">
+    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         {/* Clean Calm Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
@@ -575,9 +572,9 @@ const ScanIntakePage = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           {/* Left 8 Columns: Calm 3-Step Wizard */}
-          <div className="lg:col-span-8 bg-white border border-[#c2d6ec] rounded-3xl p-6 sm:p-8 shadow-md">
+          <div className="lg:col-span-8 bg-white border border-[#c2d6ec] rounded-3xl p-4 sm:p-6 lg:p-8 shadow-md">
             {/* 3-Step Visual Stepper */}
-            <div className="flex items-center justify-between mb-8 pb-5 border-b border-slate-100">
+            <div className="flex items-center justify-between gap-1 sm:gap-2 mb-6 sm:mb-8 pb-4 sm:pb-5 border-b border-slate-100 overflow-x-auto oeja-no-scrollbar">
               {wizardSteps.map((s, idx) => {
                 const isDone = step > s.num;
                 const isCurrent = step === s.num;

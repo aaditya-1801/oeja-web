@@ -111,7 +111,7 @@ export default function AdminRekhaHospitals() {
     finally { setBusy(false); }
   };
   const field = (name, label, type = 'text') => <label className="block text-sm font-semibold text-slate-700">{label}<input name={name} type={type} required={['name', 'line1', 'city', 'state', 'pinCode', 'latitude', 'longitude', 'timeZone', 'departments', 'slotIntervalMinutes', 'defaultSlotCapacity'].includes(name)} value={form[name]} onChange={change} className="mt-1 w-full rounded-lg border p-2.5 font-normal" /></label>;
-  return <div className="flex min-h-screen bg-slate-50"><Sidebar /><main className="mx-auto w-full max-w-6xl p-6 md:p-10">
+  return <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50"><Sidebar /><main className="mx-auto w-full max-w-6xl p-6 md:p-10">
     <div className="mb-7"><p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Admin · Oeja Rekha</p><h1 className="mt-1 text-3xl font-bold">Hospital management</h1><p className="mt-2 text-slate-600">Configure Rekha availability, hospital departments and operational slot settings.</p></div>
     {(error || notice) && <p role={error ? 'alert' : 'status'} className={`mb-4 rounded-xl p-4 ${error ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{error || notice}</p>}
     <form onSubmit={submit} className="mb-8 space-y-5 rounded-2xl border bg-white p-5 shadow-sm md:p-7">

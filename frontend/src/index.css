@@ -11,11 +11,27 @@
 		--oeja-teal: #0d9488;
 		--oeja-mist: #eaf3fb;
 		--oeja-border: #c2d6ec;
+		--oeja-nav-h: 64px;
+	}
+
+	@media (min-width: 768px) {
+		:root {
+			--oeja-nav-h: 78px;
+		}
+	}
+
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
 	}
 
 	html {
 		font-size: 16px;
 		scroll-behavior: smooth;
+		max-width: 100%;
+		overflow-x: clip;
+		-webkit-text-size-adjust: 100%;
 	}
 
 	body {
@@ -25,6 +41,24 @@
 		font-weight: 400;
 		line-height: 1.55;
 		background: var(--oeja-mist);
+		max-width: 100%;
+		overflow-x: clip;
+		padding-left: env(safe-area-inset-left, 0px);
+		padding-right: env(safe-area-inset-right, 0px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+	}
+
+	#root {
+		max-width: 100%;
+		overflow-x: clip;
+		min-height: 100dvh;
+	}
+
+	img,
+	video,
+	canvas,
+	iframe {
+		max-width: 100%;
 	}
 
 	h1,
@@ -83,6 +117,28 @@
 	.ui-focus:focus-visible {
 		@apply ring-2 ring-cyan-400 ring-offset-2;
 	}
+
+	.oeja-no-scrollbar {
+		-ms-overflow-style: none;
+		scrollbar-width: none;
+	}
+	.oeja-no-scrollbar::-webkit-scrollbar {
+		display: none;
+	}
+}
+
+/* Global safeguard: every dashboard container holding <Sidebar /> stacks cleanly on mobile/iPad (<1024px)
+   and prevents flex children (wide tables/cards) from causing horizontal overflow on any viewport */
+@media (max-width: 1023px) {
+	.oeja-sidebar-layout,
+	div:has(> .oeja-sidebar-root) {
+		flex-direction: column !important;
+	}
+}
+.oeja-sidebar-layout > :not(.oeja-sidebar-root),
+div:has(> .oeja-sidebar-root) > :not(.oeja-sidebar-root) {
+	min-width: 0;
+	max-width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

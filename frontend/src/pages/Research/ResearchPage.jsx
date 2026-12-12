@@ -84,7 +84,7 @@ function ProjectCard({ p }) {
       boxShadow: '0 4px 28px rgba(11,26,63,0.07)',
       overflow: 'hidden', marginBottom: 28,
     }}>
-      <div style={{ padding: '28px 32px 24px', borderBottom: '1px solid #c2d6ec' }}>
+      <div style={{ padding: 'clamp(18px, 4vw, 28px) clamp(16px, 4vw, 32px) 22px', borderBottom: '1px solid #c2d6ec' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
           <div style={{ width: 44, height: 44, borderRadius: '50%', background: p.avatarGrad, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Cormorant Garamond', serif", fontSize: '1.1rem', fontWeight: 700, color: '#fff', flexShrink: 0 }}>{p.initials}</div>
           <div>
@@ -96,7 +96,7 @@ function ProjectCard({ p }) {
         <p style={{ fontSize: '0.83rem', color: '#3d5070', lineHeight: 1.5 }}>{p.subtitle}</p>
       </div>
 
-      <div style={{ padding: '24px 32px 32px' }}>
+      <div style={{ padding: 'clamp(18px, 4vw, 24px) clamp(16px, 4vw, 32px) clamp(20px, 4vw, 32px)' }}>
         <p style={{ fontSize: '0.88rem', color: '#3d5070', lineHeight: 1.75, marginBottom: 24 }}>{p.desc}</p>
 
         {/* Progress bar */}
@@ -112,7 +112,7 @@ function ProjectCard({ p }) {
         </div>
 
         {/* Phases */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, marginBottom: 24 }}>
           {p.phases.map(ph => {
             const s = phaseColors[ph.state];
             return (
@@ -169,7 +169,7 @@ const ResearchPage = () => {
     <div style={{ fontFamily: "'DM Sans', sans-serif", background: '#f4f8fd', color: '#071228', overflowX: 'hidden' }}>
 
       {/* Hero */}
-      <header style={{ padding: '140px 6vw 64px', background: 'linear-gradient(135deg, #07112e 0%, #0a1f50 60%, #1a3a8f 100%)', position: 'relative', overflow: 'hidden' }}>
+      <header style={{ padding: 'clamp(48px, 8vw, 96px) 6vw 56px', background: 'linear-gradient(135deg, #07112e 0%, #0a1f50 60%, #1a3a8f 100%)', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(93,160,208,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(93,160,208,0.04) 1px,transparent 1px)', backgroundSize: '48px 48px' }} />
         <div style={{ position: 'absolute', top: -80, right: -80, width: 400, height: 400, borderRadius: '50%', background: 'radial-gradient(circle, rgba(13,148,136,0.12) 0%, transparent 70%)', pointerEvents: 'none' }} />
 
