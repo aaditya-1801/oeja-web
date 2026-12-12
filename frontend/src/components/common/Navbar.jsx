@@ -108,7 +108,8 @@ const Navbar = () => {
         location.pathname.startsWith('/volunteer') ||
         location.pathname.startsWith('/rekha') ||
         location.pathname.startsWith('/scan') ||
-        location.pathname.startsWith('/radiology');
+        location.pathname.startsWith('/radiology') ||
+        location.pathname.startsWith('/research/datasets');
 
     useEffect(() => {
         const onScroll = () => setScrolled(window.scrollY > 10);

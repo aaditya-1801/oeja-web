@@ -191,6 +191,8 @@ export const getRadiologyCaseDetails = async (req, res) => {
         _id: item._id,
         itemRole: item.itemRole || 'scan_dicom',
         detectedType: item.detectedType,
+        mimeType: item.mimeType || '',
+        sizeBytes: item.sizeBytes || 0,
         facts: item.facts,
         signedUrl,
         oejaCode: item.radiologistCopy?.oejaCode || scanCase.oejaCode || scanCase.caseNo,
