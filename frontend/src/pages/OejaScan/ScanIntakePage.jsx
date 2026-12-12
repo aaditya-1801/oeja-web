@@ -30,6 +30,7 @@ import {
   FlaskConical,
 } from 'lucide-react';
 import Footer from '../../components/common/Footer';
+import Sidebar from '../../components/common/Sidebar';
 import oejaScanService from '../../services/oejaScanService';
 
 const FORBIDDEN_EXE_REGEX = /\.(exe|bat|cmd|msi|sh|vbs|ps1|com|scr)$/i;
@@ -472,7 +473,9 @@ const ScanIntakePage = () => {
   };
 
   return (
-    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
+    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc] text-slate-900 font-sans">
+      <Sidebar />
+      <div className="flex-1 min-w-0 flex flex-col">
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         {/* Clean Calm Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
@@ -1405,6 +1408,7 @@ const ScanIntakePage = () => {
       )}
 
       <Footer />
+      </div>
     </div>
   );
 };

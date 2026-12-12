@@ -19,6 +19,7 @@ import {
   Settings,
 } from 'lucide-react';
 import Footer from '../../components/common/Footer';
+import Sidebar from '../../components/common/Sidebar';
 import oejaScanService from '../../services/oejaScanService';
 
 const PATIENT_STEPS = [
@@ -149,29 +150,35 @@ const ScanCaseHubPage = () => {
 
   if (loading) {
     return (
-      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb]">
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin text-[#0047ab]" />
+      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc]">
+        <Sidebar />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex-1 flex items-center justify-center">
+            <Loader2 size={32} className="animate-spin text-[#0047ab]" />
+          </div>
+          <Footer />
         </div>
-        <Footer />
       </div>
     );
   }
 
   if (!scanCase) {
     return (
-      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb]">
-        <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
-          <div className="bg-white border border-rose-200 rounded-3xl p-8 max-w-md text-center shadow-sm">
-            <AlertCircle size={36} className="text-rose-500 mx-auto mb-3" />
-            <h2 className="text-xl font-serif font-bold text-[#07112e] mb-2">Case Unavailable</h2>
-            <p className="text-xs text-slate-500 mb-5">{error || 'Case not found or access denied.'}</p>
-            <Link to="/scan" className="px-5 py-2.5 rounded-xl bg-[#0047ab] text-white text-xs font-bold uppercase">
-              Back to OejaScan
-            </Link>
+      <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc]">
+        <Sidebar />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
+            <div className="bg-white border border-rose-200 rounded-3xl p-8 max-w-md text-center shadow-sm">
+              <AlertCircle size={36} className="text-rose-500 mx-auto mb-3" />
+              <h2 className="text-xl font-serif font-bold text-[#07112e] mb-2">Case Unavailable</h2>
+              <p className="text-xs text-slate-500 mb-5">{error || 'Case not found or access denied.'}</p>
+              <Link to="/scan" className="px-5 py-2.5 rounded-xl bg-[#0047ab] text-white text-xs font-bold uppercase">
+                Back to OejaScan
+              </Link>
+            </div>
           </div>
+          <Footer />
         </div>
-        <Footer />
       </div>
     );
   }
@@ -238,7 +245,9 @@ const ScanCaseHubPage = () => {
   const summary = getStatusSummary();
 
   return (
-    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
+    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc] text-slate-900 font-sans">
+      <Sidebar />
+      <div className="flex-1 min-w-0 flex flex-col">
       <main className="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         {/* Top Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -592,6 +601,7 @@ const ScanCaseHubPage = () => {
       </main>
 
       <Footer />
+      </div>
     </div>
   );
 };

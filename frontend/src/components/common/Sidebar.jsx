@@ -98,7 +98,14 @@ const Sidebar = () => {
       ? 'OejaScan Research'
       : `${role || 'Care'} Portal`;
 
-  const activeLink = links.find((l) => location.pathname === l.path) || links[0];
+  const isPathActive = (linkPath) => {
+    if (location.pathname === linkPath) return true;
+    if (linkPath === '/scan' && location.pathname.startsWith('/scan/')) return true;
+    if (linkPath === '/patient/rekha/bookings' && location.pathname.startsWith('/patient/rekha/bookings/')) return true;
+    return false;
+  };
+
+  const activeLink = links.find((l) => isPathActive(l.path)) || links[0];
 
   if (links.length === 0) return null;
 
@@ -139,7 +146,7 @@ const Sidebar = () => {
           >
             {links.map((link) => {
               const Icon = link.icon;
-              const isActive = location.pathname === link.path;
+              const isActive = isPathActive(link.path);
               return (
                 <Link
                   key={link.path}
@@ -192,7 +199,7 @@ const Sidebar = () => {
             <nav className="flex-1 overflow-y-auto p-4 flex flex-col gap-1">
               {links.map((link, idx) => {
                 const Icon = link.icon;
-                const isActive = location.pathname === link.path;
+                const isActive = isPathActive(link.path);
                 const showGroup = link.group && (idx === 0 || links[idx - 1].group !== link.group);
                 return (
                   <div key={link.path}>
@@ -258,7 +265,7 @@ const Sidebar = () => {
           <nav className="flex-1 overflow-y-auto flex flex-col gap-0.5 pr-1 pt-2">
             {links.map((link, idx) => {
               const Icon = link.icon;
-              const isActive = location.pathname === link.path;
+              const isActive = isPathActive(link.path);
               const showGroup = link.group && (idx === 0 || links[idx - 1].group !== link.group);
 
               return (
