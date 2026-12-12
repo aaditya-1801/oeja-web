@@ -1,0 +1,21 @@
+{
+  "eventId": "AUD-1797044230903-b742d8086f19",
+  "action": "SCAN_CASE_STARTED",
+  "caseId": "6b1cb806d64fe262e03ac843",
+  "caseNo": "OS-20003-3537",
+  "actorUser": "6b151e11acef3bfa0868e54c",
+  "actorRole": "Patient",
+  "copyType": "clinical",
+  "reason": "Patient/family started OejaScan case",
+  "breakGlass": false,
+  "ipAddress": "::1",
+  "device": "Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "metadata": {
+    "turnaroundTier": "urgent_1h",
+    "redFlagTriggered": false
+  },
+  "region": "ap-south-1",
+  "eventHash": "7eeb2b4d699b1ce38632ec9479021281a15146f0a928d8c4be2b6139670b0445",
+  "occurredAt": "2026-12-12T02:57:10.903Z",
+  "retainUntil": "2027-06-10T02:57:10.903Z"
+}

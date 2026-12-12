@@ -615,11 +615,20 @@ export const submitCentreLink = async (req, res) => {
  * Step 3: Record explicit non-pre-ticked DPDP consents.
  * Triggers Step 4 -> 5 -> 6 clinical pipeline once files are uploaded.
  */
+async function recordDemoPayment(scanCase, method) {
+  if (process.env.NODE_ENV !== 'development' ||
+      !['upi', 'card', 'netbanking'].includes(method) || scanCase.paymentHold?.status !== 'none' ||
+      scanCase.paymentHold?.provider || !Number.isFinite(scanCase.quote?.price) || scanCase.quote.price <= 0) return;
+  await ScanCase.updateOne({ _id: scanCase._id, 'demoPayment.completedAt': { $exists: false },
+    'paymentHold.status': 'none', 'paymentHold.provider': { $exists: false } },
+  { $set: { demoPayment: { method, amount: scanCase.quote.price, completedAt: new Date() } } });
+}
+
 export const submitCaseConsents = async (req, res) => {
   let lease;
   try {
     const { id } = req.params;
-    const { consents, language = 'en', isMinorOrManaged = false, resumeSubmission = false } = req.body;
+    const { consents, language = 'en', isMinorOrManaged = false, resumeSubmission = false, demoPaymentMethod } = req.body;
 
     const scanCase = await ScanCase.findById(id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
@@ -651,8 +660,9 @@ export const submitCaseConsents = async (req, res) => {
         scanCase.consentRefs.some(item => item.consentType === type &&
           item.agreed === (consents[type] === true) && item.language === language));
     if (resumeSubmission && scanCase.secondOpinionConsented && !['started', 'created', 'uploaded', 'consented'].includes(scanCase.status)) {
-      return consentMatches ? res.json({ success: true, case: scanCase, consents: scanCase.consentRefs })
-        : res.status(409).json({ message: 'Consent was already recorded. Open the case or use Consent Settings.' });
+      if (!consentMatches) return res.status(409).json({ message: 'Consent was already recorded. Open the case or use Consent Settings.' });
+      await recordDemoPayment(scanCase, demoPaymentMethod);
+      return res.json({ success: true, case: await ScanCase.findById(id), consents: scanCase.consentRefs });
     }
     const { consents: recorded } = consentMatches ? { consents: scanCase.consentRefs } : await recordCaseConsents({
       scanCase,
@@ -665,6 +675,8 @@ export const submitCaseConsents = async (req, res) => {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] || '',
     });
+
+    await recordDemoPayment(scanCase, demoPaymentMethod);
 
     // If scan files are already uploaded (and not waiting on Ops centre link download), run Steps 4->6 now!
     let pipelineResult = null;

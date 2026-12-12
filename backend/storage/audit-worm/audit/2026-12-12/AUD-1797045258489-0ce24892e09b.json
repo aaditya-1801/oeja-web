@@ -1,0 +1,23 @@
+{
+  "eventId": "AUD-1797045258489-0ce24892e09b",
+  "action": "FILES_UPLOADED_TO_CLINICAL_COPY",
+  "caseId": "6b1cbbd8efd158433229c79c",
+  "caseNo": "OS-20004-4666",
+  "actorUser": "6b151e11acef3bfa0868e54c",
+  "actorRole": "Patient",
+  "copyType": "clinical",
+  "reason": "1 file(s) uploaded as scan_dicom via phone_file",
+  "breakGlass": false,
+  "ipAddress": "::1",
+  "device": "",
+  "metadata": {
+    "itemRole": "scan_dicom",
+    "uploadChannel": "phone_file",
+    "count": 1,
+    "packageChecksum": "852156547a49cd24cb38cde39731fa8e0709892a482c8f958e5259790e65c441"
+  },
+  "region": "ap-south-1",
+  "eventHash": "38afb3bd6a2d23fb2c45abd41ec7b875167ab8a73ceff54a1aee377ce157e2ac",
+  "occurredAt": "2026-12-12T03:14:18.489Z",
+  "retainUntil": "2027-06-10T03:14:18.489Z"
+}

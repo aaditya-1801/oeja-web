@@ -15,12 +15,12 @@ const immutableAuditEventSchema = new mongoose.Schema({
   },
   targetUserId: {
     type: mongoose.Schema.Types.ObjectId, ref: 'User', immutable: true,
-    required() { return this.action?.startsWith('USER_ACCESS_'); },
+    required() { return this.action === 'PARTNER_PROFILE_UPDATED' || this.action?.startsWith('USER_ACCESS_'); },
   },
   action: {
     type: String,
     enum: ['HELPER_APPROVED', 'HELPER_REJECTED', 'HELPER_KYC_SIGNED_URL_ISSUED',
-      'HELPER_SERVICES_UPDATED', 'USER_ACCESS_SUSPENDED', 'USER_ACCESS_RESTORED'],
+      'HELPER_SERVICES_UPDATED', 'USER_ACCESS_SUSPENDED', 'USER_ACCESS_RESTORED', 'PARTNER_PROFILE_UPDATED'],
     required: true,
     immutable: true,
   },

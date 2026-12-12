@@ -1,0 +1,23 @@
+{
+  "eventId": "AUD-1797045243928-d3dc31749bc3",
+  "action": "FILES_UPLOADED_TO_CLINICAL_COPY",
+  "caseId": "6b1cbbd8efd158433229c79c",
+  "caseNo": "OS-20004-4666",
+  "actorUser": "6b151e11acef3bfa0868e54c",
+  "actorRole": "Patient",
+  "copyType": "clinical",
+  "reason": "1 file(s) uploaded as centre_report via phone_file",
+  "breakGlass": false,
+  "ipAddress": "::1",
+  "device": "",
+  "metadata": {
+    "itemRole": "centre_report",
+    "uploadChannel": "phone_file",
+    "count": 1,
+    "packageChecksum": "83b9b409aa270ff781c3fc02d5edb35504c799c309b4ecdd74307ecfd7a32030"
+  },
+  "region": "ap-south-1",
+  "eventHash": "236bb6b082fbe26b7cabe41c78540d9bd6304894d0252a98dcd9df740ddff364",
+  "occurredAt": "2026-12-12T03:14:03.928Z",
+  "retainUntil": "2027-06-10T03:14:03.928Z"
+}

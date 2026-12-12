@@ -35,10 +35,10 @@ const addressOf = (partner) => ({
  *   a Rejected partner is switched off.
  * Never throws: a failure here must not break registration or approval, it is logged and the backfill script can repair it.
  */
-export async function syncPartnerFacility(partner) {
+export async function syncPartnerFacility(partner, { session = null } = {}) {
   try {
     const approved = partner.verificationStatus === 'Fully Operational' && partner.isVerified === true;
-    const existing = await Hospital.findOne({ partner: partner._id });
+    const existing = await Hospital.findOne({ partner: partner._id }).session(session);
     const synced = {
       name: partner.clinicName,
       address: addressOf(partner),
@@ -46,13 +46,13 @@ export async function syncPartnerFacility(partner) {
     };
 
     if (!existing) {
-      await Hospital.create({
+      await Hospital.create([{
         ...synced,
         ...defaultSetup(),
         departments: REKHA_TYPES.has(partner.partnerType) ? defaultSetup().departments : [],
         rekhaEnabled: approved && REKHA_TYPES.has(partner.partnerType),
         partner: partner._id,
-      });
+      }], { session });
       return;
     }
 
@@ -62,8 +62,9 @@ export async function syncPartnerFacility(partner) {
       const setup = defaultSetup();
       existing.set({ ...setup, rekhaEnabled: true });
     }
-    await existing.save();
+    await existing.save({ session });
   } catch (error) {
+    if (session) throw error;
     logger.error('syncPartnerFacility failed', { partnerId: String(partner?._id), error });
   }
 }

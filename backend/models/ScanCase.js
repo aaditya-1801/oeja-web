@@ -203,6 +203,11 @@ const scanCaseSchema = new mongoose.Schema(
       refundedAt: { type: Date },
       refundReason: { type: String, default: '' },
     },
+    demoPayment: {
+      method: { type: String, enum: ['upi', 'card', 'netbanking'] },
+      amount: Number,
+      completedAt: Date,
+    },
     refunded: {
       type: Boolean,
       default: false,

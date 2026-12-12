@@ -10,6 +10,7 @@ import {
   getApprovedDoctors,
 } from '../controllers/admin.controller.js';
 import { listApprovedUsers, updateUserAccess } from '../controllers/adminUserAccess.controller.js';
+import { getActivePartner, listActivePartners, listDeactivatedPartners, updateActivePartner } from '../controllers/adminPartner.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
@@ -58,6 +59,10 @@ const requireActiveAdmin = (req, res, next) => {
 router.get('/users', requireActiveAdmin, listApprovedUsers);
 router.put('/users/:userId/access', requireActiveAdmin, updateUserAccess);
 router.get('/pending-approvals', getPendingApprovals);
+router.get('/partners/active', requireActiveAdmin, listActivePartners);
+router.get('/partners/deactivated', requireActiveAdmin, listDeactivatedPartners);
+router.get('/partners/active/:id', requireActiveAdmin, getActivePartner);
+router.patch('/partners/active/:id', requireActiveAdmin, updateActivePartner);
 router.put('/approve-partner/:id', approvePartner);
 router.put('/reject-partner/:id', rejectPartner);
 
