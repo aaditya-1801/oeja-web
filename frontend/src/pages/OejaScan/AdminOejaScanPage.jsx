@@ -670,11 +670,24 @@ const AdminOejaScanPage = () => {
                 <div className="mt-4 p-3 bg-slate-50 rounded-xl">
                   <div className="font-bold mb-1">Exported Research Codes ({lastExportRecords.length}):</div>
                   <div className="flex flex-wrap gap-2">
-                    {lastExportRecords.map((r, i) => (
-                      <span key={i} className="px-2 py-1 rounded bg-white border font-mono text-[11px]">
-                        {r.researchCode} · {r.modality} ({r.ageBand}, {r.sex})
-                      </span>
-                    ))}
+                    {lastExportRecords.map((r, i) =>
+                      r.signedUrl ? (
+                        <a
+                          key={i}
+                          href={r.signedUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          download={r.filename || `${r.researchCode}.dcm`}
+                          className="px-2.5 py-1 rounded bg-white border border-[#cfe0f3] hover:border-[#0047ab] text-[#0047ab] font-mono text-[11px] font-semibold"
+                        >
+                          {r.researchCode} · {r.modality} ({r.ageBand}, {r.sex}) ↓
+                        </a>
+                      ) : (
+                        <span key={i} className="px-2 py-1 rounded bg-white border font-mono text-[11px]">
+                          {r.researchCode} · {r.modality} ({r.ageBand}, {r.sex})
+                        </span>
+                      )
+                    )}
                   </div>
                 </div>
               )}

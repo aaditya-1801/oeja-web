@@ -61,6 +61,7 @@ import ScanCaseHubPage from "../pages/OejaScan/ScanCaseHubPage";
 import ScanReportPage from "../pages/OejaScan/ScanReportPage";
 import ScanConsentSettingsPage from "../pages/OejaScan/ScanConsentSettingsPage";
 import RadiologyPortalPage from "../pages/OejaScan/RadiologyPortalPage";
+import ResearcherPortalPage from "../pages/OejaScan/ResearcherPortalPage";
 import AdminOejaScanPage from "../pages/OejaScan/AdminOejaScanPage";
 
 // Shared Vault
@@ -181,7 +182,7 @@ const AppRoutes = () => {
 
         {/* Researcher Copy 3 Dataset Routes */}
         <Route element={<RoleRoute allowedRoles={["Researcher", "Admin"]} />}>
-          <Route path="/research/datasets" element={<AdminOejaScanPage />} />
+          <Route path="/research/datasets" element={<ResearcherPortalPage />} />
         </Route>
       </Route>
 

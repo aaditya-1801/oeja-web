@@ -10,7 +10,6 @@ const Sidebar = () => {
   const patientLinks = [
     { name: 'Dashboard', path: '/patient/dashboard', icon: Home },
     { name: 'OejaScan Second Opinion', path: '/scan', icon: Sparkles },
-    { name: 'Scan Consent Settings', path: '/scan/consents', icon: Settings2 },
     { name: 'My Appointments', path: '/patient/appointments', icon: Calendar },
     { name: 'Book Appointment', path: '/patient/appointments/book', icon: CheckSquare },
     { name: 'Book Rekha Helper', path: '/patient/rekha/book', icon: Building2 },
@@ -28,7 +27,7 @@ const Sidebar = () => {
   // 2. Links for Doctors
   const doctorLinks = [
     { name: 'Dashboard', path: '/doctor/dashboard', icon: Home },
-    { name: 'Radiology Blind Portal', path: '/radiology', icon: Sparkles },
+    { name: 'Radiology Reading Desk', path: '/radiology', icon: Sparkles },
     { name: 'Manage Schedule', path: '/doctor/schedule', icon: Calendar },
     { name: 'My Patients', path: '/doctor/patients', icon: Users },
     { name: 'Professional Profile', path: '/doctor/profile', icon: Award }, // Using Award icon for professional profile
@@ -43,7 +42,7 @@ const Sidebar = () => {
   ];
 
   const researcherLinks = [
-    { name: 'Copy 3 Research Datasets', path: '/research/datasets', icon: FileText },
+    { name: 'Research Datasets', path: '/research/datasets', icon: FileText },
   ];
 
   const adminLinks = [
