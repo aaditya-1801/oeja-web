@@ -78,8 +78,6 @@ class QueueService {
           await dispatcherService.dispatchCase(payload.caseId);
           break;
         }
-
-
         default:
           logger.warn(`Unknown job type: ${jobType}`);
       }
