@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  BadgeCheck,
   CheckCircle2,
   Clock,
   CreditCard,
   Loader2,
   ShieldCheck,
   Star,
-  UserCheck,
 } from 'lucide-react';
 import Sidebar from '../../components/common/Sidebar';
 import RekhaChatWindow from '../../components/rekha/RekhaChatWindow';
@@ -321,15 +321,60 @@ export default function RekhaBookingDetailsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#cde0f5] bg-white px-5 py-4 shadow-sm">
                   {booking.helper?.name ? (
                     <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                        <UserCheck className="h-5 w-5" />
-                      </span>
+                      {booking.helper.photoUrl ? (
+                        <img
+                          src={booking.helper.photoUrl}
+                          alt={booking.helper.name}
+                          className="h-12 w-12 rounded-full object-cover ring-2 ring-emerald-300"
+                        />
+                      ) : (
+                        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#10265f] text-xs font-bold text-white ring-2 ring-emerald-300">
+                          {booking.helper.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-bold text-[#07112e]">
+                            Assigned Helper: {booking.helper.name}
+                          </p>
+                          {booking.helper.helperCode && (
+                            <span className="rounded-md bg-[#eaf3ff] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0047ab]">
+                              {booking.helper.helperCode}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                          <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700">
+                            <BadgeCheck className="h-3.5 w-3.5" /> KYC &amp; Police Verified
+                          </span>
+                          {booking.helper.gender ? ` · ${booking.helper.gender}` : ''}
+                          {booking.helper.age ? ` · ${booking.helper.age} yrs` : ''}
+                          {booking.helper.locality ? ` · ${booking.helper.locality}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  ) : booking.selectedHelper?.name ? (
+                    <div className="flex items-center gap-3">
+                      {booking.selectedHelper.photoUrl ? (
+                        <img
+                          src={booking.selectedHelper.photoUrl}
+                          alt={booking.selectedHelper.name}
+                          className="h-12 w-12 rounded-full object-cover ring-2 ring-amber-300"
+                        />
+                      ) : (
+                        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-600 text-xs font-bold text-white">
+                          {booking.selectedHelper.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
                       <div>
                         <p className="text-sm font-bold text-[#07112e]">
-                          Assigned Helper: {booking.helper.name}
+                          Awaiting acceptance from {booking.selectedHelper.name}{' '}
+                          {booking.selectedHelper.helperCode && (
+                            <span className="font-mono text-xs text-[#0047ab]">({booking.selectedHelper.helperCode})</span>
+                          )}
                         </p>
                         <p className="text-xs text-slate-500">
-                          Admin Approved & Police Verified{booking.helper.locality ? ` · ${booking.helper.locality}` : ''}
+                          Chosen verified helper has been notified. You can already share your exact address &amp; map pin in chat below.
                         </p>
                       </div>
                     </div>
@@ -339,9 +384,9 @@ export default function RekhaBookingDetailsPage() {
                         <Clock className="h-5 w-5" />
                       </span>
                       <div>
-                        <p className="text-sm font-bold text-[#07112e]">Waiting for an approved Rekha Helper to accept…</p>
+                        <p className="text-sm font-bold text-[#07112e]">Waiting for a matching verified Rekha Helper to accept…</p>
                         <p className="text-xs text-slate-500">
-                          Broadcast to online helpers — first available helper gets the job. You can already share your exact address & map pin in chat below!
+                          Sent to online helpers matching your filter — first available helper gets the job. You can already share your exact address &amp; map pin in chat below!
                         </p>
                       </div>
                     </div>

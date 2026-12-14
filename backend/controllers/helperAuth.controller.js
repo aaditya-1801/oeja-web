@@ -43,9 +43,11 @@ export const registerHelper = async (req, res) => {
     });
 
     const requestedServices = toStringList(req.body.requestedServices).filter((s) => REKHA_SERVICE_TYPES.includes(s));
+    const parsedDob = req.body.dateOfBirth ? new Date(req.body.dateOfBirth) : null;
     helper = await Helper.create({
       user: user._id,
       gender: req.body.gender || '',
+      dateOfBirth: parsedDob && Number.isFinite(parsedDob.getTime()) ? parsedDob : null,
       locality: req.body.locality || '',
       city: req.body.city || '',
       privateAddress: req.body.privateAddress || '',
@@ -79,7 +81,7 @@ export const registerHelper = async (req, res) => {
         role: user.role,
         status: user.status,
       },
-      helper: { id: helper._id, verificationStatus: helper.verificationStatus },
+      helper: { id: helper._id, helperCode: helper.helperCode, verificationStatus: helper.verificationStatus },
       token,
       refreshToken,
     });

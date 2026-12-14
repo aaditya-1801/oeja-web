@@ -13,6 +13,7 @@ import { startHospitalAuditOutboxWorker } from './services/rekhaAdminAuditOutbox
 import { startRekhaWebhookWorker } from './services/rekhaPayment.service.js';
 import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer.service.js';
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
+import { startRekhaClosureAutoConfirmWorker } from './services/rekhaClosureAutoConfirm.service.js';
 import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
 import { startVaultLifecycleWorker } from './services/vaultPlan.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
@@ -65,6 +66,7 @@ startRekhaBookingExpiryWorker();
 startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
 startRekhaRefundWorker();
+startRekhaClosureAutoConfirmWorker();
 startOejaScanLifecycleWorker();
 startVaultLifecycleWorker();
 startRekhaWebhookWorker();

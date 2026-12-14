@@ -30,6 +30,15 @@ export const closeRekhaBookingChat = (bookingId) => api.post(`/rekha/bookings/${
 export const confirmDevRekhaPayment = (bookingId) => api.post(`/rekha/bookings/${bookingId}/confirm-dev-payment`);
 export const actOnRekhaQrPayment = (bookingId, messageId, payload) => api.post(`/rekha/bookings/${bookingId}/chat/${messageId}/qr-action`, payload);
 export const requestRekhaMaskedCall = (bookingId) => api.post(`/rekha/bookings/${bookingId}/masked-call`);
+export const uploadRekhaCallRecording = (bookingId, formData) => api.post(`/rekha/bookings/${bookingId}/calls/recording`, formData, {
+  headers: { 'Content-Type': 'multipart/form-data' },
+});
+export const fetchRekhaCallRecordingBlob = (bookingId, messageId) => api.get(`/rekha/bookings/${bookingId}/calls/${messageId}/audio`, {
+  responseType: 'blob',
+});
+export const confirmRekhaTaskClosure = (bookingId) => api.post(`/rekha/bookings/${bookingId}/confirm-closure`);
+export const disputeRekhaTaskClosure = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/dispute-closure`, payload);
+export const markAllNotificationsRead = () => api.put('/notifications/read-all');
 export const getRekhaBookingShifts = (bookingId) => api.get(`/rekha/bookings/${bookingId}/shifts`);
 export const chooseRekhaShiftReplacement = (bookingId, replacementHelperId) => api.post(`/rekha/bookings/${bookingId}/shifts/replacement`, { replacementHelperId });
 export const completeRekhaShiftHandover = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/shifts/handover`, payload);

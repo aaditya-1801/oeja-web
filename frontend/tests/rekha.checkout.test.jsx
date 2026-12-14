@@ -12,6 +12,8 @@ const services = vi.hoisted(() => ({
   getRekhaBookingChat: vi.fn(), postRekhaBookingChat: vi.fn(), uploadRekhaChatFile: vi.fn(), getRekhaChatFileUrl: vi.fn(),
   saveRekhaChatFileToVault: vi.fn(), closeRekhaBookingChat: vi.fn(), confirmDevRekhaPayment: vi.fn(),
   settleRekhaFinalBalance: vi.fn(), submitRekhaRating: vi.fn(), triggerRekhaEmergency: vi.fn(),
+  discoverRekhaWorkers: vi.fn(), uploadRekhaCallRecording: vi.fn(), fetchRekhaCallRecordingBlob: vi.fn(),
+  confirmRekhaTaskClosure: vi.fn(), disputeRekhaTaskClosure: vi.fn(),
 }));
 const checkout = vi.hoisted(() => ({ loadRazorpaySdk: vi.fn(), openRazorpayCheckout: vi.fn() }));
 
@@ -52,6 +54,7 @@ describe('OejaRekha family booking and checkout', () => {
     services.verifyRekhaPayment.mockResolvedValue({ data: { payment: { state: 'captured', captureState: 'captured' } } });
     services.getMyRekhaBookings.mockResolvedValue({ data: { bookings: [] } });
     services.getRekhaBookingChat.mockResolvedValue({ data: { messages: [], chatSession: { status: 'open' } } });
+    services.discoverRekhaWorkers.mockResolvedValue({ data: { workers: [], fallbackWorkers: [], filterMatched: true, hasActiveFilters: false, totalAvailableCount: 0 } });
     checkout.loadRazorpaySdk.mockResolvedValue(true);
     checkout.openRazorpayCheckout.mockResolvedValue({ razorpay_order_id: 'order-1', razorpay_payment_id: 'pay-1', razorpay_signature: 'signed-callback' });
   });
