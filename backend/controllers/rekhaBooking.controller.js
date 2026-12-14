@@ -17,6 +17,7 @@ import {
 } from '../services/rekhaPricing.service.js';
 import { getAuthorizedPatientMeetingCode } from '../services/rekhaVisit.service.js';
 import { cancelRekhaBookingWithRefundDetermination } from '../services/rekhaRefund.service.js';
+import { dispatchRekhaNotification } from '../services/rekhaNotification.service.js';
 import { toPublicWorkerCard } from './helper.controller.js';
 
 const errorMessage = (error) => process.env.NODE_ENV === 'production' ? 'Internal Server Error' : error.message;
@@ -157,6 +158,7 @@ export const createRekhaBooking = async (req, res) => {
       serviceType,
       bookingMode,
       selectedHelperId: req.body.selectedHelperId || null,
+      helperPreferences: req.body.helperPreferences || null,
       notes: req.body.notes || '',
     })).digest('hex');
     requestFingerprint = fingerprint;
@@ -234,6 +236,14 @@ export const createRekhaBooking = async (req, res) => {
         preferredTravelMode: req.body.preferredTravelMode || '',
         patientSnapshot,
         selectedHelper: selectedHelper?._id || null,
+        helperPreferences: req.body.helperPreferences ? {
+          ageMin: req.body.helperPreferences.ageMin ?? null,
+          ageMax: req.body.helperPreferences.ageMax ?? null,
+          gender: req.body.helperPreferences.gender || '',
+          locality: req.body.helperPreferences.locality || '',
+          city: req.body.helperPreferences.city || '',
+          usedFallback: Boolean(req.body.helperPreferences.usedFallback),
+        } : undefined,
         broadcastMode: !selectedHelper,
         chatAuditConsent: {
           consented: chatAuditConsented,
@@ -263,6 +273,15 @@ export const createRekhaBooking = async (req, res) => {
         requestFingerprint: fingerprint,
         capacityReservationState: 'held',
       });
+
+      await dispatchRekhaNotification({
+        recipients: [req.user._id],
+        type: 'RekhaBooking',
+        title: 'Rekha Booking Created — Payment Pending',
+        message: `Your Oeja Rekha booking for ${resolvedHospitalName} on ${req.body.date} at ${req.body.slotStart} is reserved. Complete upfront deposit to alert helpers.`,
+        bookingId: booking._id,
+        actionUrl: `/patient/rekha/bookings/${booking._id}`,
+      }).catch(() => {});
 
       return res.status(201).json({ booking: publicBooking(booking), quote });
     }
@@ -365,7 +384,7 @@ export const createRekhaBooking = async (req, res) => {
   }
 };
 
-const PUBLIC_HELPER_FIELDS = 'user verificationStatus photoUrl gender locality city languages skills bio approvedServices isOnline ratingAvg ratingCount completedTripsCount trainingCompleted isOejaHero heroReason breakUntil';
+const PUBLIC_HELPER_FIELDS = 'user helperCode verificationStatus photoUrl gender dateOfBirth locality city languages skills bio approvedServices isOnline ratingAvg ratingCount completedTripsCount trainingCompleted isOejaHero heroReason breakUntil';
 
 export const listMyRekhaBookings = async (req, res) => {
   try {

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
+import Helper from '../models/Helper.js';
 import logger from '../utils/logger.js';
 import {
   advanceBlueprintVisitStatus,
@@ -10,13 +11,20 @@ import {
 } from '../services/rekhaVisit.service.js';
 import { rekhaAssignmentOfferService } from '../services/rekhaAssignmentOffer.service.js';
 import { assertMeetingCodeConfigured } from '../services/rekhaMeetingCode.service.js';
-import { activateTripCover, deactivateTripCover } from '../services/rekhaInsurance.service.js';
+import { activateTripCover } from '../services/rekhaInsurance.service.js';
 import { calculateFinalTripBill, getCurrentPricingConfig } from '../services/rekhaPricing.service.js';
-import { broadcastToRekhaHelpers, emitRekhaEvent, notifyRekhaMilestone } from '../services/rekhaNotification.service.js';
-import { postSystemChatMessage } from '../services/rekhaChat.service.js';
+import {
+  broadcastToRekhaHelpers,
+  dispatchRekhaNotification,
+  emitRekhaEvent,
+  notifyRekhaMilestone,
+} from '../services/rekhaNotification.service.js';
+import { postHelperIdentityCard, postSystemChatMessage } from '../services/rekhaChat.service.js';
 import { recordVisitStepDirect } from '../services/visitStep.service.js';
+import { doesHelperMatchPreferences } from './helper.controller.js';
+import { REKHA_CLOSURE_AUTO_CONFIRM_MS } from '../constants/rekha.js';
 
-const bookingProjection = 'hospital hospitalName department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper visitStatus workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount chatSession chatAuditConsent notes priceSnapshot broadcastMode';
+const bookingProjection = 'hospital hospitalName department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper selectedHelper helperPreferences visitStatus workerAcceptedAt travelLog tripTimer insurance finalBill jobClosure hasActiveEmergency shiftCount chatSession chatAuditConsent notes priceSnapshot broadcastMode';
 
 const publicAssignment = (booking) => ({
   _id: booking._id,
@@ -43,6 +51,9 @@ const publicAssignment = (booking) => ({
   tripTimer: booking.tripTimer || null,
   insurance: booking.insurance || null,
   finalBill: booking.finalBill || null,
+  jobClosure: booking.jobClosure || null,
+  helperPreferences: booking.helperPreferences || null,
+  selectedHelper: booking.selectedHelper || null,
   hasActiveEmergency: Boolean(booking.hasActiveEmergency),
   shiftCount: booking.shiftCount || 1,
   chatSession: booking.chatSession || { status: 'open' },
@@ -80,15 +91,18 @@ export const listAvailableRekhaAssignments = async (req, res) => {
       if (offerError.code !== 'MEETING_CODE_NOT_CONFIGURED') throw offerError;
     }
 
-    // Merge V2 Simple Chat-First open broadcast pool (first-to-accept) when MongoDB is connected
+    // Merge V2 Simple Chat-First open broadcast pool (respecting Booker's Age/Gender/Location filters & direct selection)
     if (mongoose.connection.readyState === 1) {
       const openBookings = await RekhaBooking.find({
         status: 'confirmed',
         helper: null,
-        broadcastMode: true,
         activeAssignmentOffer: null,
         assignmentState: { $ne: 'offered' },
         visitStatus: { $in: ['unassigned', null] },
+        $or: [
+          { selectedHelper: req.helper._id },
+          { broadcastMode: true, $or: [{ selectedHelper: null }, { selectedHelper: { $exists: false } }] },
+        ],
       })
         .select(bookingProjection)
         .populate('hospital', 'name address timeZone gates')
@@ -96,13 +110,23 @@ export const listAvailableRekhaAssignments = async (req, res) => {
         .limit(50)
         .lean();
 
+      const helperForMatch = {
+        ...req.helper,
+        user: { gender: req.user?.gender || '' },
+      };
+
       for (const booking of openBookings) {
+        const isDirectlySelected = booking.selectedHelper && String(booking.selectedHelper) === String(req.helper._id);
+        if (!isDirectlySelected && !doesHelperMatchPreferences(helperForMatch, booking.helperPreferences)) {
+          continue;
+        }
         if (!mapped.has(String(booking._id))) {
           const card = publicAssignment(booking);
           delete card.notes;
           mapped.set(String(booking._id), {
             ...card,
-            openPool: true,
+            openPool: !isDirectlySelected,
+            directlySelected: Boolean(isDirectlySelected),
           });
         }
       }
@@ -156,8 +180,10 @@ export const acceptRekhaAssignment = async (req, res) => {
       .lean();
     if (!target) return res.status(409).json({ message: 'Assignment is no longer available.' });
 
+    const isDirectPreSelected = target.selectedHelper && String(target.selectedHelper) === String(req.helper._id) && !target.activeAssignmentOffer && target.assignmentState !== 'offered';
+
     // Targeted offer / legacy package flow
-    if (!target.broadcastMode || target.activeAssignmentOffer || target.assignmentState === 'offered') {
+    if ((!target.broadcastMode && !isDirectPreSelected) || target.activeAssignmentOffer || target.assignmentState === 'offered') {
       const startsAt = startInstant(target);
       if (!startsAt || startsAt <= new Date()) {
         return res.status(409).json({ message: 'This visit has already started or its time could not be verified.' });
@@ -176,18 +202,20 @@ export const acceptRekhaAssignment = async (req, res) => {
       return res.json({ assignment: publicAssignment(assigned), accepted: true });
     }
 
-    // V2 Simple Chat-First Broadcast Flow (First-to-Accept)
+    // V2 Simple Chat-First Broadcast or Pre-Selected Helper Flow
     const now = new Date();
     const helperName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || 'Rekha Helper';
 
+    const claimQuery = {
+      _id: req.params.bookingId,
+      status: 'confirmed',
+      helper: null,
+      visitStatus: { $in: ['unassigned', null] },
+      ...(isDirectPreSelected ? { selectedHelper: req.helper._id } : { broadcastMode: true }),
+    };
+
     const claimed = await RekhaBooking.findOneAndUpdate(
-      {
-        _id: req.params.bookingId,
-        status: 'confirmed',
-        broadcastMode: true,
-        helper: null,
-        visitStatus: { $in: ['unassigned', null] },
-      },
+      claimQuery,
       {
         $set: {
           helper: req.helper._id,
@@ -220,18 +248,33 @@ export const acceptRekhaAssignment = async (req, res) => {
       return res.status(409).json({ message: 'Another Rekha Helper already accepted this job.' });
     }
 
+    const fullHelperDoc = await Helper.findById(req.helper._id)
+      .select('user helperCode photoUrl gender dateOfBirth locality city verificationStatus trainingCompleted isOejaHero')
+      .populate('user', 'firstName lastName gender')
+      .lean()
+      .catch(() => null);
+
     await recordVisitStepDirect({
       bookingId: claimed._id,
       step: 'assigned',
       actorUserId: req.user._id,
       actorRole: 'Helper',
-      note: `${helperName} accepted the booking (first-to-accept).`,
+      note: `${helperName} accepted the booking.`,
     }).catch(() => {});
+
+    if (fullHelperDoc) {
+      await postHelperIdentityCard({
+        booking: { ...claimed, helper: fullHelperDoc },
+        helperDoc: fullHelperDoc,
+        actorUserId: req.user._id,
+        text: `${helperName} (${fullHelperDoc.helperCode || `OEJA-RKH-${String(fullHelperDoc._id).slice(-5).toUpperCase()}`}) accepted your Oeja Rekha booking. Verified photo & ID attached for your safety.`,
+      }).catch(() => {});
+    }
 
     await postSystemChatMessage({
       booking: { ...claimed, helper: { user: req.user._id } },
       actorUserId: req.user._id,
-      text: `${helperName} accepted your Rekha booking! Share your exact pickup address, map pin, and any slips or documents right here in chat.`,
+      text: `${helperName} accepted your Rekha booking! Share your exact pickup address, map pin, voice call, or documents right here in chat.`,
     }).catch(() => {});
 
     emitRekhaEvent({
@@ -241,10 +284,33 @@ export const acceptRekhaAssignment = async (req, res) => {
       payload: {
         bookingId: String(claimed._id),
         helperName,
+        helperCode: fullHelperDoc?.helperCode || '',
         visitStatus: 'assigned',
       },
       notifyOps: true,
     });
+
+    await dispatchRekhaNotification({
+      recipients: [claimed.bookedBy],
+      type: 'RekhaBooking',
+      title: 'Rekha Helper Assigned!',
+      message: `${helperName} accepted your booking for ${claimed.hospitalName || 'Hospital Visit'}. Open chat to view their verified photo & ID.`,
+      bookingId: claimed._id,
+      actionUrl: `/patient/rekha/bookings/${claimed._id}`,
+      priority: 'high',
+      smsPhone: claimed.patientSnapshot?.smsUpdatesPhone,
+      smsStep: 'assigned',
+    }).catch(() => {});
+
+    await dispatchRekhaNotification({
+      recipients: [req.user._id],
+      type: 'RekhaOffer',
+      title: 'Rekha Job Accepted',
+      message: `You are assigned to ${claimed.hospitalName || 'Hospital Visit'} on ${claimed.date} at ${claimed.slotStart}. Open chat to coordinate.`,
+      bookingId: claimed._id,
+      actionUrl: '/helper/dashboard',
+      priority: 'normal',
+    }).catch(() => {});
 
     broadcastToRekhaHelpers('rekha:job_claimed', { bookingId: String(claimed._id) });
 
@@ -320,8 +386,11 @@ export const startRekhaJob = async (req, res) => {
 };
 
 /**
- * Simple 2-Button Flow — Button 2: End Job
- * Stops the hourly billing clock + turns Trip Insurance COVER OFF + computes itemized extra balance.
+ * Two-Step Job End Flow — Helper taps End Job:
+ * 1. Freezes billing timer immediately (no extra minutes accrue while waiting for confirmation)
+ * 2. Computes itemized final bill preview
+ * 3. Transitions to `pending_closure_confirmation` with 24h auto-confirm deadline
+ * 4. Sends high-priority alert + persistent Notification + SMS to Booker to confirm or dispute closure
  */
 export const endRekhaJob = async (req, res) => {
   try {
@@ -335,25 +404,27 @@ export const endRekhaJob = async (req, res) => {
     });
     if (!booking) return res.status(404).json({ message: 'Assigned booking not found.' });
 
-    if (['service_ended', 'completed', 'closed'].includes(booking.visitStatus)) {
-      return res.json({ booking: publicAssignment(booking), alreadyEnded: true });
+    if (['pending_closure_confirmation', 'service_ended', 'completed', 'closed'].includes(booking.visitStatus)) {
+      return res.json({
+        booking: publicAssignment(booking),
+        finalBill: booking.finalBill,
+        alreadyEnded: true,
+        awaitingBookerConfirmation: booking.visitStatus === 'pending_closure_confirmation',
+      });
     }
 
     const now = new Date();
+    const autoCloseAt = new Date(now.getTime() + REKHA_CLOSURE_AUTO_CONFIRM_MS);
     const startedAt = booking.tripTimer?.startedAt || booking.visitStartedAt || booking.workerAcceptedAt || now;
     const elapsedMinutes = Math.max(1, Math.ceil((now.getTime() - new Date(startedAt).getTime()) / 60_000));
 
-    booking.visitStatus = 'service_ended';
-    booking.completedAt = now;
+    booking.visitStatus = 'pending_closure_confirmation';
     booking.tripTimer = {
       ...(booking.tripTimer?.toObject ? booking.tripTimer.toObject() : (booking.tripTimer || {})),
       startedAt,
-      endedAt: now,
+      endedAt: now, // Billing timer frozen immediately!
       elapsedMinutes,
     };
-
-    const coverOff = await deactivateTripCover({ booking, now }).catch(() => null);
-    if (coverOff) booking.insurance = coverOff;
 
     const currentConfig = await getCurrentPricingConfig().catch(() => null);
     const bookedHours = booking.expectedHours || Math.max(1, (booking.durationMinutes || 60) / 60);
@@ -373,30 +444,79 @@ export const endRekhaJob = async (req, res) => {
       computedAt: now,
       ...bill,
     };
+    booking.jobClosure = {
+      requestedAt: now,
+      requestedBy: req.user._id,
+      autoCloseAt,
+      reminder15mSentAt: null,
+      reminder2hSentAt: null,
+      confirmedAt: null,
+      confirmedBy: null,
+      confirmationMode: '',
+      disputedAt: null,
+      disputedBy: null,
+      disputeReason: '',
+    };
 
     await booking.save();
 
     await recordVisitStepDirect({
       bookingId: booking._id,
-      step: 'service_ended',
+      step: 'pending_closure_confirmation',
       actorUserId: req.user._id,
       actorRole: 'Helper',
-      note: `Job ended after ${elapsedMinutes} min. Total ₹${(bill.totalAmountPaise / 100).toFixed(2)}, Balance due ₹${(bill.balanceDuePaise / 100).toFixed(2)}.`,
+      note: `Helper marked job ended after ${elapsedMinutes} min (timer frozen). Total ₹${(bill.totalAmountPaise / 100).toFixed(2)}. Awaiting Booker confirmation (auto-confirms in 24h).`,
     }).catch(() => {});
 
+    const helperName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || 'Rekha Helper';
     const balanceMsg = bill.balanceDuePaise > 0
-      ? `Extra balance due: ₹${(bill.balanceDuePaise / 100).toFixed(2)} (Booker can pay directly in this chat).`
+      ? `Extra balance due: ₹${(bill.balanceDuePaise / 100).toFixed(2)}.`
       : 'No extra balance due — fully covered by upfront booking deposit.';
 
     await postSystemChatMessage({
       booking: { ...booking.toObject(), helper: { user: req.user._id } },
       actorUserId: req.user._id,
-      text: `Job ended! Duration: ${elapsedMinutes} min · Final bill: ₹${(bill.totalAmountPaise / 100).toFixed(2)} · Upfront paid: ₹${(bill.upfrontPaidPaise / 100).toFixed(2)}. ${balanceMsg} Both Helper and Booker can now confirm & close this chat.`,
+      text: `${helperName} has ended the job (billing timer frozen at ${elapsedMinutes} min · Final bill: ₹${(bill.totalAmountPaise / 100).toFixed(2)}). ${balanceMsg} Booker: please tap "Confirm Task Closure" above to close this task (auto-confirms in 24 hours if no issue is reported).`,
     }).catch(() => {});
 
-    await notifyRekhaMilestone({ booking, step: 'service_ended', extra: { finalBill: booking.finalBill } }).catch(() => {});
+    emitRekhaEvent({
+      bookingId: String(booking._id),
+      userIds: [booking.bookedBy, req.user._id],
+      event: 'rekha:closure_requested',
+      payload: {
+        bookingId: String(booking._id),
+        visitStatus: 'pending_closure_confirmation',
+        helperName,
+        elapsedMinutes,
+        finalBill: booking.finalBill,
+        autoCloseAt: autoCloseAt.toISOString(),
+      },
+      notifyOps: true,
+    });
 
-    return res.json({ booking: publicAssignment(booking), finalBill: booking.finalBill, ended: true });
+    await notifyRekhaMilestone({
+      booking: { ...booking.toObject(), helper: { user: req.user._id } },
+      step: 'pending_closure_confirmation',
+      extra: { finalBill: booking.finalBill, autoCloseAt: autoCloseAt.toISOString() },
+    }).catch(() => {});
+
+    await dispatchRekhaNotification({
+      recipients: [req.user._id],
+      type: 'RekhaJobClosure',
+      title: 'Job End Sent for Booker Confirmation',
+      message: `Timer frozen at ${elapsedMinutes} min for ${booking.hospitalName || 'Hospital Visit'}. Waiting for Booker confirmation (auto-confirms within 24h).`,
+      bookingId: booking._id,
+      actionUrl: '/helper/dashboard',
+      priority: 'normal',
+    }).catch(() => {});
+
+    return res.json({
+      booking: publicAssignment(booking),
+      finalBill: booking.finalBill,
+      ended: true,
+      awaitingBookerConfirmation: true,
+      autoCloseAt,
+    });
   } catch (error) {
     logger.error('endRekhaJob failed', { bookingId: req.params.bookingId, error });
     return failureResponse(res, error);

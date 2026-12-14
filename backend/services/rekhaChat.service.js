@@ -3,8 +3,9 @@ import RekhaBooking from '../models/RekhaBooking.js';
 import RekhaChatMessage from '../models/RekhaChatMessage.js';
 import RekhaComplaint from '../models/RekhaComplaint.js';
 import MedicalRecord from '../models/MedicalRecord.js';
+import { computeHelperAge, formatHelperCode } from '../models/Helper.js';
 import { getAuthorizedPatientIds } from './patientFamilyAccess.service.js';
-import { emitRekhaEvent } from './rekhaNotification.service.js';
+import { dispatchRekhaNotification, emitRekhaEvent } from './rekhaNotification.service.js';
 import { recordVisitStepDirect } from './visitStep.service.js';
 import logger from '../utils/logger.js';
 
@@ -33,7 +34,16 @@ export const parseUpiUri = (upiUri = '') => {
 
 export const assertChatParticipant = async ({ bookingId, user, helperId = null }) => {
   const booking = await RekhaBooking.findById(bookingId)
-    .populate({ path: 'helper', select: 'user locality city' })
+    .populate({
+      path: 'helper',
+      select: 'user helperCode photoUrl gender dateOfBirth locality city verificationStatus trainingCompleted isOejaHero',
+      populate: { path: 'user', select: 'firstName lastName gender' },
+    })
+    .populate({
+      path: 'selectedHelper',
+      select: 'user helperCode photoUrl gender dateOfBirth locality city verificationStatus trainingCompleted isOejaHero',
+      populate: { path: 'user', select: 'firstName lastName gender' },
+    })
     .lean();
   if (!booking) throw Object.assign(new Error('Booking not found.'), { status: 404 });
 
@@ -41,7 +51,7 @@ export const assertChatParticipant = async ({ bookingId, user, helperId = null }
 
   if (user.role === 'Helper') {
     const assignedHelperId = booking.helper?._id?.toString() || booking.helper?.toString();
-    const assignedUserId = booking.helper?.user?.toString();
+    const assignedUserId = booking.helper?.user?._id?.toString() || booking.helper?.user?.toString();
     if (assignedUserId === user._id.toString() || (helperId && assignedHelperId === helperId.toString())) {
       return { booking, role: 'Helper' };
     }
@@ -62,6 +72,25 @@ export const assertChatParticipant = async ({ bookingId, user, helperId = null }
   throw Object.assign(new Error('Not authorized to access this booking chat.'), { status: 403 });
 };
 
+export const buildHelperIdentitySnapshot = (helperDoc) => {
+  if (!helperDoc || typeof helperDoc !== 'object' || !helperDoc._id) return null;
+  const userObj = helperDoc.user && typeof helperDoc.user === 'object' ? helperDoc.user : null;
+  return {
+    helperId: helperDoc._id,
+    helperCode: formatHelperCode(helperDoc),
+    name: `${userObj?.firstName || ''} ${userObj?.lastName || ''}`.trim() || 'Rekha Helper',
+    photoUrl: helperDoc.photoUrl || '',
+    gender: helperDoc.gender || userObj?.gender || '',
+    age: computeHelperAge(helperDoc.dateOfBirth),
+    locality: helperDoc.locality || '',
+    city: helperDoc.city || '',
+    kycVerified: helperDoc.verificationStatus === 'Approved',
+    policeVerified: helperDoc.verificationStatus === 'Approved',
+    trainingCompleted: Boolean(helperDoc.trainingCompleted),
+    isOejaHero: Boolean(helperDoc.isOejaHero),
+  };
+};
+
 export const listBookingChatMessages = async ({ bookingId, user, helperId = null }) => {
   const { booking } = await assertChatParticipant({ bookingId, user, helperId });
   const messages = await RekhaChatMessage.find({ booking: bookingId }).sort({ createdAt: 1 }).limit(500).lean();
@@ -69,7 +98,35 @@ export const listBookingChatMessages = async ({ bookingId, user, helperId = null
     messages,
     chatSession: booking.chatSession || { status: 'open' },
     chatAuditConsent: booking.chatAuditConsent || { consented: true },
+    assignedHelper: buildHelperIdentitySnapshot(booking.helper || booking.selectedHelper),
+    jobClosure: booking.jobClosure || null,
+    visitStatus: booking.visitStatus || 'unassigned',
   };
+};
+
+export const postHelperIdentityCard = async ({ booking, helperDoc, actorUserId, text = '' }) => {
+  const identity = buildHelperIdentitySnapshot(helperDoc);
+  if (!identity) return null;
+  const created = await RekhaChatMessage.create({
+    booking: booking._id,
+    senderUser: actorUserId || booking.bookedBy,
+    senderRole: 'System',
+    senderName: 'Oeja Rekha Verified ID',
+    messageType: 'helper_identity',
+    text: text || `${identity.name} (${identity.helperCode}) — KYC & Police Verified Oeja Rekha Helper.`,
+    helperIdentity: identity,
+    auditMeta: { recordedAt: new Date() },
+  });
+  const obj = created.toObject();
+  const helperUserId = helperDoc.user?._id || helperDoc.user || booking.helper?.user?._id || booking.helper?.user;
+  emitRekhaEvent({
+    bookingId: String(booking._id),
+    userIds: [booking.bookedBy, helperUserId].filter(Boolean),
+    event: 'rekha:chat_message',
+    payload: obj,
+    notifyOps: true,
+  });
+  return obj;
 };
 
 export const postSystemChatMessage = async ({ booking, actorUserId, text }) => {
@@ -206,13 +263,36 @@ export const sendBookingChatMessage = async ({
   }
 
   const payload = created.toObject();
+  const helperUserId = booking.helper?.user?._id || booking.helper?.user || null;
   emitRekhaEvent({
     bookingId: String(booking._id),
-    userIds: [booking.bookedBy, booking.helper?.user],
+    userIds: [booking.bookedBy, helperUserId].filter(Boolean),
     event: 'rekha:chat_message',
     payload,
     notifyOps: true,
   });
+
+  // Persist & push real-time notification to the other participant so no message is missed
+  const recipientUserId = role === 'Helper' ? booking.bookedBy : helperUserId;
+  if (recipientUserId && String(recipientUserId) !== String(user._id)) {
+    const previewLabel = messageType === 'location'
+      ? `shared a location pin (${resolvedLocation?.label || 'Map Pin'})`
+      : messageType === 'qr_payment_request'
+        ? `sent a QR payment request (₹${((resolvedQr?.amountPaise || 0) / 100).toFixed(2)})`
+        : ['document', 'slip', 'report', 'receipt'].includes(messageType)
+          ? `shared a file (${attachmentName || messageType})`
+          : String(text || '').slice(0, 120);
+    await dispatchRekhaNotification({
+      recipients: [recipientUserId],
+      type: 'RekhaChat',
+      title: `New Rekha Chat Message from ${senderName}`,
+      message: `${senderName}: ${previewLabel}`,
+      bookingId: booking._id,
+      actionUrl: role === 'Helper' ? `/patient/rekha/bookings/${booking._id}` : '/helper/dashboard',
+      priority: messageType === 'qr_payment_request' ? 'high' : 'normal',
+      meta: { bookingId: String(booking._id), messageId: String(created._id), messageType },
+    }).catch(() => {});
+  }
 
   return payload;
 };
@@ -283,9 +363,10 @@ export const closeBookingChatSession = async ({ bookingId, user, helperId = null
     }).catch(() => {});
   }
 
+  const helperUserId = liveBooking.helper?.user?._id || liveBooking.helper?.user || null;
   emitRekhaEvent({
     bookingId: String(liveBooking._id),
-    userIds: [liveBooking.bookedBy, liveBooking.helper?.user],
+    userIds: [liveBooking.bookedBy, helperUserId].filter(Boolean),
     event: 'rekha:chat_session_updated',
     payload: {
       bookingId: String(liveBooking._id),
@@ -295,6 +376,19 @@ export const closeBookingChatSession = async ({ bookingId, user, helperId = null
     },
     notifyOps: true,
   });
+
+  const notifyRecipients = bothClosed
+    ? [liveBooking.bookedBy, helperUserId].filter(Boolean)
+    : [role === 'Helper' ? liveBooking.bookedBy : helperUserId].filter(Boolean);
+  await dispatchRekhaNotification({
+    recipients: notifyRecipients,
+    type: 'RekhaBooking',
+    title: bothClosed ? 'Rekha Chat Closed & Archived' : `${senderLabel} Requested Chat Closure`,
+    message: sysText,
+    bookingId: liveBooking._id,
+    actionUrl: `/patient/rekha/bookings/${liveBooking._id}`,
+    priority: 'normal',
+  }).catch(() => {});
 
   return {
     chatSession: liveBooking.chatSession,

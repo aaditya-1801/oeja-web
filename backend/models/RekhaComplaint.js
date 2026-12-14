@@ -6,7 +6,7 @@ const rekhaComplaintSchema = new mongoose.Schema({
   filedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   category: {
     type: String,
-    enum: ['fake_qr', 'off_app_deal', 'late_arrival', 'misconduct', 'billing_dispute', 'other'],
+    enum: ['fake_qr', 'off_app_deal', 'late_arrival', 'misconduct', 'billing_dispute', 'closure_dispute', 'other'],
     required: true,
   },
   severity: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'medium' },

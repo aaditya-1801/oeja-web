@@ -28,7 +28,9 @@ import {
   chooseShiftReplacement,
   closeBookingChat,
   confirmDevRekhaBookingPayment,
+  confirmRekhaJobClosure,
   createRekhaComplaint,
+  disputeRekhaJobClosure,
   fileRekhaInsuranceClaim,
   finishShiftHandover,
   getBookingChat,
@@ -41,11 +43,14 @@ import {
   requestMaskedCall,
   saveBookingChatFileToVault,
   settleFinalBillBalance,
+  streamBookingCallRecording,
   submitRekhaRating,
   syncBookingReportsToAbha,
+  uploadBookingCallRecording,
   uploadBookingChatFile,
   uploadRekhaVisitPhotoToVault,
 } from '../controllers/rekhaOperations.controller.js';
+import { MAX_CALL_RECORDING_BYTES } from '../services/rekhaCallRecording.service.js';
 
 const router = express.Router();
 
@@ -67,6 +72,10 @@ const rekhaPhotoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: VAULT_MAX_FILE_SIZE_BYTES },
 });
+const rekhaCallAudioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_CALL_RECORDING_BYTES },
+});
 
 // Public pricing & upfront hourly price estimator
 router.get('/pricing', getPublicRekhaPricing);
@@ -87,6 +96,10 @@ router.post('/bookings/:bookingId/chat/:messageId/save-to-vault', protect, autho
 router.post('/bookings/:bookingId/chat/close', protect, authorizeRoles('Patient', 'Helper', 'Admin'), closeBookingChat);
 router.post('/bookings/:bookingId/chat/:messageId/qr-action', protect, authorizeRoles('Patient', 'Helper', 'Admin'), handleQrPaymentAction);
 router.post('/bookings/:bookingId/masked-call', protect, authorizeRoles('Patient', 'Helper', 'Admin'), requestMaskedCall);
+router.post('/bookings/:bookingId/calls/recording', protect, authorizeRoles('Patient', 'Helper', 'Admin'), rekhaCallAudioUpload.single('audio'), uploadBookingCallRecording);
+router.get('/bookings/:bookingId/calls/:messageId/audio', protect, authorizeRoles('Patient', 'Helper', 'Admin'), streamBookingCallRecording);
+router.post('/bookings/:bookingId/confirm-closure', protect, authorizeRoles('Patient', 'Admin'), confirmRekhaJobClosure);
+router.post('/bookings/:bookingId/dispute-closure', protect, authorizeRoles('Patient'), disputeRekhaJobClosure);
 router.get('/bookings/:bookingId/shifts', protect, authorizeRoles('Patient', 'Helper', 'Admin'), listBookingShifts);
 router.post('/bookings/:bookingId/shifts/handover', protect, authorizeRoles('Patient', 'Helper', 'Admin'), finishShiftHandover);
 router.post('/bookings/:bookingId/emergency', protect, authorizeRoles('Patient', 'Helper'), raiseRekhaEmergency);

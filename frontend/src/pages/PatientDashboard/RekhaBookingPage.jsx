@@ -1,25 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowRight,
+  BadgeCheck,
   Building2,
   Calendar,
+  CheckCircle2,
   Clock,
+  Filter,
   Info,
   Loader2,
   MapPin,
   ShieldCheck,
   Sparkles,
+  Star,
   User,
+  Users,
 } from 'lucide-react';
 import Sidebar from '../../components/common/Sidebar';
 import {
   createRekhaBooking,
+  discoverRekhaWorkers,
   estimateRekhaPricing,
   getBookablePatients,
 } from '../../services/rekha.service';
 
 const HOUR_OPTIONS = [1, 2, 3, 4, 6, 8];
+const AGE_BRACKETS = [
+  { id: '', label: 'Any Age', min: null, max: null },
+  { id: '18-25', label: '18–25 yrs', min: 18, max: 25 },
+  { id: '26-35', label: '26–35 yrs', min: 26, max: 35 },
+  { id: '36-50', label: '36–50 yrs', min: 36, max: 50 },
+  { id: '50+', label: '50+ yrs', min: 50, max: 80 },
+];
 
 const todayIso = () => {
   const now = new Date();
@@ -49,6 +63,18 @@ export default function RekhaBookingPage() {
   const [expectedHours, setExpectedHours] = useState(2);
   const [notes, setNotes] = useState('');
   const [chatAuditConsent, setChatAuditConsent] = useState(false);
+
+  // Pre-booking Helper Filter & Chooser state
+  const [filterGender, setFilterGender] = useState('');
+  const [filterAgeBracket, setFilterAgeBracket] = useState('');
+  const [filterLocation, setFilterLocation] = useState('');
+  const [workers, setWorkers] = useState([]);
+  const [fallbackWorkers, setFallbackWorkers] = useState([]);
+  const [filterMatched, setFilterMatched] = useState(true);
+  const [hasActiveFilters, setHasActiveFilters] = useState(false);
+  const [workersLoading, setWorkersLoading] = useState(false);
+  const [selectedHelperId, setSelectedHelperId] = useState('');
+  const [selectedIsFallback, setSelectedIsFallback] = useState(false);
 
   const [quote, setQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -90,6 +116,59 @@ export default function RekhaBookingPage() {
     return () => { active = false; };
   }, [date, slotStart, expectedHours]);
 
+  const activeAgeBracket = useMemo(
+    () => AGE_BRACKETS.find((b) => b.id === filterAgeBracket) || AGE_BRACKETS[0],
+    [filterAgeBracket],
+  );
+
+  // Fetch matching verified helpers whenever Age, Gender, or Location filters change
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setWorkersLoading(true);
+      const effectiveLocation = filterLocation.trim() || pickupLocality.trim();
+      discoverRekhaWorkers({
+        serviceType: 'hospital_visit',
+        gender: filterGender || undefined,
+        ageMin: activeAgeBracket.min ?? undefined,
+        ageMax: activeAgeBracket.max ?? undefined,
+        location: effectiveLocation || undefined,
+        includeOffline: 'false',
+      })
+        .then(({ data }) => {
+          if (!active) return;
+          const exact = data?.workers || [];
+          const fallback = data?.fallbackWorkers || [];
+          setWorkers(exact);
+          setFallbackWorkers(fallback);
+          setFilterMatched(data?.filterMatched !== false);
+          setHasActiveFilters(Boolean(data?.hasActiveFilters));
+          // Clear selected helper if no longer in visible exact or fallback list
+          const visibleIds = new Set([...exact, ...fallback].map((w) => String(w.id)));
+          setSelectedHelperId((prev) => (prev && !visibleIds.has(String(prev)) ? '' : prev));
+        })
+        .catch(() => {
+          if (!active) return;
+          setWorkers([]);
+          setFallbackWorkers([]);
+        })
+        .finally(() => {
+          if (active) setWorkersLoading(false);
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [filterGender, activeAgeBracket, filterLocation, pickupLocality]);
+
+  const displayedWorkers = filterMatched ? workers : fallbackWorkers;
+  const chosenHelper = useMemo(
+    () => [...workers, ...fallbackWorkers].find((w) => String(w.id) === String(selectedHelperId)) || null,
+    [workers, fallbackWorkers, selectedHelperId],
+  );
+
   const upfrontLabel = useMemo(() => {
     const hrs = quote?.upfrontHours ?? Math.min(expectedHours, 2);
     return `${hrs} ${hrs === 1 ? 'hour' : 'hours'} upfront deposit`;
@@ -119,6 +198,15 @@ export default function RekhaBookingPage() {
           serviceType: 'hospital_visit',
           bookingMode: 'scheduled',
           pickupAddress: { locality: pickupLocality.trim(), text: '' },
+          selectedHelperId: selectedHelperId || undefined,
+          helperPreferences: {
+            ageMin: activeAgeBracket.min,
+            ageMax: activeAgeBracket.max,
+            gender: filterGender || '',
+            locality: (filterLocation.trim() || pickupLocality.trim()),
+            city: '',
+            usedFallback: selectedIsFallback || (!filterMatched && fallbackWorkers.length > 0),
+          },
           chatAuditConsent: true,
           notes: notes.trim(),
         },
@@ -276,6 +364,181 @@ export default function RekhaBookingPage() {
                 </div>
               </div>
 
+              {/* Pre-Booking Verified Helper Filters & Chooser */}
+              <div className="rounded-2xl border border-[#c8dcf2] bg-[#f6faff] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#10265f]">
+                      <Filter className="h-3.5 w-3.5 text-[#0047ab]" /> Filter &amp; Choose Verified Rekha Helper
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Filter by Age, Gender, or Location. Pick a specific helper or broadcast to all matching helpers — their verified photo &amp; Oeja ID will appear in chat.
+                    </p>
+                  </div>
+                  {selectedHelperId && (
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedHelperId(''); setSelectedIsFallback(false); }}
+                      className="rounded-lg border border-[#c2d6ec] bg-white px-2.5 py-1 text-xs font-semibold text-[#0047ab] hover:bg-[#eaf3ff]"
+                    >
+                      Switch to Filtered Broadcast
+                    </button>
+                  )}
+                </div>
+
+                {/* Filter Controls: Age, Gender, Location */}
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="rekha-filter-age" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-[#355276]">
+                      Helper Age
+                    </label>
+                    <select
+                      id="rekha-filter-age"
+                      value={filterAgeBracket}
+                      onChange={(e) => setFilterAgeBracket(e.target.value)}
+                      className="w-full rounded-xl border border-[#c8dcf2] bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0047ab]"
+                    >
+                      {AGE_BRACKETS.map((b) => (
+                        <option key={b.id || 'any'} value={b.id}>{b.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="rekha-filter-gender" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-[#355276]">
+                      Helper Gender
+                    </label>
+                    <select
+                      id="rekha-filter-gender"
+                      value={filterGender}
+                      onChange={(e) => setFilterGender(e.target.value)}
+                      className="w-full rounded-xl border border-[#c8dcf2] bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0047ab]"
+                    >
+                      <option value="">Any Gender</option>
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="rekha-filter-location" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-[#355276]">
+                      Location / Area Filter
+                    </label>
+                    <input
+                      id="rekha-filter-location"
+                      type="text"
+                      value={filterLocation}
+                      onChange={(e) => setFilterLocation(e.target.value)}
+                      placeholder={pickupLocality || 'City or locality (optional)'}
+                      className="w-full rounded-xl border border-[#c8dcf2] bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#0047ab]"
+                    />
+                  </div>
+                </div>
+
+                {/* Fallback Notice when 0 helpers match all filters */}
+                {!workersLoading && !filterMatched && hasActiveFilters && fallbackWorkers.length > 0 && (
+                  <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <div>
+                      <strong>No helpers currently match all selected filters.</strong> Showing the remaining available verified helpers below (ranked by closest match) so you can still book right away.
+                    </div>
+                  </div>
+                )}
+
+                {/* Worker Cards List */}
+                <div className="mt-3">
+                  {workersLoading ? (
+                    <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Checking available verified helpers…
+                    </div>
+                  ) : displayedWorkers.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#c2d6ec] bg-white px-4 py-3 text-xs text-slate-500">
+                      <Users className="mb-1 inline-block h-4 w-4 text-[#4a7ab5]" /> No online helpers matched right now. You can still submit — your request will be sent immediately as soon as a verified helper comes online.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {displayedWorkers.slice(0, 6).map((worker) => {
+                        const isSelected = String(selectedHelperId) === String(worker.id);
+                        const initials = (worker.name || 'RH')
+                          .split(' ')
+                          .map((p) => p[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase();
+                        return (
+                          <button
+                            key={worker.id}
+                            type="button"
+                            onClick={() => {
+                              if (isSelected) {
+                                setSelectedHelperId('');
+                                setSelectedIsFallback(false);
+                              } else {
+                                setSelectedHelperId(worker.id);
+                                setSelectedIsFallback(!filterMatched);
+                              }
+                            }}
+                            className={`flex items-start gap-3 rounded-2xl border p-3 text-left transition ${
+                              isSelected
+                                ? 'border-[#0047ab] bg-[#eaf3ff] ring-2 ring-[#0047ab]/25'
+                                : 'border-[#d4e3f4] bg-white hover:border-[#7da7da]'
+                            }`}
+                          >
+                            {worker.photoUrl ? (
+                              <img
+                                src={worker.photoUrl}
+                                alt={worker.name}
+                                className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-emerald-200"
+                              />
+                            ) : (
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#10265f] text-xs font-bold text-white ring-2 ring-emerald-200">
+                                {initials}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <p className="truncate text-xs font-bold text-[#07112e]">{worker.name}</p>
+                                {isSelected && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0047ab]" />}
+                              </div>
+                              <p className="font-mono text-[10px] font-bold text-[#0047ab]">
+                                ID: {worker.helperCode}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-600">
+                                {[
+                                  worker.gender || null,
+                                  worker.age ? `${worker.age} yrs` : null,
+                                  worker.locality || worker.city || null,
+                                ].filter(Boolean).join(' · ') || 'Verified Helper'}
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                  <BadgeCheck className="h-3 w-3" /> KYC &amp; Police Verified
+                                </span>
+                                {worker.ratingCount > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                    <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" /> {worker.ratingAvg}
+                                  </span>
+                                )}
+                              </div>
+                              {!filterMatched && worker.mismatchReasons?.length > 0 && (
+                                <p className="mt-1 text-[10px] font-semibold text-amber-800">
+                                  Differs: {worker.mismatchReasons.join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {chosenHelper && (
+                  <div className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+                    Selected <strong>{chosenHelper.name}</strong> (<span className="font-mono font-bold">{chosenHelper.helperCode}</span>) — their verified photo &amp; Oeja Helper ID will appear in your live chat.
+                  </div>
+                )}
+              </div>
+
               {/* Optional Quick Note */}
               <div>
                 <label htmlFor="rekha-notes" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#355276]">
@@ -300,7 +563,7 @@ export default function RekhaBookingPage() {
                   className="mt-1 h-4 w-4 rounded border-slate-300 text-[#0047ab]"
                 />
                 <span className="text-xs leading-relaxed text-[#24426b]">
-                  <strong className="text-[#10265f]">Patient Consent for Monitored & Auditable Chat:</strong> I consent to Oeja SwasthSetu recording and auditing chat messages, pinned map locations, and uploaded documents in this booking for safety, quality, and dispute resolution.
+                  <strong className="text-[#10265f]">Patient Consent for Monitored Chat &amp; Encrypted Voice Calls:</strong> I consent to Oeja SwasthSetu recording and auditing chat messages, AES-256-GCM encrypted in-chat voice calls, pinned map locations, and uploaded documents in this booking for safety, quality, and dispute resolution (DPDP Act 2023).
                 </span>
               </label>
             </div>

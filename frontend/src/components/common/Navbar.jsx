@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
+import { io } from 'socket.io-client';
 import { logout } from '../../store/slices/authSlice';
-import { Bell, LogOut, LayoutDashboard, MessageCircle, ScanLine, Stethoscope } from 'lucide-react';
+import { Bell, LogOut, LayoutDashboard, MessageCircle, ScanLine, Stethoscope, X } from 'lucide-react';
 import api from '../../services/api';
 import { endPhoneSession } from '../../services/phoneSession';
 
@@ -79,6 +80,7 @@ const Navbar = () => {
   const location = useLocation();
 
   const [notifications, setNotifications] = useState([]);
+  const [liveToast, setLiveToast] = useState(null);
   const [logoutError, setLogoutError] = useState('');
   const [showNotifications, setShowNotifications] = useState(false);
   const [menuOpenPath, setMenuOpenPath] = useState(null);
@@ -125,11 +127,27 @@ const Navbar = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const handleMarkAsRead = useCallback(async (id, isRead) => {
-    if (isRead) return;
-    try {
-      await api.put(`/notifications/${id}/read`);
+  const handleMarkAsRead = useCallback(async (id, isRead, actionUrl = '') => {
+    if (!isRead && id && !String(id).startsWith('live-')) {
+      try {
+        await api.put(`/notifications/${id}/read`);
+        setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
+      } catch (e) {
+        console.error(e);
+      }
+    } else if (!isRead && id) {
       setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
+    }
+    if (actionUrl && typeof actionUrl === 'string' && actionUrl.startsWith('/')) {
+      setShowNotifications(false);
+      navigate(actionUrl);
+    }
+  }, [navigate]);
+
+  const handleMarkAllAsRead = useCallback(async () => {
+    try {
+      await api.put('/notifications/read-all');
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     } catch (e) {
       console.error(e);
     }
@@ -150,6 +168,60 @@ const Navbar = () => {
       mounted = false;
     };
   }, [isAuthenticated, token, isAuthPage]);
+
+  // Global real-time notification listener (Socket.io) so users receive instant alerts everywhere
+  useEffect(() => {
+    if (!isAuthenticated || !token || !user?._id || isAuthPage || import.meta.env.MODE === 'test') {
+      return undefined;
+    }
+    let socket;
+    let dismissTimer;
+    try {
+      const socketUrl = (import.meta.env.VITE_API_URL || '/api').replace(/\/api\/?$/, '');
+      socket = io(socketUrl, {
+        transports: ['websocket', 'polling'],
+        auth: { token },
+      });
+      socket.on('connect', () => {
+        socket.emit('join', String(user._id));
+      });
+      socket.on('notification', (payload) => {
+        if (!payload?.message) return;
+        const normalized = {
+          _id: payload._id || `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: payload.title || 'Oeja Notification',
+          message: payload.message,
+          type: payload.type || 'System',
+          priority: payload.priority || 'normal',
+          actionUrl: payload.actionUrl || '',
+          isRead: false,
+          createdAt: payload.createdAt || payload.timestamp || new Date().toISOString(),
+        };
+        setNotifications((prev) => [
+          normalized,
+          ...prev.filter((item) => item._id !== normalized._id),
+        ].slice(0, 30));
+        setLiveToast(normalized);
+        window.clearTimeout(dismissTimer);
+        if (normalized.priority !== 'critical') {
+          dismissTimer = window.setTimeout(() => setLiveToast(null), 8000);
+        }
+        if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted' && document.hidden) {
+          try {
+            new window.Notification(normalized.title, { body: normalized.message });
+          } catch {
+            // Browser notifications optional
+          }
+        }
+      });
+    } catch {
+      // Socket optional in restricted environments
+    }
+    return () => {
+      window.clearTimeout(dismissTimer);
+      if (socket) socket.disconnect();
+    };
+  }, [isAuthenticated, token, user?._id, isAuthPage]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -599,6 +671,9 @@ const Navbar = () => {
                             padding: '12px 16px',
                             borderBottom: '1px solid #eaf3fb',
                             background: '#f4f8fd',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
                           }}
                         >
                           <span
@@ -613,6 +688,23 @@ const Navbar = () => {
                           >
                             Notifications
                           </span>
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleMarkAllAsRead}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                fontFamily: "'DM Sans',sans-serif",
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                color: '#0047ab',
+                              }}
+                            >
+                              Mark all read
+                            </button>
+                          )}
                         </div>
                         <div style={{ maxHeight: 280, overflowY: 'auto' }}>
                           {notifications.length === 0 ? (
@@ -632,15 +724,28 @@ const Navbar = () => {
                               <div
                                 key={n._id}
                                 className="oeja-notif-item"
-                                onClick={() => handleMarkAsRead(n._id, n.isRead)}
+                                onClick={() => handleMarkAsRead(n._id, n.isRead, n.actionUrl)}
                                 style={{
                                   padding: '12px 16px',
                                   borderBottom: '1px solid #eaf3fb',
                                   cursor: 'pointer',
-                                  background: !n.isRead ? 'rgba(0,71,171,0.04)' : '#fff',
+                                  background: !n.isRead ? 'rgba(0,71,171,0.05)' : '#fff',
                                   transition: 'background 0.15s',
                                 }}
                               >
+                                {n.title && (
+                                  <p
+                                    style={{
+                                      fontFamily: "'DM Sans',sans-serif",
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      color: n.priority === 'critical' ? '#b91c1c' : n.priority === 'high' ? '#92400e' : '#0047ab',
+                                      marginBottom: 2,
+                                    }}
+                                  >
+                                    {n.title}
+                                  </p>
+                                )}
                                 <p
                                   style={{
                                     fontFamily: "'DM Sans',sans-serif",
@@ -1153,6 +1258,80 @@ const Navbar = () => {
           )}
         </div>
       </nav>
+
+      {/* Live Real-Time Notification Toast (Incoming Calls, Closure Alerts, Job Updates) */}
+      {liveToast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            top: 'calc(var(--oeja-nav-h, 74px) + 12px)',
+            right: 16,
+            zIndex: 1100,
+            maxWidth: 360,
+            width: 'calc(100vw - 32px)',
+            borderRadius: 14,
+            border: liveToast.priority === 'critical'
+              ? '1.5px solid #ef4444'
+              : liveToast.priority === 'high'
+                ? '1.5px solid #f59e0b'
+                : '1px solid #c2d6ec',
+            background: '#ffffff',
+            boxShadow: '0 14px 36px rgba(7, 17, 46, 0.18)',
+            padding: '12px 14px',
+            fontFamily: "'DM Sans', sans-serif",
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: liveToast.priority === 'critical' ? '#b91c1c' : liveToast.priority === 'high' ? '#92400e' : '#0047ab',
+                }}
+              >
+                {liveToast.title}
+              </p>
+              <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: '#071228', lineHeight: 1.4 }}>
+                {liveToast.message}
+              </p>
+              {liveToast.actionUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = liveToast.actionUrl;
+                    setLiveToast(null);
+                    navigate(target);
+                  }}
+                  style={{
+                    marginTop: 8,
+                    background: '#0047ab',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '5px 10px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Open Now
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss notification"
+              onClick={() => setLiveToast(null)}
+              style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: 2 }}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 };

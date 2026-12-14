@@ -3,6 +3,19 @@ import { REKHA_SERVICE_TYPES } from '../constants/rekha.js';
 
 const personName = Joi.string().trim().min(1).max(100).required();
 
+const isAdultDob = (value, helpers) => {
+  if (!value) return value;
+  const dob = new Date(value);
+  if (!Number.isFinite(dob.getTime())) return helpers.message('Please enter a valid date of birth.');
+  const now = new Date();
+  let age = now.getUTCFullYear() - dob.getUTCFullYear();
+  const monthDiff = now.getUTCMonth() - dob.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < dob.getUTCDate())) age -= 1;
+  if (age < 18) return helpers.message('Rekha Helpers must be at least 18 years old.');
+  if (age > 85) return helpers.message('Please enter a valid date of birth.');
+  return dob;
+};
+
 export const helperRegistrationSchema = Joi.object({
   firstName: personName,
   lastName: personName,
@@ -10,6 +23,7 @@ export const helperRegistrationSchema = Joi.object({
   password: Joi.string().min(8).max(128).required(),
   phone: Joi.string().trim().pattern(/^[0-9]{10}$/).required(),
   gender: Joi.string().valid('Male', 'Female', 'Other', '').optional(),
+  dateOfBirth: Joi.alternatives().try(Joi.date().iso(), Joi.string().allow('')).custom(isAdultDob).optional(),
   locality: Joi.string().trim().max(120).optional().allow(''),
   city: Joi.string().trim().max(100).optional().allow(''),
   privateAddress: Joi.string().trim().max(300).optional().allow(''),
@@ -24,6 +38,7 @@ export const helperRegistrationSchema = Joi.object({
 export const helperProfileUpdateSchema = Joi.object({
   photoUrl: Joi.string().trim().max(500).allow(''),
   gender: Joi.string().valid('Male', 'Female', 'Other', ''),
+  dateOfBirth: Joi.alternatives().try(Joi.date().iso(), Joi.valid(null), Joi.string().allow('')).custom((v, h) => (v ? isAdultDob(v, h) : null)),
   locality: Joi.string().trim().max(120).allow(''),
   city: Joi.string().trim().max(100).allow(''),
   privateAddress: Joi.string().trim().max(300).allow(''),

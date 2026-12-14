@@ -1,7 +1,7 @@
 import RekhaBooking from '../models/RekhaBooking.js';
 import RekhaEmergencyIncident from '../models/RekhaEmergencyIncident.js';
 import { recordVisitStepDirect } from './visitStep.service.js';
-import { emitRekhaEvent, sendRekhaSmsUpdate } from './rekhaNotification.service.js';
+import { dispatchRekhaNotification, emitRekhaEvent, sendRekhaSmsUpdate } from './rekhaNotification.service.js';
 
 /**
  * Blueprint Slide 3, 7, 11: Emergency Sequence
@@ -70,6 +70,18 @@ export const triggerRekhaEmergency = async ({
     },
     notifyOps: true,
   });
+
+  await dispatchRekhaNotification({
+    recipients: [booking.bookedBy, booking.helper?.user].filter(Boolean),
+    type: 'RekhaEmergency',
+    title: 'URGENT: Oeja Rekha SOS Emergency Alert',
+    message: `${incident.description} — 108 ${called108First ? 'called' : 'dispatch coordinated'}. Ops Safety Desk alerted.`,
+    bookingId: booking._id,
+    actionUrl: `/patient/rekha/bookings/${booking._id}`,
+    priority: 'critical',
+    notifyAdmins: true,
+    meta: { bookingId: String(booking._id), incidentId: String(incident._id) },
+  }).catch(() => {});
 
   await sendRekhaSmsUpdate({
     phone: booking.patientSnapshot?.emergencyContact?.phone || booking.patientSnapshot?.smsUpdatesPhone,

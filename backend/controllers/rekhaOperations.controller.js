@@ -17,12 +17,25 @@ import {
   closeBookingChatSession,
   initiateMaskedCall,
   listBookingChatMessages,
+  postHelperIdentityCard,
   postSystemChatMessage,
   respondToQrPaymentRequest,
   saveChatAttachmentToVault,
   sendBookingChatMessage,
 } from '../services/rekhaChat.service.js';
-import { broadcastToRekhaHelpers, emitRekhaEvent } from '../services/rekhaNotification.service.js';
+import {
+  getDecryptedCallRecording,
+  saveEncryptedCallRecording,
+} from '../services/rekhaCallRecording.service.js';
+import {
+  confirmBookingJobClosure,
+  disputeBookingJobClosure,
+} from '../services/rekhaClosureAutoConfirm.service.js';
+import {
+  dispatchRekhaNotification,
+  emitRekhaEvent,
+  notifyMatchingRekhaHelpers,
+} from '../services/rekhaNotification.service.js';
 import {
   completeShiftHandover,
   getBookingShifts,
@@ -96,6 +109,14 @@ export const settleFinalBillBalance = async (req, res) => {
       actorRole: 'Patient',
       note: `Balance ₹${(booking.finalBill.balanceDuePaise / 100).toFixed(2)} settled in-app.`,
     });
+    await dispatchRekhaNotification({
+      recipients: [booking.bookedBy],
+      type: 'RekhaBooking',
+      title: 'Final Rekha Balance Settled',
+      message: `Balance payment of ₹${(booking.finalBill.balanceDuePaise / 100).toFixed(2)} for ${booking.hospitalName || 'Hospital Visit'} is complete.`,
+      bookingId: booking._id,
+      actionUrl: `/patient/rekha/bookings/${booking._id}`,
+    }).catch(() => {});
     return res.json({ booking, settled: true });
   } catch (error) { return sendErr(res, error, 'Unable to settle final balance.'); }
 };
@@ -323,17 +344,53 @@ export const confirmDevRekhaBookingPayment = async (req, res) => {
     await postSystemChatMessage({
       booking,
       actorUserId: req.user._id,
-      text: `Upfront booking deposit confirmed (₹${((booking.priceSnapshot?.totalAmountPaise || 0) / 100).toFixed(2)}). Your booking is now live — waiting for the first available verified Rekha Helper to accept. You can already share your exact address or map pin below.`,
+      text: booking.selectedHelper
+        ? `Upfront booking deposit confirmed (₹${((booking.priceSnapshot?.totalAmountPaise || 0) / 100).toFixed(2)}). Your request has been sent directly to your chosen verified Rekha Helper. You can already share your exact address or map pin below.`
+        : `Upfront booking deposit confirmed (₹${((booking.priceSnapshot?.totalAmountPaise || 0) / 100).toFixed(2)}). Your booking is now live — sent to matching verified Rekha Helpers. You can already share your exact address or map pin below.`,
     }).catch(() => {});
 
-    broadcastToRekhaHelpers('rekha:new_job', {
-      bookingId: String(booking._id),
-      hospitalName: booking.hospitalName || 'Hospital Visit',
-      locality: booking.pickupAddress?.locality || '',
-      date: booking.date,
-      slotStart: booking.slotStart,
-      expectedHours: booking.expectedHours,
+    if (booking.selectedHelper) {
+      const chosenHelper = await Helper.findById(booking.selectedHelper)
+        .select('user helperCode photoUrl gender dateOfBirth locality city verificationStatus trainingCompleted isOejaHero')
+        .populate('user', 'firstName lastName gender')
+        .lean()
+        .catch(() => null);
+      if (chosenHelper) {
+        await postHelperIdentityCard({
+          booking,
+          helperDoc: chosenHelper,
+          actorUserId: req.user._id,
+          text: `Selected Rekha Helper: ${`${chosenHelper.user?.firstName || ''} ${chosenHelper.user?.lastName || ''}`.trim() || 'Rekha Helper'} (${chosenHelper.helperCode || `OEJA-RKH-${String(chosenHelper._id).slice(-5).toUpperCase()}`}). Awaiting their acceptance.`,
+        }).catch(() => {});
+      }
+    }
+
+    const matchResult = await notifyMatchingRekhaHelpers({
+      booking,
+      payload: {
+        bookingId: String(booking._id),
+        hospitalName: booking.hospitalName || 'Hospital Visit',
+        locality: booking.pickupAddress?.locality || '',
+        date: booking.date,
+        slotStart: booking.slotStart,
+        expectedHours: booking.expectedHours,
+        selectedHelperId: booking.selectedHelper ? String(booking.selectedHelper) : null,
+      },
     });
+
+    await dispatchRekhaNotification({
+      recipients: [booking.bookedBy],
+      type: 'RekhaBooking',
+      title: 'Oeja Rekha Booking Confirmed',
+      message: matchResult.matchedCount > 0
+        ? `Upfront deposit confirmed for ${booking.hospitalName || 'Hospital Visit'}. Request sent to ${matchResult.matchedCount} matching verified helper${matchResult.matchedCount === 1 ? '' : 's'}.`
+        : `Upfront deposit confirmed for ${booking.hospitalName || 'Hospital Visit'}. Waiting for an available verified helper to accept.`,
+      bookingId: booking._id,
+      actionUrl: `/patient/rekha/bookings/${booking._id}`,
+      priority: 'normal',
+      smsPhone: booking.patientSnapshot?.smsUpdatesPhone,
+      smsStep: 'locked',
+    }).catch(() => {});
 
     emitRekhaEvent({
       bookingId: String(booking._id),
@@ -343,7 +400,7 @@ export const confirmDevRekhaBookingPayment = async (req, res) => {
       notifyOps: true,
     });
 
-    return res.json({ booking, confirmed: true, mode: 'dev_upfront_confirmed' });
+    return res.json({ booking, confirmed: true, mode: 'dev_upfront_confirmed', matchedHelpersNotified: matchResult.matchedCount });
   } catch (error) { return sendErr(res, error, 'Unable to confirm upfront booking deposit.'); }
 };
 
@@ -363,15 +420,18 @@ export const getAdminBookingAuditChat = async (req, res) => {
     const messages = await RekhaChatMessage.find({ booking: booking._id }).sort({ createdAt: 1 }).lean();
     const locationPins = messages.filter((m) => m.messageType === 'location' && m.locationPin);
     const documents = messages.filter((m) => m.attachmentFileKey || m.attachmentUrl);
+    const callRecordings = messages.filter((m) => m.messageType === 'call_recording');
 
     return res.json({
       booking,
       auditSummary: {
         chatAuditConsent: booking.chatAuditConsent || null,
         chatSession: booking.chatSession || null,
+        jobClosure: booking.jobClosure || null,
         totalMessages: messages.length,
         pinnedLocationsCount: locationPins.length,
         sharedDocumentsCount: documents.length,
+        callRecordingsCount: callRecordings.length,
       },
       messages,
       locationPins,
@@ -399,6 +459,71 @@ export const requestMaskedCall = async (req, res) => {
     const session = await initiateMaskedCall({ bookingId: req.params.bookingId, user: req.user, helperId: req.helper?._id });
     return res.json({ maskedCall: session });
   } catch (error) { return sendErr(res, error, 'Unable to initiate masked call.'); }
+};
+
+// ── In-Chat Encrypted Internet Voice Call Recordings (Audit + Replay) ───────
+export const uploadBookingCallRecording = async (req, res) => {
+  try {
+    const message = await saveEncryptedCallRecording({
+      bookingId: req.params.bookingId,
+      user: req.user,
+      helperId: req.helper?._id,
+      callId: req.body?.callId,
+      status: req.body?.status || 'completed',
+      startedAt: req.body?.startedAt,
+      endedAt: req.body?.endedAt,
+      durationSeconds: req.body?.durationSeconds,
+      audioBuffer: req.file?.buffer || null,
+      mimeType: req.file?.mimetype || req.body?.mimeType || 'audio/webm',
+      callerConsentedAt: req.body?.callerConsentedAt,
+      calleeConsentedAt: req.body?.calleeConsentedAt,
+      req,
+    });
+    return res.status(201).json({ message });
+  } catch (error) { return sendErr(res, error, 'Unable to save encrypted call recording.'); }
+};
+
+export const streamBookingCallRecording = async (req, res) => {
+  try {
+    const { buffer, mimeType, filename, sha256 } = await getDecryptedCallRecording({
+      bookingId: req.params.bookingId,
+      messageId: req.params.messageId,
+      user: req.user,
+      helperId: req.helper?._id,
+      req,
+    });
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (sha256) res.setHeader('X-Audit-SHA256', sha256);
+    return res.send(buffer);
+  } catch (error) { return sendErr(res, error, 'Unable to stream encrypted call recording.'); }
+};
+
+// ── Two-Step Task Closure Confirmation & Dispute (Booker / Admin) ───────────
+export const confirmRekhaJobClosure = async (req, res) => {
+  try {
+    const result = await confirmBookingJobClosure({
+      bookingId: req.params.bookingId,
+      actorUserId: req.user._id,
+      actorRole: req.user.role,
+      confirmationMode: req.user.role === 'Admin' ? 'admin_resolved' : 'booker_confirmed',
+    });
+    return res.json(result);
+  } catch (error) { return sendErr(res, error, 'Unable to confirm task closure.'); }
+};
+
+export const disputeRekhaJobClosure = async (req, res) => {
+  try {
+    const result = await disputeBookingJobClosure({
+      bookingId: req.params.bookingId,
+      actorUserId: req.user._id,
+      reason: req.body?.reason,
+    });
+    return res.status(201).json(result);
+  } catch (error) { return sendErr(res, error, 'Unable to submit closure dispute.'); }
 };
 
 // ── Long Bookings (>8 hrs) Shift Handover ───────────────────────────────────

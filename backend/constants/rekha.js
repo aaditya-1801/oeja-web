@@ -31,9 +31,22 @@ export const REKHA_VISIT_STATUSES = Object.freeze([
   'in_progress',
   'test_done',
   'leaving',
+  'pending_closure_confirmation',
+  'closure_disputed',
   'service_ended',
   'completed',
   'closed',
+]);
+
+export const REKHA_CLOSURE_AUTO_CONFIRM_MS = 24 * 60 * 60 * 1000;
+export const REKHA_CLOSURE_REMINDER_1_MS = 15 * 60 * 1000;
+export const REKHA_CLOSURE_REMINDER_2_MS = 2 * 60 * 60 * 1000;
+
+export const REKHA_AGE_BRACKETS = Object.freeze([
+  { id: '18-25', label: '18–25 yrs', min: 18, max: 25 },
+  { id: '26-35', label: '26–35 yrs', min: 26, max: 35 },
+  { id: '36-50', label: '36–50 yrs', min: 36, max: 50 },
+  { id: '50+', label: '50+ yrs', min: 50, max: 80 },
 ]);
 
 export const REKHA_BLUEPRINT_TIMELINE = Object.freeze([

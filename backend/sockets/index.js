@@ -1,5 +1,7 @@
 import { Server } from 'socket.io';
 import { attachActorFromToken, isAuthenticationError } from '../src/modules/auth/access.js';
+import { assertChatParticipant } from '../services/rekhaChat.service.js';
+import { dispatchRekhaNotification } from '../services/rekhaNotification.service.js';
 import logger from '../utils/logger.js';
 
 let io;
@@ -100,6 +102,109 @@ export const initSocket = (server) => {
       if (!socket.authenticatedUserId || socket.authenticatedUserRole !== 'Helper') return;
       socket.join('helpers:rekha');
       logger.debug('Helper joined Rekha broadcast job pool', { socketId: socket.id, userId: socket.authenticatedUserId });
+    });
+
+    // ── Oeja Rekha In-Chat Internet Voice Call (WebRTC Signaling) ───────────
+    const verifyCallSocketAccess = async (bookingId) => {
+      if (!socket.authenticatedUserId || !bookingId || !/^[a-f\d]{24}$/i.test(String(bookingId))) return null;
+      try {
+        return await assertChatParticipant({
+          bookingId,
+          user: { _id: socket.authenticatedUserId, role: socket.authenticatedUserRole },
+        });
+      } catch {
+        return null;
+      }
+    };
+
+    socket.on('rekha:call:initiate', async (payload = {}) => {
+      const access = await verifyCallSocketAccess(payload.bookingId);
+      if (!access) return;
+      const { booking, role } = access;
+      const helperUserId = booking.helper?.user ? String(booking.helper.user) : null;
+      const targetUserId = role === 'Helper' ? String(booking.bookedBy) : helperUserId;
+      const callPayload = {
+        bookingId: String(booking._id),
+        callId: String(payload.callId || ''),
+        callerUserId: String(socket.authenticatedUserId),
+        callerRole: role,
+        callerName: String(payload.callerName || role).slice(0, 120),
+        offer: payload.offer || null,
+        consentNotice: 'This Oeja Rekha internet call is recorded and AES-256-GCM encrypted for safety & audit.',
+        initiatedAt: new Date().toISOString(),
+      };
+      socket.to(`rekha:booking:${booking._id}`).emit('rekha:call:incoming', callPayload);
+      if (targetUserId && targetUserId !== String(socket.authenticatedUserId)) {
+        io.to(targetUserId).emit('rekha:call:incoming', callPayload);
+        dispatchRekhaNotification({
+          recipients: [targetUserId],
+          type: 'RekhaCall',
+          title: `Incoming Voice Call from ${callPayload.callerName}`,
+          message: `${callPayload.callerName} is calling you on Oeja Rekha regarding ${booking.hospitalName || 'your booking'}. Open chat to answer.`,
+          bookingId: booking._id,
+          actionUrl: role === 'Helper' ? `/patient/rekha/bookings/${booking._id}` : '/helper/dashboard',
+          priority: 'critical',
+          meta: { bookingId: String(booking._id), callId: callPayload.callId, incomingCall: true },
+        }).catch(() => {});
+      }
+    });
+
+    socket.on('rekha:call:accept', async (payload = {}) => {
+      const access = await verifyCallSocketAccess(payload.bookingId);
+      if (!access) return;
+      const { booking } = access;
+      const acceptedPayload = {
+        bookingId: String(booking._id),
+        callId: String(payload.callId || ''),
+        answer: payload.answer || null,
+        calleeUserId: String(socket.authenticatedUserId),
+        calleeConsentedAt: payload.calleeConsentedAt || new Date().toISOString(),
+      };
+      socket.to(`rekha:booking:${booking._id}`).emit('rekha:call:accepted', acceptedPayload);
+      if (payload.callerUserId) io.to(String(payload.callerUserId)).emit('rekha:call:accepted', acceptedPayload);
+    });
+
+    socket.on('rekha:call:reject', async (payload = {}) => {
+      const access = await verifyCallSocketAccess(payload.bookingId);
+      if (!access) return;
+      const { booking } = access;
+      const rejectedPayload = {
+        bookingId: String(booking._id),
+        callId: String(payload.callId || ''),
+        reason: String(payload.reason || 'declined').slice(0, 120),
+        byUserId: String(socket.authenticatedUserId),
+      };
+      socket.to(`rekha:booking:${booking._id}`).emit('rekha:call:rejected', rejectedPayload);
+      if (payload.callerUserId) io.to(String(payload.callerUserId)).emit('rekha:call:rejected', rejectedPayload);
+    });
+
+    socket.on('rekha:call:ice', async (payload = {}) => {
+      const access = await verifyCallSocketAccess(payload.bookingId);
+      if (!access) return;
+      socket.to(`rekha:booking:${access.booking._id}`).emit('rekha:call:ice', {
+        bookingId: String(access.booking._id),
+        callId: String(payload.callId || ''),
+        candidate: payload.candidate || null,
+        fromUserId: String(socket.authenticatedUserId),
+      });
+    });
+
+    socket.on('rekha:call:end', async (payload = {}) => {
+      const access = await verifyCallSocketAccess(payload.bookingId);
+      if (!access) return;
+      const { booking } = access;
+      const endedPayload = {
+        bookingId: String(booking._id),
+        callId: String(payload.callId || ''),
+        durationSeconds: Number(payload.durationSeconds) || 0,
+        reason: String(payload.reason || 'hangup').slice(0, 120),
+        endedBy: String(socket.authenticatedUserId),
+      };
+      socket.to(`rekha:booking:${booking._id}`).emit('rekha:call:ended', endedPayload);
+      const helperUserId = booking.helper?.user ? String(booking.helper.user) : null;
+      for (const uid of [String(booking.bookedBy), helperUserId].filter(Boolean)) {
+        if (uid !== String(socket.authenticatedUserId)) io.to(uid).emit('rekha:call:ended', endedPayload);
+      }
     });
 
     socket.on('disconnect', (reason) => {
