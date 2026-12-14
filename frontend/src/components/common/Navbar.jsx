@@ -209,8 +209,8 @@ const Navbar = () => {
     }
   };
 
-  const NAVBAR_HEIGHT = 78;
-  const SCROLL_GAP = 12;
+  const NAVBAR_HEIGHT = 74;
+  const SCROLL_GAP = 10;
 
   const scrollToSection = (sectionId) => {
     const el = document.getElementById(sectionId);
@@ -240,10 +240,11 @@ const Navbar = () => {
 
   const navLinkStyle = {
     fontFamily: "'DM Sans', sans-serif",
-    fontSize: '0.82rem',
+    fontSize: '0.78rem',
     fontWeight: 500,
-    letterSpacing: '0.04em',
-    color: '#2c415e',
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+    color: '#12345f',
     textDecoration: 'none',
     padding: '4px 0',
     border: 'none',
@@ -269,7 +270,7 @@ const Navbar = () => {
     color: '#12345f',
     textDecoration: 'none',
     padding: '9px 14px',
-    borderRadius: 8,
+    borderRadius: 6,
     border: 'none',
     background: 'none',
     cursor: 'pointer',
@@ -286,7 +287,7 @@ const Navbar = () => {
           role="alert"
           style={{
             position: 'fixed',
-            top: 86,
+            top: 82,
             right: 16,
             zIndex: 250,
             maxWidth: 340,
@@ -294,7 +295,7 @@ const Navbar = () => {
             background: '#fff1f2',
             color: '#9f1239',
             border: '1px solid #fecdd3',
-            borderRadius: 10,
+            borderRadius: 8,
             fontSize: '0.84rem',
           }}
         >
@@ -304,8 +305,8 @@ const Navbar = () => {
 
       <style>{`
         .oeja-nav-link:hover { color: #0047ab !important; }
-        .oeja-notif-item:hover { background: #f2f7fe !important; }
-        .oeja-mobile-link:hover { color: #0047ab !important; background: #f2f7fe !important; }
+        .oeja-notif-item:hover { background: #eaf3fb !important; }
+        .oeja-mobile-link:hover { color: #0047ab !important; background: #eaf3fb !important; }
         @media (max-width: 1120px) {
           .oeja-primary-links { display: none !important; }
         }
@@ -323,7 +324,7 @@ const Navbar = () => {
         }
         @media (min-width: 768px) {
           .oeja-nav-inner {
-            padding: 0 28px;
+            padding: 0 clamp(24px, 3vw, 56px);
             gap: 20px;
           }
         }
@@ -341,25 +342,25 @@ const Navbar = () => {
           left: 0,
           right: 0,
           zIndex: 200,
-          background: scrolled ? 'rgba(255,255,255,0.96)' : '#ffffff',
-          backdropFilter: 'blur(12px)',
-          borderBottom: scrolled ? '1px solid #d5e2f0' : '1px solid #e8f0f7',
-          boxShadow: scrolled ? '0 4px 24px rgba(7,17,46,0.06)' : 'none',
-          transition: 'box-shadow 0.25s, border-color 0.25s, background 0.25s',
+          background: 'rgba(255, 255, 255, 0.97)',
+          backdropFilter: 'blur(16px)',
+          borderBottom: '1px solid #c2d6ec',
+          boxShadow: scrolled ? '0 2px 24px rgba(11, 26, 63, 0.09)' : 'none',
+          transition: 'box-shadow 0.25s',
         }}
       >
         <div
           className="oeja-nav-inner"
           style={{
             position: 'relative',
-            maxWidth: 1440,
+            maxWidth: 1600,
             margin: '0 auto',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
           }}
         >
-          {/* Brand */}
+          {/* Brand — matching oejaswasthsetu.com */}
           <div
             className="oeja-brand min-w-0"
             style={{
@@ -367,7 +368,7 @@ const Navbar = () => {
               alignItems: 'center',
               gap: 10,
               cursor: 'pointer',
-              flexShrink: 0,
+              flexShrink: 1,
             }}
             onClick={() => handleNavClick('')}
           >
@@ -375,25 +376,27 @@ const Navbar = () => {
             <span
               style={{
                 fontFamily: "'Cormorant Garamond', serif",
-                fontSize: 'clamp(1.25rem, 2.5vw, 1.75rem)',
-                fontWeight: 700,
-                color: '#07112e',
+                fontSize: 'clamp(1.25rem, 2.5vw, 1.95rem)',
+                fontWeight: 800,
+                color: '#0047ab',
                 letterSpacing: '-0.02em',
                 lineHeight: 1,
                 whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
-              Oeja <span style={{ color: '#0047ab' }}>Swasthsetu</span>
+              Oeja Swasthsetu
             </span>
           </div>
 
-          {/* Center Editorial Links (Public pages only) */}
+          {/* Center Links — exact oejaswasthsetu.com order */}
           {!isDashboardRoute && (
             <div
               className="oeja-primary-links hidden md:flex"
               style={{
                 alignItems: 'center',
-                gap: 28,
+                gap: 32,
                 justifyContent: 'center',
                 flex: 1,
                 whiteSpace: 'nowrap',
@@ -416,34 +419,27 @@ const Navbar = () => {
                 Platform
               </button>
               <Link
-                to="/research"
-                className="oeja-nav-link"
-                style={location.pathname === '/research' ? activeNavLinkStyle : navLinkStyle}
-              >
-                Research
-              </Link>
-              <Link
                 to="/team"
                 className="oeja-nav-link"
                 style={location.pathname === '/team' ? activeNavLinkStyle : navLinkStyle}
               >
-                Leadership
+                Team
               </Link>
+              <button
+                type="button"
+                onClick={() => handleNavClick('mission')}
+                className="oeja-nav-link"
+                style={navLinkStyle}
+              >
+                Mission
+              </button>
               <Link
                 to="/careers"
                 className="oeja-nav-link"
                 style={location.pathname === '/careers' ? activeNavLinkStyle : navLinkStyle}
               >
-                Careers
+                Career
               </Link>
-              <button
-                type="button"
-                onClick={() => handleNavClick('about')}
-                className="oeja-nav-link"
-                style={navLinkStyle}
-              >
-                About
-              </button>
             </div>
           )}
 
@@ -483,15 +479,16 @@ const Navbar = () => {
                         alignItems: 'center',
                         gap: 6,
                         fontFamily: "'DM Sans', sans-serif",
-                        fontSize: '0.75rem',
+                        fontSize: '0.74rem',
                         fontWeight: 600,
-                        letterSpacing: '0.04em',
+                        letterSpacing: '0.07em',
+                        textTransform: 'uppercase',
                         color: '#0047ab',
                         textDecoration: 'none',
                         padding: '8px 13px',
-                        border: '1px solid #c5daf4',
-                        borderRadius: 8,
-                        background: '#f2f7ff',
+                        border: '1px solid #c2d6ec',
+                        borderRadius: 4,
+                        background: '#f4f8fd',
                       }}
                     >
                       <ScanLine size={14} /> OejaScan
@@ -506,15 +503,16 @@ const Navbar = () => {
                         alignItems: 'center',
                         gap: 6,
                         fontFamily: "'DM Sans', sans-serif",
-                        fontSize: '0.75rem',
+                        fontSize: '0.74rem',
                         fontWeight: 600,
-                        letterSpacing: '0.04em',
-                        color: '#0f766e',
+                        letterSpacing: '0.07em',
+                        textTransform: 'uppercase',
+                        color: '#0d9488',
                         textDecoration: 'none',
                         padding: '8px 13px',
-                        border: '1px solid #bae6df',
-                        borderRadius: 8,
-                        background: '#f0fdfa',
+                        border: '1px solid rgba(13,148,136,0.3)',
+                        borderRadius: 4,
+                        background: 'rgba(13,148,136,0.06)',
                       }}
                     >
                       <Stethoscope size={14} /> Scan Doctor
@@ -529,15 +527,16 @@ const Navbar = () => {
                         alignItems: 'center',
                         gap: 6,
                         fontFamily: "'DM Sans', sans-serif",
-                        fontSize: '0.75rem',
+                        fontSize: '0.74rem',
                         fontWeight: 600,
-                        letterSpacing: '0.04em',
-                        color: '#0f766e',
+                        letterSpacing: '0.07em',
+                        textTransform: 'uppercase',
+                        color: '#0d9488',
                         textDecoration: 'none',
                         padding: '8px 13px',
-                        border: '1px solid #bae6df',
-                        borderRadius: 8,
-                        background: '#f0fdfa',
+                        border: '1px solid rgba(13,148,136,0.3)',
+                        borderRadius: 4,
+                        background: 'rgba(13,148,136,0.06)',
                       }}
                     >
                       <MessageCircle size={14} /> AskDoc
@@ -553,9 +552,9 @@ const Navbar = () => {
                       style={{
                         width: 38,
                         height: 38,
-                        borderRadius: 8,
-                        border: '1px solid #d5e2f0',
-                        background: '#f8fbff',
+                        borderRadius: 6,
+                        border: '1px solid #c2d6ec',
+                        background: '#f4f8fd',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -563,7 +562,7 @@ const Navbar = () => {
                         position: 'relative',
                       }}
                     >
-                      <Bell size={16} color="#334a6b" />
+                      <Bell size={16} color="#3d5070" />
                       {unreadCount > 0 && (
                         <span
                           style={{
@@ -588,9 +587,9 @@ const Navbar = () => {
                           top: 'calc(100% + 8px)',
                           width: 'min(320px, calc(100vw - 24px))',
                           background: '#fff',
-                          borderRadius: 12,
-                          boxShadow: '0 16px 40px rgba(7,17,46,0.14)',
-                          border: '1px solid #d5e2f0',
+                          borderRadius: 10,
+                          boxShadow: '0 8px 40px rgba(11, 26, 63, 0.14)',
+                          border: '1px solid #c2d6ec',
                           overflow: 'hidden',
                           zIndex: 300,
                         }}
@@ -598,17 +597,17 @@ const Navbar = () => {
                         <div
                           style={{
                             padding: '12px 16px',
-                            borderBottom: '1px solid #eef3f8',
-                            background: '#f8fafd',
+                            borderBottom: '1px solid #eaf3fb',
+                            background: '#f4f8fd',
                           }}
                         >
                           <span
                             style={{
                               fontFamily: "'DM Sans',sans-serif",
                               fontWeight: 700,
-                              fontSize: '0.74rem',
+                              fontSize: '0.72rem',
                               color: '#07112e',
-                              letterSpacing: '0.08em',
+                              letterSpacing: '0.1em',
                               textTransform: 'uppercase',
                             }}
                           >
@@ -623,7 +622,7 @@ const Navbar = () => {
                                 textAlign: 'center',
                                 fontFamily: "'DM Sans',sans-serif",
                                 fontSize: '0.83rem',
-                                color: '#8396ae',
+                                color: '#6b7f99',
                               }}
                             >
                               No notifications yet.
@@ -636,7 +635,7 @@ const Navbar = () => {
                                 onClick={() => handleMarkAsRead(n._id, n.isRead)}
                                 style={{
                                   padding: '12px 16px',
-                                  borderBottom: '1px solid #eef3f8',
+                                  borderBottom: '1px solid #eaf3fb',
                                   cursor: 'pointer',
                                   background: !n.isRead ? 'rgba(0,71,171,0.04)' : '#fff',
                                   transition: 'background 0.15s',
@@ -647,7 +646,7 @@ const Navbar = () => {
                                     fontFamily: "'DM Sans',sans-serif",
                                     fontSize: '0.82rem',
                                     fontWeight: n.isRead ? 400 : 600,
-                                    color: '#07112e',
+                                    color: '#071228',
                                     marginBottom: 3,
                                   }}
                                 >
@@ -657,7 +656,7 @@ const Navbar = () => {
                                   style={{
                                     fontFamily: "'DM Sans',sans-serif",
                                     fontSize: '0.7rem',
-                                    color: '#8396ae',
+                                    color: '#6b7f99',
                                   }}
                                 >
                                   {new Date(n.createdAt).toLocaleDateString()} ·{' '}
@@ -682,14 +681,15 @@ const Navbar = () => {
                       alignItems: 'center',
                       gap: 6,
                       fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.75rem',
+                      fontSize: '0.74rem',
                       fontWeight: 600,
-                      letterSpacing: '0.04em',
+                      letterSpacing: '0.07em',
+                      textTransform: 'uppercase',
                       color: '#07112e',
                       textDecoration: 'none',
                       padding: '8px 14px',
-                      border: '1px solid #d5e2f0',
-                      borderRadius: 8,
+                      border: '1px solid #c2d6ec',
+                      borderRadius: 4,
                       background: '#ffffff',
                     }}
                   >
@@ -705,14 +705,15 @@ const Navbar = () => {
                       alignItems: 'center',
                       gap: 6,
                       fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.75rem',
+                      fontSize: '0.74rem',
                       fontWeight: 600,
-                      letterSpacing: '0.04em',
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
                       color: '#fff',
                       background: '#be123c',
-                      padding: '8px 15px',
+                      padding: '9px 16px',
                       border: 'none',
-                      borderRadius: 8,
+                      borderRadius: 4,
                       cursor: 'pointer',
                     }}
                   >
@@ -728,14 +729,16 @@ const Navbar = () => {
                       alignItems: 'center',
                       gap: 6,
                       fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.78rem',
+                      fontSize: '0.74rem',
                       fontWeight: 600,
-                      color: '#0f766e',
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: '#0d9488',
                       textDecoration: 'none',
                       padding: '9px 14px',
-                      border: '1px solid #bae6df',
-                      borderRadius: 8,
-                      background: '#f0fdfa',
+                      border: '1px solid rgba(13,148,136,0.32)',
+                      borderRadius: 4,
+                      background: 'rgba(13,148,136,0.06)',
                     }}
                   >
                     <MessageCircle size={14} /> AskDoc
@@ -745,32 +748,37 @@ const Navbar = () => {
                     to="/login"
                     style={{
                       fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.78rem',
+                      fontSize: '0.74rem',
                       fontWeight: 600,
-                      color: '#1a2e4a',
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: '#12345f',
                       textDecoration: 'none',
                       padding: '9px 16px',
-                      border: '1px solid #d5e2f0',
-                      borderRadius: 8,
+                      border: '1px solid #c2d6ec',
+                      borderRadius: 4,
                       background: '#ffffff',
                     }}
                   >
                     Sign In
                   </Link>
 
+                  {/* Solid Cobalt CTA matching oejaswasthsetu.com .nav-cta */}
                   <Link
                     to="/register"
                     style={{
                       fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.78rem',
+                      fontSize: '0.74rem',
                       fontWeight: 600,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
                       color: '#ffffff',
                       textDecoration: 'none',
-                      padding: '9px 18px',
-                      background: '#07112e',
-                      border: '1px solid #07112e',
-                      borderRadius: 8,
-                      boxShadow: '0 4px 12px rgba(7,17,46,0.14)',
+                      padding: '10px 20px',
+                      background: '#0047ab',
+                      border: '1px solid #0047ab',
+                      borderRadius: 4,
+                      boxShadow: '0 2px 10px rgba(0, 71, 171, 0.22)',
                     }}
                   >
                     Register
@@ -779,7 +787,7 @@ const Navbar = () => {
               )}
             </div>
 
-            {/* Menu Toggle Button */}
+            {/* Hamburger Toggle — matches oejaswasthsetu.com 42x38 bordered button */}
             <button
               type="button"
               className="oeja-nav-toggle"
@@ -787,16 +795,16 @@ const Navbar = () => {
               aria-expanded={isMobileMenuOpen}
               onClick={() => setIsMobileMenuOpen((v) => !v)}
               style={{
-                width: 40,
-                height: 40,
+                width: 42,
+                height: 38,
                 background: '#ffffff',
-                border: '1px solid #d5e2f0',
-                borderRadius: 8,
+                border: '1px solid #c2d6ec',
+                borderRadius: 6,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                color: '#07112e',
+                color: '#0047ab',
                 padding: 0,
                 flexShrink: 0,
               }}
@@ -805,7 +813,7 @@ const Navbar = () => {
             </button>
           </div>
 
-          {/* Floating Dropdown Menu */}
+          {/* Floating Dropdown Menu — matches oejaswasthsetu.com hamburger menu */}
           {isMobileMenuOpen && (
             <div
               role="menu"
@@ -818,9 +826,9 @@ const Navbar = () => {
                 maxHeight: 'calc(100vh - 96px)',
                 overflowY: 'auto',
                 background: '#ffffff',
-                border: '1px solid #d5e2f0',
-                borderRadius: 12,
-                boxShadow: '0 16px 40px rgba(7, 17, 46, 0.14)',
+                border: '1px solid #c2d6ec',
+                borderRadius: 8,
+                boxShadow: '0 8px 40px rgba(11, 26, 63, 0.14)',
                 padding: '10px 8px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -831,14 +839,14 @@ const Navbar = () => {
             >
               {!isAuthenticated ? (
                 <>
-                  <button
-                    type="button"
+                  <Link
                     className="oeja-mobile-link"
-                    onClick={() => handleNavClick('')}
+                    to="/about"
+                    onClick={() => setIsMobileMenuOpen(false)}
                     style={dropdownItemStyle}
                   >
-                    Home
-                  </button>
+                    About Us
+                  </Link>
                   <button
                     type="button"
                     className="oeja-mobile-link"
@@ -855,21 +863,13 @@ const Navbar = () => {
                   >
                     Platform
                   </button>
-                  <button
-                    type="button"
-                    className="oeja-mobile-link"
-                    onClick={() => handleNavClick('about')}
-                    style={dropdownItemStyle}
-                  >
-                    About
-                  </button>
                   <Link
                     className="oeja-mobile-link"
                     to="/research"
                     onClick={() => setIsMobileMenuOpen(false)}
                     style={dropdownItemStyle}
                   >
-                    Research
+                    Explore Our Work
                   </Link>
                   <Link
                     className="oeja-mobile-link"
@@ -877,8 +877,16 @@ const Navbar = () => {
                     onClick={() => setIsMobileMenuOpen(false)}
                     style={dropdownItemStyle}
                   >
-                    Leadership
+                    Team
                   </Link>
+                  <button
+                    type="button"
+                    className="oeja-mobile-link"
+                    onClick={() => handleNavClick('mission')}
+                    style={dropdownItemStyle}
+                  >
+                    Vision &amp; Mission
+                  </button>
                   <Link
                     className="oeja-mobile-link"
                     to="/careers"
@@ -887,12 +895,20 @@ const Navbar = () => {
                   >
                     Careers
                   </Link>
-                  <div style={{ height: 1, background: '#eef3f8', margin: '6px 8px' }} />
+                  <Link
+                    className="oeja-mobile-link"
+                    to="/internship"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    style={dropdownItemStyle}
+                  >
+                    Internship
+                  </Link>
+                  <div style={{ height: 1, background: '#eaf3fb', margin: '6px 8px' }} />
                   <Link
                     className="oeja-mobile-link"
                     to="/askdoc"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    style={{ ...dropdownItemStyle, color: '#0f766e', fontWeight: 600 }}
+                    style={{ ...dropdownItemStyle, color: '#0d9488', fontWeight: 600 }}
                   >
                     AskDoc Instant Consult
                   </Link>
@@ -914,16 +930,18 @@ const Navbar = () => {
                       marginTop: 6,
                       height: 38,
                       padding: '0 14px',
-                      background: '#07112e',
+                      background: '#0047ab',
                       color: '#ffffff',
-                      borderRadius: 8,
+                      borderRadius: 4,
                       textDecoration: 'none',
                       fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.78rem',
+                      fontSize: '0.76rem',
                       fontWeight: 600,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
                     }}
                   >
-                    Create Account
+                    Register
                   </Link>
                 </>
               ) : (
@@ -932,7 +950,7 @@ const Navbar = () => {
                     title={`Hello, ${greetingName}`}
                     style={{
                       padding: '9px 14px',
-                      color: '#536274',
+                      color: '#3d5070',
                       fontFamily: "'DM Sans', sans-serif",
                       fontSize: '0.84rem',
                       fontWeight: 600,
@@ -945,6 +963,14 @@ const Navbar = () => {
                   </div>
                   {!isDashboardRoute && (
                     <>
+                      <Link
+                        className="oeja-mobile-link"
+                        to="/about"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        style={dropdownItemStyle}
+                      >
+                        About Us
+                      </Link>
                       <button
                         type="button"
                         className="oeja-mobile-link"
@@ -967,7 +993,7 @@ const Navbar = () => {
                         onClick={() => setIsMobileMenuOpen(false)}
                         style={dropdownItemStyle}
                       >
-                        Research
+                        Explore Our Work
                       </Link>
                       <Link
                         className="oeja-mobile-link"
@@ -975,7 +1001,7 @@ const Navbar = () => {
                         onClick={() => setIsMobileMenuOpen(false)}
                         style={dropdownItemStyle}
                       >
-                        Leadership
+                        Team
                       </Link>
                       <Link
                         className="oeja-mobile-link"
@@ -985,7 +1011,15 @@ const Navbar = () => {
                       >
                         Careers
                       </Link>
-                      <div style={{ height: 1, background: '#eef3f8', margin: '6px 8px' }} />
+                      <Link
+                        className="oeja-mobile-link"
+                        to="/internship"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        style={dropdownItemStyle}
+                      >
+                        Internship
+                      </Link>
+                      <div style={{ height: 1, background: '#eaf3fb', margin: '6px 8px' }} />
                     </>
                   )}
                   {role === 'Patient' && (
@@ -1015,7 +1049,7 @@ const Navbar = () => {
                       onClick={() => setIsMobileMenuOpen(false)}
                       style={{
                         ...dropdownItemStyle,
-                        color: '#0f766e',
+                        color: '#0d9488',
                         display: 'flex',
                         alignItems: 'center',
                         gap: 8,
@@ -1059,7 +1093,7 @@ const Navbar = () => {
                                 width: '100%',
                                 padding: 8,
                                 border: 0,
-                                borderBottom: '1px solid #eef3f8',
+                                borderBottom: '1px solid #eaf3fb',
                                 background: notification.isRead ? '#fff' : '#f4f8fd',
                                 color: '#12345f',
                                 textAlign: 'left',
@@ -1095,12 +1129,14 @@ const Navbar = () => {
                     style={{
                       marginTop: 6,
                       fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.76rem',
+                      fontSize: '0.74rem',
                       fontWeight: 600,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
                       color: '#fff',
                       background: '#be123c',
                       padding: '9px 14px',
-                      borderRadius: 8,
+                      borderRadius: 4,
                       border: 'none',
                       cursor: 'pointer',
                       display: 'flex',

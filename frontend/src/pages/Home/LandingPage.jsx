@@ -1,23 +1,31 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
   ArrowRight,
-  CalendarCheck,
-  CheckCircle2,
   FileLock2,
   HeartHandshake,
-  Lock,
   MessageCircle,
   ScanLine,
-  ShieldCheck,
   Stethoscope,
-  UserCheck,
 } from 'lucide-react';
 import Footer from '../../components/common/Footer';
 
 export default function LandingPage() {
   const navigate = useNavigate();
   const { isAuthenticated, role } = useSelector((state) => state.auth);
+
+  // Interactive draggable hero card stack (matching oejaswasthsetu.com)
+  const [activeCard, setActiveCard] = useState(2);
+  const [cardOffsets, setCardOffsets] = useState([
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+  ]);
+  const [cardZIndices, setCardZIndices] = useState([1, 2, 3]);
+  const [draggingCard, setDraggingCard] = useState(null);
+  const dragStateRef = useRef({ index: null, startX: 0, startY: 0, origX: 0, origY: 0 });
+  const [founderPhotoFailed, setFounderPhotoFailed] = useState(false);
 
   const handleBookAppointment = (e) => {
     e.preventDefault();
@@ -38,39 +46,160 @@ export default function LandingPage() {
     }
   };
 
-  const coreProducts = [
+  const handleCardPointerDown = (e, index) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+
+    setActiveCard(index);
+    setDraggingCard(index);
+    setCardZIndices((prev) => {
+      const nextZ = Math.max(...prev) + 1;
+      return prev.map((z, idx) => (idx === index ? nextZ : z));
+    });
+
+    dragStateRef.current = {
+      index,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: cardOffsets[index].x,
+      origY: cardOffsets[index].y,
+    };
+  };
+
+  useEffect(() => {
+    if (draggingCard === null) return;
+
+    const handlePointerMove = (e) => {
+      const { index, startX, startY, origX, origY } = dragStateRef.current;
+      if (index === null) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      setCardOffsets((prev) =>
+        prev.map((pos, idx) => (idx === index ? { x: origX + dx, y: origY + dy } : pos)),
+      );
+    };
+
+    const handlePointerUp = () => {
+      dragStateRef.current.index = null;
+      setDraggingCard(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [draggingCard]);
+
+  const heroCards = [
+    {
+      icon: ScanLine,
+      tag: 'RADIOLOGY SERVICES',
+      title: 'OejaScan Second Opinion',
+      desc: 'DICOM imaging intake with blind partner radiologist review and digitally signed reports',
+      bg: 'linear-gradient(135deg, #07112e 0%, #1a3a8f 100%)',
+      rotate: -4,
+      pos: { top: 24, right: 24 },
+      iconBg: 'rgba(255, 255, 255, 0.12)',
+    },
+    {
+      icon: HeartHandshake,
+      tag: 'HUMAN NETWORK',
+      title: 'Verified Rekha Helpers',
+      desc: 'KYC & police-verified hospital companions guiding patients through every visit',
+      bg: 'linear-gradient(135deg, #1b6ca8 0%, #4a7ab5 100%)',
+      rotate: 2.5,
+      pos: { top: 144, right: 98 },
+      iconBg: 'rgba(255, 255, 255, 0.15)',
+    },
+    {
+      icon: FileLock2,
+      tag: 'HEALTHTECH PLATFORM',
+      title: 'ABHA-Linked Records',
+      desc: 'Patients, doctors, scans & OejaVault — one connected clinical system',
+      bg: 'linear-gradient(135deg, #0d9488 0%, #1db3a4 100%)',
+      rotate: -1.5,
+      pos: { top: 262, right: 18 },
+      iconBg: 'rgba(255, 255, 255, 0.16)',
+    },
+  ];
+
+  const problemPoints = [
+    'Patients pay to find the right hospital, with no guarantee of quality or outcome',
+    'Queue jumping and report collection depend entirely on knowing the right people',
+    'MRI and scan reports take days in cities with a critical shortage of radiologists',
+    'No safe, verified channel exists for structured hospital navigation assistance',
+    'Those with the least means pay the most to navigate a system built against them',
+  ];
+
+  const flagshipProducts = [
+    {
+      id: 'OejaVault',
+      title: 'OejaVault',
+      desc: 'An encrypted longitudinal health cabinet with ABHA/ABDM integration, family delegation, OTP-protected doctor sharing, and immutable audit logs.',
+      icon: FileLock2,
+      cta: 'Open OejaVault',
+      onClick: () => handleServiceCta('/patient/vault', '/login'),
+      style: {
+        background: 'linear-gradient(135deg, #07112e 0%, #1a3a8f 100%)',
+        color: '#ffffff',
+        border: 'none',
+      },
+      descColor: 'rgba(200, 223, 244, 0.84)',
+      iconStyle: { background: 'rgba(255,255,255,0.12)', color: '#5eead4' },
+      btnStyle: {
+        background: 'rgba(255,255,255,0.1)',
+        color: '#ffffff',
+        border: '1px solid rgba(255,255,255,0.2)',
+      },
+      watermark: 'rgba(255,255,255,0.05)',
+    },
     {
       id: 'OejaScan',
-      eyebrow: 'Radiology Second Opinion',
       title: 'OejaScan',
-      desc: 'Structured DICOM imaging intake with de-identified blind specialist review and digitally signed radiology reports.',
+      desc: 'Structured DICOM imaging intake for X-Rays, CT scans, and MRIs with de-identified blind specialist reading and digitally signed clinical second opinions.',
       icon: ScanLine,
-      cta: 'Start a Scan Review',
+      cta: 'Launch OejaScan',
       onClick: () => handleServiceCta('/scan', '/login'),
-      theme: 'navy',
-      highlights: ['DICOM & imaging intake', 'Blind specialist reading desk', 'Signed clinical PDF report'],
+      style: {
+        background: 'linear-gradient(135deg, #0047ab 0%, #1b6ca8 100%)',
+        color: '#ffffff',
+        border: 'none',
+      },
+      descColor: 'rgba(230, 242, 255, 0.88)',
+      iconStyle: { background: 'rgba(255,255,255,0.14)', color: '#ffffff' },
+      btnStyle: {
+        background: 'rgba(255,255,255,0.12)',
+        color: '#ffffff',
+        border: '1px solid rgba(255,255,255,0.24)',
+      },
+      watermark: 'rgba(255,255,255,0.06)',
     },
     {
       id: 'OejaRekha',
-      eyebrow: 'Hospital Companion Network',
       title: 'OejaRekha',
-      desc: 'KYC-verified, police-checked Helpers who accompany patients through OPD registration, diagnostics, and hospital visits.',
+      desc: 'Verified hospital companions for OPD queues, diagnostics coordination, and visit tracking — structured, auditable, and dignified for families everywhere.',
       icon: HeartHandshake,
-      cta: 'Book Hospital Support',
+      cta: 'Book Rekha Helper',
       onClick: () => handleServiceCta('/patient/rekha/book', '/login'),
-      theme: 'light',
-      highlights: ['Verified hospital companions', 'Live visit step tracking', 'Audited in-visit messaging'],
-    },
-    {
-      id: 'OejaVault',
-      eyebrow: 'ABHA-Linked Health Records',
-      title: 'OejaVault',
-      desc: 'An encrypted longitudinal health cabinet with ABHA/ABDM integration, family delegation, and OTP-protected doctor sharing.',
-      icon: FileLock2,
-      cta: 'Open Health Vault',
-      onClick: () => handleServiceCta('/patient/vault', '/login'),
-      theme: 'light',
-      highlights: ['ABHA & ABDM health sync', 'OTP-gated doctor share links', 'Immutable access audit trail'],
+      style: {
+        background: 'linear-gradient(135deg, #ffffff 0%, #f0f6fc 100%)',
+        color: '#071228',
+        border: '1.5px solid #c2d6ec',
+        borderLeft: '4px solid #0d9488',
+      },
+      descColor: '#3d5070',
+      iconStyle: { background: 'rgba(13,148,136,0.12)', color: '#0d9488' },
+      btnStyle: {
+        background: '#eaf3fb',
+        color: '#0047ab',
+        border: '1px solid #c2d6ec',
+      },
+      watermark: 'rgba(13,148,136,0.07)',
     },
   ];
 
@@ -79,393 +208,762 @@ export default function LandingPage() {
       id: 'DoctorConsultation',
       eyebrow: 'Scheduled Clinical Care',
       title: 'Doctor Consultation',
-      desc: 'Connect with verified specialists for scheduled appointments, longitudinal care tracking, and structured digital prescriptions.',
+      desc: 'Book verified specialists with structured appointment schedules, longitudinal records access, and digital prescriptions.',
       icon: Stethoscope,
-      cta: 'Book a Consultation',
+      cta: 'Book Consultation',
       to: isAuthenticated && role === 'Patient' ? '/patient/appointments/book' : '/login',
     },
     {
       id: 'AskDoc',
-      eyebrow: 'On-Demand Medical Guidance',
+      eyebrow: 'Instant Medical Guidance',
       title: 'AskDoc Instant Consult',
-      desc: 'Start an immediate, guided consultation with an online doctor — verified in minutes with direct video room handoff.',
+      desc: 'Connect with an online doctor in minutes through our guided OTP verification, transparent checkout, and direct video room.',
       icon: MessageCircle,
-      cta: 'Start AskDoc Now',
+      cta: 'Start AskDoc',
       to: '/askdoc',
     },
   ];
 
-  const trustPillars = [
+  const platformSteps = [
     {
-      title: 'DPDP Act 2023 Aligned',
-      detail: 'Granular, revocable consent records with India-resident encrypted storage.',
+      num: '1',
+      bg: '#07112e',
+      title: 'OejaVault & ABHA Health Records',
+      desc: 'Connects patients and doctors with government-linked ABHA health records, family delegation, and OTP-gated sharing in one unified vault.',
     },
     {
-      title: 'ABDM & ABHA Interoperable',
-      detail: 'Voluntary ABHA linking so your health records travel securely across care settings.',
+      num: '2',
+      bg: '#1a3a8f',
+      title: 'OejaScan — Radiology Clinical Review',
+      desc: 'Structured DICOM imaging intake, blind partner radiologist reading desk, and signed second-opinion reports with complete DPDP auditability.',
     },
     {
-      title: 'Verified Clinical & Field Network',
-      detail: 'Doctors vetted via medical registration; Rekha Helpers vetted via KYC and background review.',
+      num: '3',
+      bg: '#0d9488',
+      title: 'OejaRekha Hospital Companion Network',
+      desc: 'Approved Helpers support hospital visits with upfront pricing, auditable in-app messaging, and live step-by-step tracking.',
     },
     {
-      title: 'End-to-End Auditability',
-      detail: 'Every vault share, radiology sign-off, and companion visit step is logged cleanly.',
+      num: '4',
+      bg: '#0047ab',
+      title: 'Doctor Consultation & AskDoc Access',
+      desc: 'Both scheduled specialist appointments and instant AskDoc consultations backed by verified medical registration and clinical governance.',
     },
   ];
 
-  const missionPillars = [
+  const platformArchitectureRows = [
     {
-      title: 'The Clinical Gap',
-      body: 'Patients across India routinely navigate fragmented records, multi-day radiology delays, and intimidating hospital workflows without reliable support.',
+      name: 'OejaVault + ABHA Integration',
+      bar: 92,
+      dot: '#14b8a8',
+      badge: 'Active',
+      badgeBg: 'rgba(13, 148, 136, 0.2)',
+      badgeColor: '#5eead4',
     },
     {
-      title: 'Our Architecture',
-      body: 'We are building the trust layer: structured radiology review, verified human hospital accompaniment, ABHA-linked records, and direct doctor access.',
+      name: 'OejaScan — Radiology Second Opinion',
+      bar: 88,
+      dot: '#14b8a8',
+      badge: 'Active',
+      badgeBg: 'rgba(13, 148, 136, 0.2)',
+      badgeColor: '#5eead4',
     },
     {
-      title: 'The Standard',
-      body: 'A healthcare experience where clinical accuracy, data privacy, and dignified human assistance are built into every step of the patient journey.',
+      name: 'OejaRekha — Hospital Companion Network',
+      bar: 86,
+      dot: '#14b8a8',
+      badge: 'Active',
+      badgeBg: 'rgba(13, 148, 136, 0.2)',
+      badgeColor: '#5eead4',
+    },
+    {
+      name: 'Doctor Consultation & AskDoc Instant',
+      bar: 90,
+      dot: '#dfc06e',
+      badge: 'Verified Care',
+      badgeBg: 'rgba(201, 168, 76, 0.2)',
+      badgeColor: '#dfc06e',
+    },
+    {
+      name: 'DPDP 2023 & India Data Governance',
+      bar: 95,
+      dot: '#5da0d0',
+      badge: 'Enforced',
+      badgeBg: 'rgba(93, 160, 208, 0.18)',
+      badgeColor: '#c8dff4',
     },
   ];
 
   return (
-    <div className="bg-[#f7f9fc] text-[#07112e] overflow-x-hidden">
-      {/* ── HERO ── */}
-      <section className="relative overflow-hidden bg-white border-b border-[#dde7f3]">
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(0,71,171,0.032) 1px, transparent 1px), linear-gradient(90deg, rgba(0,71,171,0.032) 1px, transparent 1px)',
-            backgroundSize: '64px 64px',
-          }}
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 60% 55% at 85% 20%, rgba(13,148,136,0.09), transparent 65%), radial-gradient(ellipse 50% 50% at 10% 80%, rgba(0,71,171,0.06), transparent 60%)',
-          }}
-        />
+    <div style={{ fontFamily: "'DM Sans', sans-serif", color: '#071228', overflowX: 'hidden' }}>
+      <style>{`
+        .lp-hero-grid {
+          display: grid;
+          grid-template-columns: 1.05fr 0.95fr;
+          align-items: center;
+          min-height: calc(100vh - 74px);
+          max-width: 1400px;
+          margin: 0 auto;
+          padding: 40px 6vw 56px;
+          gap: 32px;
+        }
+        .lp-card-scene {
+          position: relative;
+          width: 440px;
+          height: 490px;
+          margin: 0 auto;
+        }
+        .lp-hcard {
+          position: absolute;
+          width: 310px;
+          border-radius: 18px;
+          padding: 22px 24px 20px;
+          color: #ffffff;
+          box-shadow: 0 14px 44px rgba(7, 17, 46, 0.22);
+          cursor: grab;
+          user-select: none;
+          -webkit-user-select: none;
+          touch-action: none;
+          will-change: transform;
+        }
+        .lp-product-card {
+          position: relative;
+          overflow: hidden;
+          border-radius: 18px;
+          padding: 34px 30px 28px;
+          box-shadow: 0 8px 40px rgba(11, 26, 63, 0.1);
+          transition: transform 0.25s ease, box-shadow 0.25s ease;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          min-height: 320px;
+        }
+        .lp-product-card:hover {
+          transform: translateY(-5px);
+          box-shadow: 0 16px 48px rgba(11, 26, 63, 0.16);
+        }
+        .lp-btn-white:hover {
+          background: #eaf3fb !important;
+          transform: translateY(-2px);
+        }
+        .lp-btn-ghost:hover {
+          background: rgba(255, 255, 255, 0.12) !important;
+          border-color: rgba(255, 255, 255, 0.55) !important;
+        }
+        @media (max-width: 1024px) {
+          .lp-hero-grid { grid-template-columns: 1fr !important; min-height: auto !important; padding-top: 44px !important; }
+          .lp-hero-visual { display: none !important; }
+          .lp-statbar-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 24px !important; }
+          .lp-two-col { grid-template-columns: 1fr !important; gap: 36px !important; }
+          .lp-products-grid { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
 
-        <div className="relative mx-auto max-w-[1360px] px-5 sm:px-8 lg:px-14 py-16 sm:py-20 lg:py-28">
-          <div className="grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr] gap-12 lg:gap-16 items-center">
-            {/* Hero Copy */}
-            <div>
-              <div className="inline-flex items-center gap-2.5 rounded-full border border-[#cce0f5] bg-[#f2f7ff] px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0047ab] mb-7">
-                <span className="h-2 w-2 rounded-full bg-[#0d9488]" />
-                Clinical Infrastructure · India
-              </div>
-
-              <h1
-                className="text-4xl sm:text-5xl lg:text-[4.25rem] font-bold text-[#07112e] tracking-[-0.03em] leading-[1.04] max-w-2xl"
-                style={{ fontFamily: "'Cormorant Garamond', serif" }}
-              >
-                Building the <em className="italic text-[#0047ab] font-semibold">trust layer</em>{' '}
-                India&apos;s healthcare system depends on.
-              </h1>
-
-              <p className="mt-6 text-base sm:text-lg text-[#475b75] leading-relaxed max-w-xl font-normal">
-                Five integrated services engineered around the patient: radiology second opinions,
-                verified hospital companions, ABHA-linked health records, scheduled doctor
-                consultations, and instant AskDoc care.
-              </p>
-
-              <div className="mt-9 flex flex-wrap items-center gap-3.5">
-                <Link
-                  to="/askdoc"
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#07112e] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(7,17,46,0.18)] hover:bg-[#10265f]"
-                >
-                  <MessageCircle className="h-4 w-4 text-[#5eead4]" />
-                  Consult via AskDoc
-                </Link>
-                <a
-                  href="#book"
-                  onClick={handleBookAppointment}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#c5daf4] bg-[#f2f7ff] px-6 py-3.5 text-sm font-semibold text-[#0047ab] hover:bg-[#e5f0ff]"
-                >
-                  Book Doctor Consultation
-                  <ArrowRight className="h-4 w-4" />
-                </a>
-                <Link
-                  to="/research"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-3.5 text-sm font-semibold text-[#334a6b] hover:text-[#07112e]"
-                >
-                  Explore R&amp;D
-                </Link>
-              </div>
-
-              <div className="mt-10 pt-7 border-t border-[#e5eef7] grid grid-cols-3 gap-6 max-w-lg">
-                <div>
-                  <p
-                    className="text-2xl sm:text-3xl font-bold text-[#07112e]"
-                    style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                  >
-                    5
-                  </p>
-                  <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#647892]">
-                    Integrated Services
-                  </p>
-                </div>
-                <div>
-                  <p
-                    className="text-2xl sm:text-3xl font-bold text-[#07112e]"
-                    style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                  >
-                    ABHA
-                  </p>
-                  <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#647892]">
-                    ABDM Interoperable
-                  </p>
-                </div>
-                <div>
-                  <p
-                    className="text-2xl sm:text-3xl font-bold text-[#07112e]"
-                    style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                  >
-                    100%
-                  </p>
-                  <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#647892]">
-                    Verified Providers
-                  </p>
-                </div>
-              </div>
+      {/* ── 1. HERO (Exact oejaswasthsetu.com Grid & Floating Draggable Stack) ── */}
+      <section className="oeja-grid-surface" style={{ position: 'relative', overflow: 'hidden' }}>
+        <div className="lp-hero-grid">
+          <div style={{ position: 'relative', zIndex: 2 }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '6px 14px',
+                borderRadius: 20,
+                border: '1px solid #c2d6ec',
+                background: 'rgba(234, 243, 251, 0.85)',
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                letterSpacing: '0.13em',
+                textTransform: 'uppercase',
+                color: '#0047ab',
+                marginBottom: 24,
+              }}
+            >
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: '#0d9488',
+                  animation: 'oejaPulseRing 2.4s ease-in-out infinite',
+                }}
+              />
+              HealthTech R&amp;D · India
             </div>
 
-            {/* Enterprise Architecture Overview Card */}
-            <div className="rounded-2xl border border-[#d5e2f0] bg-[#07112e] p-6 sm:p-8 text-white shadow-[0_24px_64px_rgba(7,17,46,0.16)] relative overflow-hidden">
-              <div
-                className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full"
-                style={{ background: 'radial-gradient(circle, rgba(13,148,136,0.28), transparent 70%)' }}
-              />
-              <div className="relative z-10">
-                <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-5">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#5eead4]">
-                      Unified Care Suite
-                    </p>
-                    <h2
-                      className="mt-1 text-2xl font-semibold text-white"
-                      style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                    >
-                      Clinical &amp; Patient Ecosystem
-                    </h2>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold text-[#c9ddf5]">
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#5eead4]" />
-                    Encrypted
-                  </span>
-                </div>
+            <h1
+              style={{
+                fontFamily: "'Cormorant Garamond', serif",
+                fontSize: 'clamp(2.7rem, 4.6vw, 4.3rem)',
+                fontWeight: 700,
+                lineHeight: 1.12,
+                letterSpacing: '-0.03em',
+                color: '#071228',
+                margin: '0 0 22px',
+                maxWidth: 640,
+              }}
+            >
+              Building the{' '}
+              <em style={{ fontStyle: 'italic', color: '#0047ab' }}>infrastructure</em>
+              <br />
+              India&apos;s healthcare system
+              <br />
+              is missing
+            </h1>
 
-                <div className="space-y-3">
-                  {[
-                    {
-                      icon: ScanLine,
-                      name: 'OejaScan',
-                      role: 'DICOM imaging & radiologist second opinions',
-                      accent: 'text-[#7dd3fc] bg-[#0047ab]/35 border-[#3b82f6]/30',
-                    },
-                    {
-                      icon: HeartHandshake,
-                      name: 'OejaRekha',
-                      role: 'Verified hospital companions & visit tracking',
-                      accent: 'text-[#5eead4] bg-[#0d9488]/25 border-[#14b8a6]/30',
-                    },
-                    {
-                      icon: FileLock2,
-                      name: 'OejaVault',
-                      role: 'ABHA-linked records & OTP doctor sharing',
-                      accent: 'text-[#93c5fd] bg-[#1e40af]/35 border-[#60a5fa]/30',
-                    },
-                    {
-                      icon: Stethoscope,
-                      name: 'Doctor Consultation & AskDoc',
-                      role: 'Scheduled specialists & instant video consults',
-                      accent: 'text-[#fde68a] bg-[#b45309]/25 border-[#f59e0b]/30',
-                    },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <div
-                        key={item.name}
-                        className="flex items-center gap-3.5 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3.5 hover:bg-white/[0.08] transition-colors"
-                      >
-                        <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${item.accent}`}
-                        >
-                          <Icon className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-white">{item.name}</p>
-                          <p className="text-xs text-[#b7cae3] truncate">{item.role}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+            <p
+              style={{
+                fontSize: '1.02rem',
+                fontWeight: 400,
+                lineHeight: 1.78,
+                color: '#3d5070',
+                maxWidth: 520,
+                margin: '0 0 32px',
+              }}
+            >
+              We are building the trust layer: radiology second opinions, verified hospital
+              companions, ABHA-linked health records, and direct doctor consultations for every
+              Indian patient.
+            </p>
 
-                <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-[#9cb4d4]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Lock className="h-3.5 w-3.5 text-[#5eead4]" />
-                    India-resident data governance
-                  </span>
-                  <Link
-                    to="/register"
-                    className="font-semibold text-white hover:text-[#5eead4] inline-flex items-center gap-1"
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+              <Link to="/research" className="oeja-btn-primary">
+                Explore Our Work
+              </Link>
+              <Link
+                to="/askdoc"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '13px 22px',
+                  borderRadius: 5,
+                  background: '#ffffff',
+                  border: '1px solid #c2d6ec',
+                  color: '#0047ab',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                }}
+              >
+                <MessageCircle size={15} color="#0d9488" />
+                AskDoc Instant Consult
+              </Link>
+              <a
+                href="#book"
+                onClick={handleBookAppointment}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '13px 16px',
+                  color: '#12345f',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                }}
+              >
+                Book Consultation <ArrowRight size={14} />
+              </a>
+            </div>
+          </div>
+
+          {/* Right: Interactive Draggable 3-Card Stack */}
+          <div className="lp-hero-visual" style={{ position: 'relative', zIndex: 2 }}>
+            <div className="lp-card-scene">
+              {heroCards.map((card, i) => {
+                const Icon = card.icon;
+                const isActive = i === activeCard;
+                const isDragging = i === draggingCard;
+                const offset = cardOffsets[i];
+                return (
+                  <div
+                    key={card.tag}
+                    className="lp-hcard"
+                    onPointerDown={(e) => handleCardPointerDown(e, i)}
+                    style={{
+                      top: card.pos.top,
+                      right: card.pos.right,
+                      background: card.bg,
+                      cursor: isDragging ? 'grabbing' : 'grab',
+                      zIndex: cardZIndices[i],
+                      transform: `translate3d(${offset.x}px, ${offset.y}px, 0) rotate(${card.rotate}deg) scale(${
+                        isDragging ? 1.03 : isActive ? 1.01 : 1
+                      })`,
+                      transition: isDragging
+                        ? 'none'
+                        : 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease',
+                      boxShadow: isDragging
+                        ? '0 28px 72px rgba(7, 17, 46, 0.34)'
+                        : '0 14px 44px rgba(7, 17, 46, 0.22)',
+                    }}
                   >
-                    Create Account <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
+                    <div
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 10,
+                        background: card.iconBg,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 14,
+                      }}
+                    >
+                      <Icon size={18} color="#ffffff" />
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.62rem',
+                        fontWeight: 700,
+                        letterSpacing: '0.14em',
+                        textTransform: 'uppercase',
+                        color: 'rgba(255, 255, 255, 0.72)',
+                        marginBottom: 8,
+                      }}
+                    >
+                      {card.tag}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: "'Cormorant Garamond', serif",
+                        fontSize: '1.55rem',
+                        fontWeight: 700,
+                        lineHeight: 1.15,
+                        marginBottom: 8,
+                      }}
+                    >
+                      {card.title}
+                    </div>
+                    <p
+                      style={{
+                        fontSize: '0.78rem',
+                        fontWeight: 300,
+                        lineHeight: 1.6,
+                        color: 'rgba(255, 255, 255, 0.84)',
+                        margin: 0,
+                      }}
+                    >
+                      {card.desc}
+                    </p>
+                  </div>
+                );
+              })}
+
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: 6,
+                  textAlign: 'center',
+                  fontSize: '0.72rem',
+                  color: '#4a7ab5',
+                  letterSpacing: '0.06em',
+                  pointerEvents: 'none',
+                }}
+              >
+                ✦ drag cards to explore
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── PRODUCTS & SERVICES ── */}
-      <section id="products" className="py-20 sm:py-24 bg-[#f7f9fc]">
-        <div className="mx-auto max-w-[1360px] px-5 sm:px-8 lg:px-14">
-          <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 lg:gap-12 items-end mb-14">
+      {/* ── 2. STATBAR (Exact navy → royal → cobalt gradient with gold numbers) ── */}
+      <div
+        id="statbar"
+        style={{
+          background: 'linear-gradient(90deg, #07112e 0%, #1a3a8f 50%, #0047ab 100%)',
+          padding: '32px 6vw',
+        }}
+      >
+        <div
+          className="lp-statbar-grid"
+          style={{
+            maxWidth: 1360,
+            margin: '0 auto',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: 24,
+            textAlign: 'center',
+          }}
+        >
+          {[
+            { num: '5', label: 'Integrated Care Services' },
+            { num: '10', label: 'Core Team Members' },
+            { num: 'Pan India', label: 'Target Coverage' },
+            { num: 'R&D First', label: 'Built to Last, Not to Exit' },
+          ].map((s) => (
+            <div key={s.label}>
+              <div
+                style={{
+                  fontFamily: "'Cormorant Garamond', serif",
+                  fontSize: '2.1rem',
+                  fontWeight: 700,
+                  color: '#dfc06e',
+                  lineHeight: 1.1,
+                  marginBottom: 6,
+                }}
+              >
+                {s.num}
+              </div>
+              <div
+                style={{
+                  fontSize: '0.66rem',
+                  fontWeight: 600,
+                  letterSpacing: '0.12em',
+                  textTransform: 'uppercase',
+                  color: 'rgba(200, 223, 244, 0.72)',
+                }}
+              >
+                {s.label}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── 3. PROBLEM SECTION (Dark Navy Gradient) ── */}
+      <section
+        style={{
+          background: 'linear-gradient(135deg, #07112e 0%, #0e2255 60%, #162d6e 100%)',
+          padding: '84px 6vw',
+          position: 'relative',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background:
+              'radial-gradient(ellipse at 85% 20%, rgba(13, 148, 136, 0.14), transparent 55%)',
+          }}
+        />
+        <div style={{ position: 'relative', zIndex: 1, maxWidth: 1360, margin: '0 auto' }}>
+          <span
+            style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              letterSpacing: '0.14em',
+              textTransform: 'uppercase',
+              color: 'rgba(200, 223, 244, 0.55)',
+              display: 'block',
+              marginBottom: 18,
+            }}
+          >
+            The Problem We&apos;re Solving
+          </span>
+
+          <h2
+            style={{
+              fontFamily: "'Cormorant Garamond', serif",
+              fontSize: 'clamp(2rem, 3.4vw, 3.3rem)',
+              fontWeight: 700,
+              color: '#ffffff',
+              lineHeight: 1.15,
+              letterSpacing: '-0.02em',
+              maxWidth: 680,
+              margin: '0 0 54px',
+            }}
+          >
+            Every day, patients pay to navigate a system that was never designed for them.
+          </h2>
+
+          <div
+            className="lp-two-col"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '40px 7vw',
+              alignItems: 'start',
+            }}
+          >
+            <div style={{ borderLeft: '3px solid #0d9488', paddingLeft: 26 }}>
+              <p
+                style={{
+                  fontFamily: "'Cormorant Garamond', serif",
+                  fontStyle: 'italic',
+                  fontSize: '1.35rem',
+                  fontWeight: 400,
+                  color: 'rgba(200, 223, 244, 0.85)',
+                  lineHeight: 1.75,
+                  margin: 0,
+                }}
+              >
+                &ldquo;This informal economy already exists — touts, middlemen, strangers helping
+                strangers. We are making it safe, structured, and dignified.&rdquo;
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {problemPoints.map((point) => (
+                <div key={point} style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                  <span style={{ color: '#14b8a8', fontSize: '1rem', flexShrink: 0 }}>→</span>
+                  <span
+                    style={{
+                      fontSize: '0.94rem',
+                      fontWeight: 400,
+                      lineHeight: 1.6,
+                      color: 'rgba(200, 223, 244, 0.88)',
+                    }}
+                  >
+                    {point}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── 4. PRODUCTS & CLINICAL CARE SECTION (#products, --mist background) ── */}
+      <section
+        id="products"
+        style={{
+          background: '#eaf3fb',
+          borderTop: '2px solid #c2d6ec',
+          padding: '88px 6vw',
+        }}
+      >
+        <div style={{ maxWidth: 1360, margin: '0 auto' }}>
+          <div
+            className="lp-two-col"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1.1fr 0.9fr',
+              gap: '24px 64px',
+              alignItems: 'end',
+              marginBottom: 52,
+            }}
+          >
             <div>
-              <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#0d9488] block mb-3">
-                Core Products &amp; Clinical Care
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.14em',
+                  textTransform: 'uppercase',
+                  color: '#0d9488',
+                  display: 'block',
+                  marginBottom: 14,
+                }}
+              >
+                Our Core Products &amp; Care
               </span>
               <h2
-                className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#07112e] tracking-[-0.025em] leading-[1.08]"
-                style={{ fontFamily: "'Cormorant Garamond', serif" }}
+                style={{
+                  fontFamily: "'Cormorant Garamond', serif",
+                  fontSize: 'clamp(2rem, 3.2vw, 3rem)',
+                  fontWeight: 700,
+                  color: '#071228',
+                  lineHeight: 1.12,
+                  margin: 0,
+                }}
               >
-                One connected platform. Five disciplined healthcare services.
+                One integrated platform. Three powerful layers.
               </h2>
             </div>
-            <p className="text-base text-[#475b75] leading-relaxed">
-              Every module is designed around clinical accuracy, verified identity, and transparent
-              patient consent — working seamlessly together from diagnosis to follow-up.
+
+            <p
+              style={{
+                fontSize: '0.96rem',
+                fontWeight: 400,
+                color: '#3d5070',
+                lineHeight: 1.75,
+                margin: 0,
+              }}
+            >
+              Research-first by design, DPDP-aligned, and built around five cohesive services —
+              OejaVault, OejaScan, OejaRekha, Doctor Consultation, and AskDoc — prioritizing
+              clinical infrastructure over quick growth.
             </p>
           </div>
 
-          {/* Primary 3 Flagship Products */}
-          <div className="lp-products-grid grid grid-cols-1 md:grid-cols-3 gap-6">
-            {coreProducts.map((card) => {
+          {/* 3 Flagship Product Cards matching oejaswasthsetu.com */}
+          <div
+            className="lp-products-grid"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: 24,
+            }}
+          >
+            {flagshipProducts.map((card) => {
               const Icon = card.icon;
-              const isNavy = card.theme === 'navy';
               return (
                 <div
                   key={card.id}
                   data-product={card.id}
-                  className={`rounded-2xl p-7 sm:p-8 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 ${
-                    isNavy
-                      ? 'bg-[#07112e] text-white border border-[#1a2f63] shadow-[0_20px_50px_rgba(7,17,46,0.16)]'
-                      : 'bg-white text-[#07112e] border border-[#d5e2f0] shadow-[0_12px_36px_rgba(7,17,46,0.05)] hover:shadow-[0_18px_44px_rgba(7,17,46,0.09)]'
-                  }`}
+                  className="lp-product-card"
+                  style={card.style}
                 >
-                  <div>
-                    <div className="flex items-center justify-between mb-6">
-                      <span
-                        className={`flex h-12 w-12 items-center justify-center rounded-xl ${
-                          isNavy
-                            ? 'bg-white/10 text-[#5eead4] border border-white/15'
-                            : 'bg-[#edf4ff] text-[#0047ab] border border-[#d5e5fa]'
-                        }`}
-                      >
-                        <Icon className="h-6 w-6" />
-                      </span>
-                      <span
-                        className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
-                          isNavy ? 'text-[#8fb8f0]' : 'text-[#5b708b]'
-                        }`}
-                      >
-                        {card.eyebrow}
-                      </span>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      width: 170,
+                      height: 170,
+                      borderRadius: '50%',
+                      right: -45,
+                      bottom: -55,
+                      background: card.watermark,
+                      pointerEvents: 'none',
+                    }}
+                  />
+
+                  <div style={{ position: 'relative', zIndex: 1 }}>
+                    <div
+                      style={{
+                        width: 46,
+                        height: 46,
+                        borderRadius: 12,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 24,
+                        ...card.iconStyle,
+                      }}
+                    >
+                      <Icon size={22} />
                     </div>
 
                     <h3
-                      className={`text-3xl font-bold tracking-[-0.02em] mb-3 ${
-                        isNavy ? 'text-white' : 'text-[#07112e]'
-                      }`}
-                      style={{ fontFamily: "'Cormorant Garamond', serif" }}
+                      style={{
+                        fontFamily: "'Cormorant Garamond', serif",
+                        fontSize: '1.9rem',
+                        fontWeight: 700,
+                        margin: '0 0 14px',
+                        color: card.style.color,
+                      }}
                     >
                       {card.title}
                     </h3>
 
                     <p
-                      className={`text-sm leading-relaxed mb-6 ${
-                        isNavy ? 'text-[#c2d4ec]' : 'text-[#475b75]'
-                      }`}
+                      style={{
+                        fontSize: '0.9rem',
+                        fontWeight: 300,
+                        lineHeight: 1.75,
+                        color: card.descColor,
+                        margin: '0 0 28px',
+                      }}
                     >
                       {card.desc}
                     </p>
-
-                    <ul className="space-y-2.5 mb-8">
-                      {card.highlights.map((item) => (
-                        <li
-                          key={item}
-                          className={`flex items-center gap-2.5 text-xs font-medium ${
-                            isNavy ? 'text-[#dce8f8]' : 'text-[#334a6b]'
-                          }`}
-                        >
-                          <CheckCircle2
-                            className={`h-4 w-4 shrink-0 ${
-                              isNavy ? 'text-[#5eead4]' : 'text-[#0d9488]'
-                            }`}
-                          />
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
                   </div>
 
                   <button
                     type="button"
                     onClick={card.onClick}
-                    className={`inline-flex items-center justify-between w-full rounded-lg px-4 py-3 text-xs font-bold uppercase tracking-[0.08em] transition-colors ${
-                      isNavy
-                        ? 'bg-white text-[#07112e] hover:bg-[#eaf2ff]'
-                        : 'bg-[#f4f8fd] text-[#0047ab] border border-[#d5e2f0] hover:bg-[#e8f2ff]'
-                    }`}
+                    style={{
+                      position: 'relative',
+                      zIndex: 1,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      width: '100%',
+                      padding: '11px 16px',
+                      borderRadius: 6,
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      letterSpacing: '0.07em',
+                      textTransform: 'uppercase',
+                      cursor: 'pointer',
+                      ...card.btnStyle,
+                    }}
                   >
                     <span>{card.cta}</span>
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowRight size={15} />
                   </button>
                 </div>
               );
             })}
           </div>
 
-          {/* Direct Clinical Care Row: Doctor Consultation & AskDoc */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+          {/* Direct Clinical Care Strip: Doctor Consultation & AskDoc */}
+          <div
+            className="lp-two-col"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: 24,
+              marginTop: 24,
+            }}
+          >
             {clinicalCareServices.map((service) => {
               const Icon = service.icon;
               return (
                 <div
                   key={service.id}
-                  className="rounded-2xl border border-[#d5e2f0] bg-white p-7 sm:p-8 shadow-[0_10px_32px_rgba(7,17,46,0.04)] hover:shadow-[0_16px_42px_rgba(7,17,46,0.08)] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: 18,
+                    border: '1px solid #c2d6ec',
+                    padding: '28px 30px',
+                    boxShadow: '0 8px 32px rgba(11, 26, 63, 0.06)',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 20,
+                  }}
                 >
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#f0fdfa] border border-[#bae6df] text-[#0f766e]">
-                      <Icon className="h-6 w-6" />
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, flex: '1 1 260px' }}>
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 12,
+                        background: 'rgba(13, 148, 136, 0.1)',
+                        border: '1px solid rgba(13, 148, 136, 0.25)',
+                        color: '#0d9488',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Icon size={20} />
                     </div>
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0d9488] mb-1">
+                      <span
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          letterSpacing: '0.13em',
+                          textTransform: 'uppercase',
+                          color: '#0d9488',
+                          display: 'block',
+                          marginBottom: 4,
+                        }}
+                      >
                         {service.eyebrow}
-                      </p>
+                      </span>
                       <h3
-                        className="text-2xl font-bold text-[#07112e] mb-2"
-                        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+                        style={{
+                          fontFamily: "'Cormorant Garamond', serif",
+                          fontSize: '1.6rem',
+                          fontWeight: 700,
+                          color: '#071228',
+                          margin: '0 0 6px',
+                        }}
                       >
                         {service.title}
                       </h3>
-                      <p className="text-sm text-[#475b75] leading-relaxed max-w-md">
+                      <p style={{ fontSize: '0.88rem', color: '#3d5070', lineHeight: 1.65, margin: 0 }}>
                         {service.desc}
                       </p>
                     </div>
                   </div>
                   <Link
                     to={service.to}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0047ab] px-5 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white hover:bg-[#003a8c] whitespace-nowrap shrink-0"
+                    className="oeja-btn-primary"
+                    style={{ padding: '11px 20px', fontSize: '0.76rem', textTransform: 'uppercase', letterSpacing: '0.07em' }}
                   >
-                    {service.cta}
-                    <ArrowRight className="h-4 w-4" />
+                    {service.cta} <ArrowRight size={14} />
                   </Link>
                 </div>
               );
@@ -474,81 +972,185 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── PLATFORM & ENTERPRISE TRUST ── */}
-      <section id="platform" className="py-20 sm:py-24 bg-white border-y border-[#dde7f3]">
-        <div className="mx-auto max-w-[1360px] px-5 sm:px-8 lg:px-14">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#0d9488] block mb-3">
-                The Platform
-              </span>
-              <h2
-                className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#07112e] tracking-[-0.025em] leading-[1.08] mb-6"
-                style={{ fontFamily: "'Cormorant Garamond', serif" }}
-              >
-                ABHA-linked. Human-delivered care.
-              </h2>
-              <p className="text-base text-[#475b75] leading-relaxed mb-8">
-                Oeja Swasthsetu combines structured clinical workflows with verified human
-                coordination so patients and doctors operate on a single trusted record.
-              </p>
+      {/* ── 5. PLATFORM SECTION (#platform, --white background) ── */}
+      <section id="platform" style={{ background: '#ffffff', padding: '88px 6vw' }}>
+        <div style={{ maxWidth: 1360, margin: '0 auto' }}>
+          <div style={{ marginBottom: 52 }}>
+            <span
+              style={{
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+                color: '#0d9488',
+                display: 'block',
+                marginBottom: 14,
+              }}
+            >
+              The Platform
+            </span>
+            <h2
+              style={{
+                fontFamily: "'Cormorant Garamond', serif",
+                fontSize: 'clamp(2rem, 3.2vw, 3rem)',
+                fontWeight: 700,
+                color: '#071228',
+                lineHeight: 1.15,
+                margin: 0,
+              }}
+            >
+              ABHA-linked. Clinical review. Human-delivered.
+            </h2>
+          </div>
 
-              <div className="space-y-5">
-                {[
-                  {
-                    icon: CalendarCheck,
-                    title: 'Unified Care & Doctor Consultation',
-                    desc: 'Book scheduled appointments or start an AskDoc session with full access to your consented medical history.',
-                  },
-                  {
-                    icon: ScanLine,
-                    title: 'OejaScan — Radiology Clinical Review',
-                    desc: 'Upload DICOM imaging studies for blind partner radiologist review, structured impressions, and signed reports.',
-                  },
-                  {
-                    icon: UserCheck,
-                    title: 'OejaRekha — Verified Hospital Visit Support',
-                    desc: 'Approved Helpers support hospital visits with structured booking, upfront pricing, and live step-by-step tracking.',
-                  },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div key={item.title} className="flex items-start gap-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#edf4ff] text-[#0047ab] border border-[#d5e5fa]">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-[#07112e] mb-1" style={{ fontFamily: "'DM Sans', sans-serif" }}>
-                          {item.title}
-                        </h3>
-                        <p className="text-sm text-[#475b75] leading-relaxed">{item.desc}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+          <div
+            className="lp-two-col"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '48px 6vw',
+              alignItems: 'center',
+            }}
+          >
+            {/* Left — 4 numbered step rows matching oejaswasthsetu.com */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+              {platformSteps.map((step) => (
+                <div key={step.num} style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
+                  <div
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: '50%',
+                      background: step.bg,
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      flexShrink: 0,
+                      marginTop: 2,
+                    }}
+                  >
+                    {step.num}
+                  </div>
+                  <div>
+                    <h3
+                      style={{
+                        fontFamily: "'DM Sans', sans-serif",
+                        fontSize: '0.98rem',
+                        fontWeight: 700,
+                        color: '#071228',
+                        margin: '0 0 6px',
+                      }}
+                    >
+                      {step.title}
+                    </h3>
+                    <p
+                      style={{
+                        fontSize: '0.88rem',
+                        fontWeight: 400,
+                        color: '#3d5070',
+                        lineHeight: 1.7,
+                        margin: 0,
+                      }}
+                    >
+                      {step.desc}
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
 
-            {/* Enterprise Governance Panel */}
-            <div className="rounded-2xl bg-[#07112e] p-7 sm:p-9 text-white shadow-[0_24px_60px_rgba(7,17,46,0.16)]">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#5eead4] mb-2">
-                Security &amp; Clinical Governance
-              </p>
-              <h3
-                className="text-2xl sm:text-3xl font-semibold text-white mb-6"
-                style={{ fontFamily: "'Cormorant Garamond', serif" }}
+            {/* Right — Dark Navy Platform Status Card matching oejaswasthsetu.com */}
+            <div
+              style={{
+                background: 'linear-gradient(155deg, #07112e 0%, #0e2152 100%)',
+                borderRadius: 18,
+                padding: '34px 30px',
+                boxShadow: '0 16px 48px rgba(7, 17, 46, 0.2)',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '0.64rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.15em',
+                  textTransform: 'uppercase',
+                  color: 'rgba(200, 223, 244, 0.5)',
+                  display: 'block',
+                  marginBottom: 22,
+                }}
               >
-                Built to enterprise healthcare compliance standards
-              </h3>
+                Platform Status
+              </span>
 
-              <div className="divide-y divide-white/10">
-                {trustPillars.map((pillar) => (
-                  <div key={pillar.title} className="py-4 first:pt-0 last:pb-0">
-                    <div className="flex items-center gap-2.5 mb-1">
-                      <ShieldCheck className="h-4 w-4 text-[#5eead4] shrink-0" />
-                      <p className="text-sm font-semibold text-white">{pillar.title}</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {platformArchitectureRows.map((row) => (
+                  <div key={row.name}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        marginBottom: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: row.dot,
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontSize: '0.86rem',
+                            fontWeight: 400,
+                            color: '#e5f0fb',
+                          }}
+                        >
+                          {row.name}
+                        </span>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.6rem',
+                          fontWeight: 700,
+                          letterSpacing: '0.1em',
+                          textTransform: 'uppercase',
+                          padding: '4px 10px',
+                          borderRadius: 20,
+                          background: row.badgeBg,
+                          color: row.badgeColor,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {row.badge}
+                      </span>
                     </div>
-                    <p className="text-xs text-[#b5c9e3] leading-relaxed pl-6">{pillar.detail}</p>
+                    <div
+                      style={{
+                        height: 3,
+                        borderRadius: 2,
+                        background: 'rgba(255, 255, 255, 0.08)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${row.bar}%`,
+                          background: row.dot,
+                          borderRadius: 2,
+                        }}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -557,89 +1159,247 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── ABOUT / MISSION ── */}
-      <section id="about" className="py-20 sm:py-24 bg-[#07112e] text-white relative overflow-hidden">
+      {/* ── 6. FOUNDER SECTION (#founder, exact oejaswasthsetu.com gold-accented card) ── */}
+      <section id="founder" style={{ background: '#eaf3fb', padding: '88px 6vw' }}>
         <div
-          className="pointer-events-none absolute inset-0"
+          className="lp-two-col"
           style={{
-            background:
-              'radial-gradient(ellipse at 80% 30%, rgba(0,71,171,0.28) 0%, transparent 60%)',
+            maxWidth: 1360,
+            margin: '0 auto',
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '48px 70px',
+            alignItems: 'center',
           }}
-        />
-        <div className="relative z-10 mx-auto max-w-[1360px] px-5 sm:px-8 lg:px-14">
-          <div className="max-w-2xl mb-14">
-            <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#5eead4] block mb-3">
-              Mission
+        >
+          <div>
+            <span
+              style={{
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+                color: '#0d9488',
+                display: 'block',
+                marginBottom: 14,
+              }}
+            >
+              From the Founder
             </span>
             <h2
-              className="text-3xl sm:text-4xl lg:text-5xl font-semibold text-white tracking-[-0.02em] leading-[1.12]"
-              style={{ fontFamily: "'Cormorant Garamond', serif" }}
+              style={{
+                fontFamily: "'Cormorant Garamond', serif",
+                fontSize: 'clamp(2rem, 3.2vw, 3rem)',
+                fontWeight: 700,
+                color: '#071228',
+                lineHeight: 1.14,
+                margin: '0 0 24px',
+              }}
             >
-              We care <em className="italic text-[#7dd3fc]">like mother.</em>
+              Research before revenue.
+              <br />
+              Infrastructure before growth.
             </h2>
+            <p
+              style={{
+                fontSize: '0.96rem',
+                color: '#3d5070',
+                lineHeight: 1.8,
+                margin: '0 0 18px',
+              }}
+            >
+              Oeja Swasthsetu was founded by Rohit Raghav with the conviction that India&apos;s
+              healthcare crisis is not a technology problem — it is a trust and access problem. The
+              solution is not just an app. It is infrastructure.
+            </p>
+            <p
+              style={{
+                fontSize: '0.96rem',
+                color: '#3d5070',
+                lineHeight: 1.8,
+                margin: 0,
+              }}
+            >
+              Registered in Uttarakhand, backed by a research-first philosophy, and growing a team
+              that believes in solving the problem completely, not quickly.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
-            {missionPillars.map((m) => (
-              <div key={m.title} className="border-t border-white/15 pt-6">
-                <h3
-                  className="text-2xl font-semibold text-white mb-3"
-                  style={{ fontFamily: "'Cormorant Garamond', serif" }}
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: 18,
+              border: '1px solid #c2d6ec',
+              borderLeft: '4px solid #c9a84c',
+              boxShadow: '0 8px 40px rgba(11, 26, 63, 0.13)',
+              padding: '44px 36px',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: 128,
+                height: 128,
+                borderRadius: '50%',
+                border: '3px solid #d4af37',
+                margin: '0 auto 22px',
+                overflow: 'hidden',
+                background: 'linear-gradient(135deg, #0047ab, #1b6ca8)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {!founderPhotoFailed ? (
+                <img
+                  src="/assets/team/rohit-raghav.jpg"
+                  alt="Rohit Raghav"
+                  onError={() => setFounderPhotoFailed(true)}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+              ) : (
+                <span
+                  style={{
+                    fontFamily: "'Cormorant Garamond', serif",
+                    fontSize: '2.2rem',
+                    fontWeight: 700,
+                    color: '#ffffff',
+                  }}
                 >
-                  {m.title}
-                </h3>
-                <p className="text-sm text-[#b9cce6] leading-relaxed">{m.body}</p>
-              </div>
-            ))}
-          </div>
+                  RR
+                </span>
+              )}
+            </div>
 
-          <div className="mt-14 flex flex-wrap gap-3.5">
-            <Link
-              to="/team"
-              className="inline-flex items-center gap-2 rounded-lg bg-white px-6 py-3.5 text-xs font-bold uppercase tracking-[0.08em] text-[#07112e] hover:bg-[#eaf2ff]"
+            <div
+              style={{
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: '1.45rem',
+                fontWeight: 700,
+                color: '#071228',
+                marginBottom: 6,
+              }}
             >
-              Meet Our Leadership
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              to="/careers"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/5 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.08em] text-white hover:bg-white/10"
+              Rohit Raghav
+            </div>
+            <div
+              style={{
+                fontSize: '0.88rem',
+                fontWeight: 500,
+                color: '#3d5070',
+                marginBottom: 4,
+              }}
             >
-              Join Our Team
-            </Link>
+              Founder &amp; CEO
+            </div>
+            <div style={{ fontSize: '0.82rem', color: '#6b7f99' }}>
+              Research Scholar, Delhi Technological University
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ── BOTTOM CTA ── */}
-      <section className="py-20 bg-[#f7f9fc]">
-        <div className="mx-auto max-w-2xl px-5 text-center">
-          <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#0047ab] block mb-3">
-            Get Started
-          </span>
-          <h2
-            className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#07112e] tracking-[-0.02em] leading-[1.1] mb-4"
-            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      {/* ── 7. MISSION & CTA SECTION (#mission, navy → royal → cobalt gradient) ── */}
+      <section
+        id="mission"
+        style={{
+          background: 'linear-gradient(135deg, #07112e 0%, #1a3a8f 45%, #0047ab 100%)',
+          padding: '104px 6vw',
+          textAlign: 'center',
+        }}
+      >
+        <div style={{ maxWidth: 820, margin: '0 auto' }}>
+          <span
+            style={{
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.15em',
+              textTransform: 'uppercase',
+              color: 'rgba(200, 223, 244, 0.65)',
+              display: 'block',
+              marginBottom: 18,
+            }}
           >
-            Your health, <em className="italic text-[#0047ab]">your records,</em> always with you.
+            Our Mission
+          </span>
+
+          <h2
+            style={{
+              fontFamily: "'Cormorant Garamond', serif",
+              fontSize: 'clamp(2.1rem, 3.8vw, 3.4rem)',
+              fontWeight: 700,
+              color: '#ffffff',
+              lineHeight: 1.15,
+              margin: '0 0 28px',
+            }}
+          >
+            Building the infrastructure layer India&apos;s broken healthcare system is missing.
           </h2>
-          <p className="text-base text-[#475b75] leading-relaxed mb-8">
-            Book a doctor consultation, upload your scans or health records, or request hospital
-            visit support from an approved Helper — all in one secure platform.
+
+          <p
+            style={{
+              fontFamily: "'Cormorant Garamond', serif",
+              fontStyle: 'italic',
+              fontSize: 'clamp(1.3rem, 2.2vw, 1.8rem)',
+              fontWeight: 400,
+              color: 'rgba(200, 223, 244, 0.88)',
+              lineHeight: 1.55,
+              margin: '0 auto 40px',
+              maxWidth: 660,
+            }}
+          >
+            &ldquo;One verified companion, one signed scan, one protected health record at a
+            time.&rdquo;
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3.5">
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 14,
+              flexWrap: 'wrap',
+            }}
+          >
             <a
               href="#book"
               onClick={handleBookAppointment}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0047ab] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.08em] text-white shadow-[0_10px_28px_rgba(0,71,171,0.2)] hover:bg-[#003a8c]"
+              className="lp-btn-white"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '13px 28px',
+                borderRadius: 5,
+                background: '#ffffff',
+                color: '#07112e',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                textDecoration: 'none',
+                transition: 'all 0.2s',
+              }}
             >
-              Book Consultation <ArrowRight className="h-4 w-4" />
+              Book Consultation <ArrowRight size={15} />
             </a>
             <Link
-              to="/register"
-              className="inline-flex items-center gap-2 rounded-lg border border-[#c5daf4] bg-white px-6 py-3.5 text-xs font-bold uppercase tracking-[0.08em] text-[#07112e] hover:bg-[#f2f7ff]"
+              to="/askdoc"
+              className="lp-btn-ghost"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '13px 28px',
+                borderRadius: 5,
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.35)',
+                color: '#ffffff',
+                fontSize: '0.84rem',
+                fontWeight: 500,
+                textDecoration: 'none',
+                transition: 'all 0.2s',
+              }}
             >
-              Create Account
+              Consult via AskDoc
             </Link>
           </div>
         </div>

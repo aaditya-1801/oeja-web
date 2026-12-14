@@ -253,10 +253,10 @@ const TeamPage = () => {
 
       {/* Hero */}
       <section style={{
-        minHeight: '42vh',
+        minHeight: '38vh',
         display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
-        padding: 'clamp(44px, 8vw, 96px) 6vw 64px',
-        background: '#07112e', textAlign: 'center',
+        padding: 'clamp(48px, 8vw, 88px) 6vw 64px',
+        background: 'linear-gradient(135deg, #07112e 0%, #0e2255 60%, #162d6e 100%)', textAlign: 'center',
         position: 'relative', overflow: 'hidden',
       }}>
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(93,160,208,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(93,160,208,0.04) 1px,transparent 1px)', backgroundSize: '48px 48px' }} />

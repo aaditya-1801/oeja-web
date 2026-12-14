@@ -173,22 +173,22 @@ const ResearchPage = () => {
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(93,160,208,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(93,160,208,0.04) 1px,transparent 1px)', backgroundSize: '48px 48px' }} />
         <div style={{ position: 'absolute', top: -80, right: -80, width: 400, height: 400, borderRadius: '50%', background: 'radial-gradient(circle, rgba(13,148,136,0.12) 0%, transparent 70%)', pointerEvents: 'none' }} />
 
-        <div style={{ position: 'relative', zIndex: 1, maxWidth: 720 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(13,148,136,0.14)', border: '1px solid rgba(13,148,136,0.3)', padding: '5px 14px', borderRadius: 20, fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#14b8a8', marginBottom: 22, animation: 'fadeUp 0.6s 0.1s both' }}>
+        <div style={{ position: 'relative', zIndex: 1, maxWidth: 1120, margin: '0 auto' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(13,148,136,0.14)', border: '1px solid rgba(13,148,136,0.3)', padding: '5px 14px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.13em', textTransform: 'uppercase', color: '#14b8a8', marginBottom: 22, animation: 'fadeUp 0.6s 0.1s both' }}>
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#14b8a8', flexShrink: 0, animation: 'pulseGlow 2.4s ease-in-out infinite' }} />
-            Live R&D Progress · Oeja Swasthsetu
+            Research &amp; Development Portfolio
           </div>
-          <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(2.4rem, 4.5vw, 3.8rem)', fontWeight: 700, lineHeight: 1.12, color: '#ffffff', letterSpacing: '-0.03em', animation: 'fadeUp 0.65s 0.2s both' }}>
-            Research &amp; Development
+          <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(2.4rem, 4.5vw, 3.8rem)', fontWeight: 700, lineHeight: 1.12, color: '#ffffff', letterSpacing: '-0.03em', maxWidth: 760, animation: 'fadeUp 0.65s 0.2s both' }}>
+            Building India&apos;s Healthcare Infrastructure Through Research
           </h1>
-          <p style={{ marginTop: 18, fontSize: '1rem', fontWeight: 300, lineHeight: 1.8, color: 'rgba(200,223,244,0.7)', maxWidth: 580, animation: 'fadeUp 0.65s 0.35s both' }}>
-            Transparent progress tracking across our AI research, medical imaging, and platform engineering initiatives. Every project, every milestone — openly documented.
+          <p style={{ marginTop: 18, fontSize: '1rem', fontWeight: 300, lineHeight: 1.8, color: 'rgba(200,223,244,0.78)', maxWidth: 620, animation: 'fadeUp 0.65s 0.35s both' }}>
+            A transparent view into our research pipeline, development progress, and team structure across AI Clinical Intelligence, Medical Imaging, and Platform Engineering.
           </p>
-          <div style={{ display: 'flex', gap: 32, marginTop: 40, flexWrap: 'wrap', animation: 'fadeUp 0.65s 0.5s both' }}>
-            {[{ num: '4', label: 'Active Projects' }, { num: '3', label: 'AI Models in Dev' }, { num: '2', label: 'Patent Filings' }, { num: '60%', label: 'Avg Progress' }].map(s => (
-              <div key={s.label} style={{ textAlign: 'center' }}>
-                <div style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2rem', fontWeight: 700, color: '#ffffff' }}>{s.num}</div>
-                <div style={{ fontSize: '0.7rem', color: 'rgba(200,223,244,0.5)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{s.label}</div>
+          <div style={{ display: 'flex', gap: 36, marginTop: 40, paddingTop: 28, borderTop: '1px solid rgba(255,255,255,0.1)', flexWrap: 'wrap', animation: 'fadeUp 0.65s 0.5s both' }}>
+            {[{ num: '4', label: 'Active Projects' }, { num: '7', label: 'Research Team' }, { num: '59%', label: 'Avg. Progress' }, { num: "Aug '26", label: 'Last Updated' }].map(s => (
+              <div key={s.label}>
+                <div style={{ fontSize: '0.66rem', fontFamily: "'JetBrains Mono', monospace", color: 'rgba(200,223,244,0.55)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 6 }}>{s.label}</div>
+                <div style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '2rem', fontWeight: 700, color: '#dfc06e', lineHeight: 1 }}>{s.num}</div>
               </div>
             ))}
           </div>
@@ -198,10 +198,10 @@ const ResearchPage = () => {
       {/* AI Research */}
       <section ref={reveal} style={{ padding: '72px 6vw', background: '#f7f9fc' }}>
         <div style={{ maxWidth: 1120, margin: '0 auto' }}>
-        <div style={{ marginBottom: 44 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(13,148,136,0.10)', border: '1px solid rgba(13,148,136,0.25)', padding: '4px 12px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#0d9488', marginBottom: 16 }}>Research &amp; Development</span>
+        <div style={{ marginBottom: 44, borderLeft: '3px solid #c9a84c', paddingLeft: 20 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0047ab', padding: '5px 14px', borderRadius: 20, fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#ffffff', marginBottom: 14 }}>Research &amp; Development</span>
           <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 'clamp(1.8rem, 3vw, 2.6rem)', fontWeight: 700, color: '#07112e', marginBottom: 12 }}>AI Research &amp; Model Development</h2>
-          <p style={{ fontSize: '0.94rem', color: '#475b75', lineHeight: 1.7, maxWidth: 640 }}>Our research division is developing foundational AI models for symptom analysis, medical imaging, and diagnostic support. Each project follows rigorous research methodology with transparent progress tracking.</p>
+          <p style={{ fontSize: '0.94rem', color: '#3d5070', lineHeight: 1.7, maxWidth: 640 }}>Our research division is developing foundational AI models for symptom analysis, medical imaging, and diagnostic support. Each project follows rigorous research methodology with transparent progress tracking and measurable objectives.</p>
         </div>
         {PROJECTS_AI.map(p => <ProjectCard key={p.title} p={p} />)}
         </div>

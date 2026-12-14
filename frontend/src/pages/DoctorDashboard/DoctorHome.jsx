@@ -127,7 +127,7 @@ const DoctorHome = () => {
   };
 
   return (
-    <div className="flex flex-col lg:flex-row bg-[#f7f9fc]" style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f4f8fd]" style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}>
       <Sidebar />
 
       <div className="relative flex-1 min-w-0 overflow-x-hidden">
@@ -177,7 +177,10 @@ const DoctorHome = () => {
               ) : null}
             </section>
 
-            <aside className="rounded-2xl bg-[#07112e] p-6 sm:p-7 text-white shadow-[0_18px_48px_rgba(7,17,46,0.16)] flex flex-col justify-between">
+            <aside
+              className="rounded-2xl p-6 sm:p-7 text-white shadow-[0_18px_48px_rgba(7,17,46,0.16)] flex flex-col justify-between"
+              style={{ background: 'linear-gradient(135deg, #07112e 0%, #1a3a8f 100%)' }}
+            >
               <div>
                 <div className="flex items-center justify-between">
                   <div>

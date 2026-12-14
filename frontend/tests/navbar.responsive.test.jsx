@@ -51,11 +51,11 @@ describe('responsive navbar authentication states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
     const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('link', { name: 'About Us' }).getAttribute('href')).toBe('/about');
     expect(within(menu).getByRole('button', { name: 'Products' })).toBeTruthy();
     expect(within(menu).getByRole('button', { name: 'Platform' })).toBeTruthy();
-    expect(within(menu).getByRole('button', { name: 'About' })).toBeTruthy();
-    expect(within(menu).getByRole('link', { name: 'Leadership' }).getAttribute('href')).toBe('/team');
-    expect(within(menu).getByRole('link', { name: 'Research' }).getAttribute('href')).toBe('/research');
+    expect(within(menu).getByRole('link', { name: 'Explore Our Work' }).getAttribute('href')).toBe('/research');
+    expect(within(menu).getByRole('link', { name: 'Team' }).getAttribute('href')).toBe('/team');
   });
 
   it('keeps role-specific links and notifications available to an authenticated Patient', () => {

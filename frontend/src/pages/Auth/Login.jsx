@@ -198,14 +198,14 @@ const Login = () => {
         .spin { animation: spin .8s linear infinite; }
       `}</style>
 
-      <div className="login-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div className="login-wrap oeja-grid-surface" style={{ fontFamily: "'DM Sans', sans-serif", minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
 
         {/* Header */}
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(10px)', borderBottom: '1px solid #d5e2f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', height: 68 }}>
           <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
             <img src="/logo.png" alt="Oeja Swasthsetu" style={{ width: 34, height: 34, objectFit: 'contain' }} />
-            <span style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '1.35rem', fontWeight: 700, color: '#07112e' }}>
-              Oeja <span style={{ color: '#0047ab' }}>Swasthsetu</span>
+            <span style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '1.45rem', fontWeight: 800, color: '#0047ab' }}>
+              Oeja Swasthsetu
             </span>
           </Link>
           <Link to="/" className="back-home-btn">

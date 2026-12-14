@@ -185,7 +185,7 @@ const PatientHome = () => {
 
   return (
     <div
-      className="flex flex-col lg:flex-row bg-[#f7f9fc]"
+      className="flex flex-col lg:flex-row bg-[#f4f8fd]"
       style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}
     >
       <Sidebar />
@@ -195,7 +195,10 @@ const PatientHome = () => {
           <div className="max-w-6xl mx-auto">
             {/* Hero Row */}
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-              <div className="relative overflow-hidden rounded-2xl bg-[#07112e] p-6 sm:p-8 text-white shadow-[0_20px_54px_rgba(7,17,46,0.14)]">
+              <div
+                className="relative overflow-hidden rounded-2xl p-6 sm:p-8 text-white shadow-[0_20px_54px_rgba(7,17,46,0.16)]"
+                style={{ background: 'linear-gradient(135deg, #07112e 0%, #1a3a8f 100%)' }}
+              >
                 <div
                   className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full"
                   style={{
