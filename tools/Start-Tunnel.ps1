@@ -19,14 +19,36 @@ if (Test-Path $ChocoRealExe) {
 
 $CloudflaredCommand = Get-Command $CloudflaredExePath -ErrorAction SilentlyContinue
 if (-not $CloudflaredCommand) {
-    Write-Log "cloudflared is not installed or not available on PATH. Tunnel startup cannot continue." "ERROR"
-    exit 1
+    $Reason = "cloudflared is not installed or not available on PATH. Tunnel startup cannot continue."
+    Write-Log $Reason "ERROR"
+    if ($Runtime) { $Runtime.StartupFailed = $true; $Runtime.FailureReason = $Reason }
+    if ($MyInvocation.InvocationName -eq '.') { return } else { exit 1 }
 }
 
 $VersionCheck = & $CloudflaredExePath --version 2>&1
 if ($LASTEXITCODE -ne 0 -or ($VersionCheck -match 'Application Control policy|blocked this file')) {
-    Write-Log "cloudflared is blocked by Windows Application Control policy. Tunnel startup cannot continue." "ERROR"
-    exit 1
+    $Reason = "cloudflared is blocked by Windows Application Control policy. Tunnel startup cannot continue."
+    Write-Log $Reason "ERROR"
+    if ($Runtime) { $Runtime.StartupFailed = $true; $Runtime.FailureReason = $Reason }
+    if ($MyInvocation.InvocationName -eq '.') { return } else { exit 1 }
+}
+
+# ── Helper: cleanly stop a failed tunnel attempt (cmd tree + orphaned cloudflared) ─
+function Stop-TunnelAttempt {
+    param(
+        $Process,
+        [int[]]$CloudflaredBefore = @()
+    )
+
+    if ($Process -and $Process.Id -gt 0) {
+        taskkill /F /T /PID $Process.Id 2>&1 | Out-Null
+    }
+
+    $CloudflaredNow = @((Get-Process cloudflared -ErrorAction SilentlyContinue).Id)
+    $SpawnedIds = $CloudflaredNow | Where-Object { $_ -notin $CloudflaredBefore }
+    foreach ($PidToKill in $SpawnedIds) {
+        taskkill /F /PID $PidToKill 2>&1 | Out-Null
+    }
 }
 
 # ── Helper: wait for trycloudflare URL in a log file ───────────────────────
@@ -35,7 +57,8 @@ function Wait-TunnelUrl {
     param(
         [string]$LogFile,
         [string]$Label,
-        [int]$TimeoutSeconds = 60
+        $Process = $null,
+        [int]$TimeoutSeconds = 45
     )
 
     $Elapsed = 0
@@ -56,9 +79,14 @@ function Wait-TunnelUrl {
                 }
             }
         }
+
+        if ($Process -and $Process.HasExited) {
+            Write-Log "$Label tunnel process exited prematurely (ExitCode: $($Process.ExitCode)) after ${Elapsed}s." "WARN"
+            return $null
+        }
     }
 
-    Write-Log "$Label tunnel URL not found after $TimeoutSeconds seconds. Check cloudflared installation." "ERROR"
+    Write-Log "$Label tunnel URL not found after $TimeoutSeconds seconds. Check cloudflared installation or network connectivity." "ERROR"
     return $null
 }
 
@@ -70,7 +98,13 @@ function Start-CloudflaredTunnel {
         [string]$LogFile
     )
 
-    if (Test-Path $LogFile) { Remove-Item $LogFile -Force }
+    if (Test-Path $LogFile) {
+        try {
+            Remove-Item $LogFile -Force -ErrorAction Stop
+        } catch {
+            Clear-Content $LogFile -ErrorAction SilentlyContinue
+        }
+    }
 
     $Process = Start-Process `
         -FilePath "cmd" `
@@ -82,31 +116,51 @@ function Start-CloudflaredTunnel {
 }
 
 # ── Phase A: Backend Tunnel ─────────────────────────────────────────────────
-Write-Log "Starting Backend Tunnel..." "INFO"
-
 $BackendLog = Join-Path $LogsFolder "backendTunnel.log"
+$MaxTunnelAttempts = 2
+$BackendUrl = $null
 
-# Snapshot cloudflared PIDs before starting so we can identify ours precisely.
-$CloudflaredBefore = @((Get-Process cloudflared -ErrorAction SilentlyContinue).Id)
+for ($Attempt = 1; $Attempt -le $MaxTunnelAttempts; $Attempt++) {
+    if ($Attempt -eq 1) {
+        Write-Log "Starting Backend Tunnel..." "INFO"
+    } else {
+        Write-Log "Retrying Backend Tunnel (attempt $Attempt of $MaxTunnelAttempts)..." "WARN"
+    }
 
-$Runtime.BackendTunnel = Start-CloudflaredTunnel `
-    -Port $config.backend.port `
-    -LogFile $BackendLog
+    # Snapshot cloudflared PIDs before starting so we can identify ours precisely.
+    $CloudflaredBefore = @((Get-Process cloudflared -ErrorAction SilentlyContinue).Id)
 
-Write-Log "Waiting for Backend Tunnel URL (up to 60s)..." "INFO"
+    $TunnelProc = Start-CloudflaredTunnel `
+        -Port $config.backend.port `
+        -LogFile $BackendLog
 
-$BackendUrl = Wait-TunnelUrl -LogFile $BackendLog -Label "Backend"
+    Write-Log "Waiting for Backend Tunnel URL (up to 45s)..." "INFO"
 
-if ($null -eq $BackendUrl) {
-    Write-Log "Cannot continue without Backend Tunnel URL. Exiting." "ERROR"
-    exit 1
+    $BackendUrl = Wait-TunnelUrl -LogFile $BackendLog -Label "Backend" -Process $TunnelProc -TimeoutSeconds 45
+
+    if ($null -ne $BackendUrl) {
+        $Runtime.BackendTunnel = $TunnelProc
+        $CloudflaredAfter = @((Get-Process cloudflared -ErrorAction SilentlyContinue).Id)
+        $Runtime.BackendCloudflaredPID = ($CloudflaredAfter | Where-Object { $_ -notin $CloudflaredBefore }) |
+            Select-Object -First 1
+        break
+    }
+
+    Stop-TunnelAttempt -Process $TunnelProc -CloudflaredBefore $CloudflaredBefore
+    Start-Sleep -Seconds 2
 }
 
-# Capture the cloudflared PID that was NOT present before we started.
-# This prevents us from tracking a cloudflared instance belonging to another project.
-$CloudflaredAfter = @((Get-Process cloudflared -ErrorAction SilentlyContinue).Id)
-$Runtime.BackendCloudflaredPID = ($CloudflaredAfter | Where-Object { $_ -notin $CloudflaredBefore }) |
-    Select-Object -First 1
+if ($null -eq $BackendUrl) {
+    $Reason = "Cannot continue without Backend Tunnel URL after $MaxTunnelAttempts attempts."
+    Write-Log $Reason "ERROR"
+    if ($Runtime) {
+        $Runtime.BackendTunnel = $null
+        $Runtime.BackendCloudflaredPID = $null
+        $Runtime.StartupFailed = $true
+        $Runtime.FailureReason = $Reason
+    }
+    if ($MyInvocation.InvocationName -eq '.') { return } else { exit 1 }
+}
 
 Write-Log "Backend Tunnel Ready : $BackendUrl" "SUCCESS"
 

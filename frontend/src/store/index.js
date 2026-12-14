@@ -1,12 +1,9 @@
 import { configureStore } from '@reduxjs/toolkit';
 import authReducer, { updateAccessToken } from './slices/authSlice';
-import chatReducer from './slices/chatSlice';
-// We will import patientReducer, doctorReducer, etc. here later
 
 const store = configureStore({
     reducer: {
         auth: authReducer,
-        chat: chatReducer,
     },
     
     // We use import.meta.env.MODE for Vite instead of process.env

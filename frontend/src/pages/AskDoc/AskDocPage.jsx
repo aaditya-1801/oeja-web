@@ -427,15 +427,21 @@ const AskDocPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-100 to-white pt-28 pb-12 px-4">
+    <div className="min-h-screen oeja-grid-surface py-10 sm:py-14 px-4">
       <div className="max-w-3xl mx-auto">
-        <div className="mb-5">
-          <Link to="/" className="inline-flex items-center gap-1 text-sm font-bold text-slate-600 hover:text-slate-900">
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.08em] text-[#475b75] hover:text-[#07112e]"
+          >
             <ArrowLeft className="w-4 h-4" /> Back to Home
           </Link>
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#bae6df] bg-[#f0fdfa] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#0f766e]">
+            AskDoc Instant Consult
+          </span>
         </div>
 
-        <section className="rounded-3xl bg-white border border-slate-200 shadow-xl shadow-slate-200/60 overflow-hidden">
+        <section className="rounded-2xl bg-white border border-[#d5e2f0] shadow-[0_20px_56px_rgba(7,17,46,0.08)] overflow-hidden">
           <AskDocHeader currentStep={currentStep} onBack={handleBack} />
 
           <div className="px-5 sm:px-8 py-6 sm:py-8">
@@ -445,8 +451,8 @@ const AskDocPage = () => {
           </div>
         </section>
 
-        <p className="mt-4 text-center text-xs text-slate-500 flex items-center justify-center gap-1">
-          <ClipboardPlus className="w-4 h-4" /> Your details are used only for this consultation flow.
+        <p className="mt-5 text-center text-xs text-[#647892] flex items-center justify-center gap-1.5">
+          <ClipboardPlus className="w-4 h-4 text-[#0d9488]" /> Your details are encrypted and used strictly for this clinical consultation.
         </p>
       </div>
     </div>

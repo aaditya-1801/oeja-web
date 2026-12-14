@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -19,7 +20,12 @@ const ensureCollection = async (db, name) => {
 export const migrateRekhaPaymentFoundation = async ({ db = mongoose.connection.db } = {}) => {
   if (!db) throw new Error('Connect MongoDB before running the payment foundation migration.');
   const topology = await db.admin().command({ hello: 1 });
-  if (!(topology.setName || topology.msg === 'isdbgrid') || topology.logicalSessionTimeoutMinutes === undefined) {
+  const hasTransactions = Boolean(topology.setName || topology.msg === 'isdbgrid')
+    && topology.logicalSessionTimeoutMinutes !== undefined;
+  const allowStandaloneDev = String(process.env.REKHA_ALLOW_STANDALONE_DEV || '').trim().toLowerCase() === 'true'
+    && process.env.NODE_ENV !== 'production'
+    && process.env.APP_ENV !== 'production';
+  if (!hasTransactions && !allowStandaloneDev) {
     throw new Error('Payment foundation migration requires a MongoDB replica set or sharded cluster with transactions.');
   }
   const preflight = await inspectExistingPaymentFoundation({ db });
@@ -37,14 +43,19 @@ export const migrateRekhaPaymentFoundation = async ({ db = mongoose.connection.d
     { _id: 'phase3-payment-foundation' }, { $setOnInsert: { probeSequence: 0 } }, { upsert: true },
   );
 
-  const session = await mongoose.startSession();
-  try {
-    await session.withTransaction(async () => {
-      await initializePricingDefaults({ session });
-    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
-  } finally { await session.endSession(); }
-  resetPaymentReadinessCache();
-  await assertMongoTransactionCapability();
+  if (hasTransactions) {
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await initializePricingDefaults({ session });
+      }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
+    } finally { await session.endSession(); }
+    resetPaymentReadinessCache();
+    await assertMongoTransactionCapability();
+  } else {
+    await initializePricingDefaults();
+    resetPaymentReadinessCache();
+  }
   const state = await PricingConfigState.findById('rekha-pricing').lean();
   return { indexesInstalled: REQUIRED_PAYMENT_INDEXES.length, currentPricingVersion: state?.currentVersion || null };
 };

@@ -49,10 +49,10 @@ export const registerSchema = Joi.object({
     }),
 
   role: Joi.string()
-    .valid('Patient', 'Volunteer')
+    .valid('Patient')
     .required()
     .messages({
-      'any.only': 'Role must be Patient or Volunteer',
+      'any.only': 'Role must be Patient',
       'any.required': 'Role is required',
     }),
 

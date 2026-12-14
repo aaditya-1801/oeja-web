@@ -31,9 +31,22 @@ export const REKHA_VISIT_STATUSES = Object.freeze([
   'in_progress',
   'test_done',
   'leaving',
+  'pending_closure_confirmation',
+  'closure_disputed',
   'service_ended',
   'completed',
   'closed',
+]);
+
+export const REKHA_CLOSURE_AUTO_CONFIRM_MS = 24 * 60 * 60 * 1000;
+export const REKHA_CLOSURE_REMINDER_1_MS = 15 * 60 * 1000;
+export const REKHA_CLOSURE_REMINDER_2_MS = 2 * 60 * 60 * 1000;
+
+export const REKHA_AGE_BRACKETS = Object.freeze([
+  { id: '18-25', label: '18–25 yrs', min: 18, max: 25 },
+  { id: '26-35', label: '26–35 yrs', min: 26, max: 35 },
+  { id: '36-50', label: '36–50 yrs', min: 36, max: 50 },
+  { id: '50+', label: '50+ yrs', min: 50, max: 80 },
 ]);
 
 export const REKHA_BLUEPRINT_TIMELINE = Object.freeze([
@@ -60,8 +73,9 @@ export const REKHA_DEFAULT_HOURLY_CONFIG = Object.freeze({
   graceMinutesTwoToSixHours: 10,   // 2 to 6 hrs: 10 min free
   graceMinutesOverSixHours: 20,    // > 6 hrs: 20 min free
   extraBlockMinutes: 30,           // Half-hour blocks; any fraction counts as full block
-  prepayThresholdHours: 3,         // > 3 hrs requires 3 hrs prepaid upfront
-  prepayHoursOverThreshold: 3,
+  rateDiscountThresholdHours: 3,   // > 3 hrs unlocks the discounted hourly rate from hour zero
+  prepayThresholdHours: 2,         // 1-2 hrs upfront booking deposit; extra hours paid at End Job
+  prepayHoursOverThreshold: 2,     // Cap upfront deposit at 2 hours (1h booking -> 1h, >=2h -> 2h)
   tripProtectionFeePaise: 1500,    // ₹15 transparent insurance fee paid by family
   platformFeeBps: 1500,            // 15% draft platform fee
   defaultLockLeadMinutes: 120,     // 2 hours before scheduled start

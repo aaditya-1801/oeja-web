@@ -93,7 +93,7 @@ const BookAppointment = () => {
   };
 
   if (loading) return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <div className="relative flex-1 overflow-hidden flex items-center justify-center">
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
@@ -104,14 +104,14 @@ const BookAppointment = () => {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <div className="relative flex-1 overflow-hidden">
         {/* Same layered blue background treatment as Doctor / Partner dashboards */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-8">
+        <div className="relative p-4 sm:p-6 lg:p-8">
           <div className="max-w-3xl mx-auto">
 
             <div className="mb-8">
@@ -139,7 +139,7 @@ const BookAppointment = () => {
 
             <form
               onSubmit={handleSubmit}
-              className="bg-white/86 backdrop-blur border rounded-2xl p-8 space-y-8"
+              className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8"
               style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
             >
               

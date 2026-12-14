@@ -26,30 +26,45 @@ export function createAuthModule(env = process.env) {
     }
 
 
+    const isProduction = env.NODE_ENV === 'production' || env.APP_ENV === 'production';
+
     const redis = new Redis(env.REDIS_URL, {
         enableOfflineQueue: false, 
         maxRetriesPerRequest: 1, 
         connectTimeout: 3000,
         commandTimeout: 3000, 
-        retryStrategy: times => Math.min(times * 200, 3000),
+        retryStrategy: times => isProduction
+            ? Math.min(times * 200, 3000)
+            : Math.min(times * 500, 30_000),
     });
 
     let redisWarned = false;
+    redis.on('ready', () => {
+        redisWarned = false;
+    });
     redis.on(
         'error', 
         error => {
-            if (!redisWarned || env.NODE_ENV === 'production') {
+            if (!redisWarned || isProduction) {
                 redisWarned = true;
-                logger.error(
-                    'Auth Redis error', { 
-                        errorName: error.name, 
-                        code: error.code 
-                    }
-                );
+                if (isProduction) {
+                    logger.error(
+                        'Auth Redis error', { 
+                            errorName: error.name, 
+                            code: error.code 
+                        }
+                    );
+                } else {
+                    logger.warn(
+                        'Auth Redis unavailable in development mode — using in-memory dev store until Redis reconnects', { 
+                            errorName: error.name, 
+                            code: error.code 
+                        }
+                    );
+                }
             }
         }
     );
-    const isProduction = env.NODE_ENV === 'production' || env.APP_ENV === 'production';
     const authRedis = isProduction ? redis : createDevResilientRedis(redis);
 
     const otpStore = new OtpStore(

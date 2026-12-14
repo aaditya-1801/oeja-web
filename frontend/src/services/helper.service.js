@@ -10,6 +10,8 @@ export const getMyHelperEarnings = () => api.get('/rekha/helpers/me/earnings');
 export const getAvailableRekhaAssignments = () => api.get('/rekha/helpers/jobs');
 export const getMyRekhaAssignments = () => api.get('/rekha/helpers/assignments');
 export const acceptRekhaAssignment = (bookingId) => api.post(`/rekha/helpers/jobs/${bookingId}/accept`);
+export const startRekhaJob = (bookingId, payload = {}) => api.post(`/rekha/helpers/jobs/${bookingId}/start-job`, payload);
+export const endRekhaJob = (bookingId) => api.post(`/rekha/helpers/jobs/${bookingId}/end-job`);
 export const declineRekhaAssignment = (bookingId) => api.post(`/rekha/helpers/jobs/${bookingId}/decline`);
 export const cancelAcceptedRekhaAssignment = (bookingId, reason = '') => api.post(`/rekha/helpers/jobs/${bookingId}/cancel-accepted`, { reason });
 export const verifyRekhaMeetingCode = (bookingId, code) => api.post(`/rekha/helpers/jobs/${bookingId}/meeting-code`, { code });

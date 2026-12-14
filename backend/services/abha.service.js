@@ -34,13 +34,120 @@ export class AbhaError extends Error {
   }
 }
 
-const redis = new Redis(process.env.REDIS_URL, {
-  enableOfflineQueue: false,
-  maxRetriesPerRequest: 1,
-  connectTimeout: 3000,
-  commandTimeout: 3000,
-});
-redis.on('error', (error) => logger.warn('ABHA Redis error', { errorName: error.name, message: error.message }));
+export function createAbhaRedisClient(env = process.env, RedisCtor = Redis, loggerImpl = logger) {
+  const isProduction = env.NODE_ENV === 'production' || env.APP_ENV === 'production';
+
+  const realRedis = new RedisCtor(env.REDIS_URL, {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 3000,
+    commandTimeout: 3000,
+    retryStrategy: (times) => (isProduction
+      ? Math.min(times * 200, 3000)
+      : Math.min(times * 500, 30_000)),
+  });
+
+  let redisWarned = false;
+  realRedis.on('ready', () => {
+    redisWarned = false;
+  });
+  realRedis.on('error', (error) => {
+    if (!redisWarned || isProduction) {
+      redisWarned = true;
+      loggerImpl.warn('ABHA Redis error', {
+        errorName: error.name,
+        message: error.message,
+        ...(isProduction ? {} : { fallback: 'using in-memory dev store while Redis is offline' }),
+      });
+    }
+  });
+
+  if (isProduction) {
+    return realRedis;
+  }
+
+  // Development-only resilient fallback: uses real Redis whenever connected,
+  // and falls back to an in-memory TTL store when local Redis is not running.
+  const store = new Map(); // key -> { value: string, expiresAt: number | null }
+  let fallbackWarned = false;
+
+  const isRealReady = () => realRedis && realRedis.status === 'ready';
+  const warnFallbackOnce = () => {
+    if (!fallbackWarned) {
+      fallbackWarned = true;
+      loggerImpl.warn(
+        'ABHA Redis unavailable in development mode — using in-memory dev transaction store. Production strictly requires Redis.'
+      );
+    }
+  };
+
+  const getEntry = (key) => {
+    const entry = store.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt !== null && entry.expiresAt <= Date.now()) {
+      store.delete(key);
+      return null;
+    }
+    return entry;
+  };
+
+  return {
+    get status() {
+      return isRealReady() ? realRedis.status : 'ready';
+    },
+    async get(key) {
+      if (isRealReady()) return realRedis.get(key);
+      warnFallbackOnce();
+      const entry = getEntry(key);
+      return entry ? entry.value : null;
+    },
+    async set(key, value, mode, duration) {
+      if (isRealReady()) {
+        if (mode === 'EX') return realRedis.set(key, value, 'EX', duration);
+        if (mode === 'KEEPTTL') return realRedis.set(key, value, 'KEEPTTL');
+        return realRedis.set(key, value);
+      }
+      warnFallbackOnce();
+      let expiresAt = null;
+      if (mode === 'EX' && duration !== undefined) {
+        expiresAt = Date.now() + Number(duration) * 1000;
+      } else if (mode === 'KEEPTTL') {
+        const existing = getEntry(key);
+        expiresAt = existing ? existing.expiresAt : null;
+      }
+      store.set(key, { value: String(value), expiresAt });
+      return 'OK';
+    },
+    async del(...keys) {
+      if (isRealReady()) return realRedis.del(...keys);
+      warnFallbackOnce();
+      let deleted = 0;
+      for (const key of keys) {
+        if (store.delete(key)) deleted += 1;
+      }
+      return deleted;
+    },
+    disconnect() {
+      store.clear();
+      return realRedis?.disconnect?.();
+    },
+  };
+}
+
+let abhaRedisInstance = null;
+const getAbhaRedis = () => {
+  if (!abhaRedisInstance) {
+    abhaRedisInstance = createAbhaRedisClient();
+  }
+  return abhaRedisInstance;
+};
+
+export const disconnectAbhaRedis = () => {
+  if (!abhaRedisInstance) return;
+  const instance = abhaRedisInstance;
+  abhaRedisInstance = null;
+  return instance.disconnect?.();
+};
 
 const txnKey = (userId) => `abha:m1:txn:${userId}`;
 const sha256 = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
@@ -145,7 +252,7 @@ export const initAbhaVerification = async (req) => {
       yearOfBirth: birthYearIST(patient.dateOfBirth),
     };
   }
-  await withRedis(() => redis.set(txnKey(userId), JSON.stringify(txn), 'EX', TXN_TTL_SECONDS));
+  await withRedis(() => getAbhaRedis().set(txnKey(userId), JSON.stringify(txn), 'EX', TXN_TTL_SECONDS));
 
   const masked = loginHint === 'abha-number' ? maskAbhaNumber(abhaId) : maskAbhaAddress(abhaId);
   await audit(req, 'ABHA_OTP_REQUESTED', patient._id, `ABHA OTP requested for ${masked} via ${otpChannel}.`);
@@ -166,12 +273,12 @@ export const confirmAbhaVerification = async (req) => {
   const userId = req.user._id;
   const key = txnKey(userId);
 
-  const raw = await withRedis(() => redis.get(key));
+  const raw = await withRedis(() => getAbhaRedis().get(key));
   if (!raw) throw new AbhaError(410, 'ABHA_TXN_EXPIRED', 'Your OTP session has expired. Please request a new OTP.');
   const txn = JSON.parse(raw);
 
   if (txn.attempts >= MAX_OTP_ATTEMPTS) {
-    await withRedis(() => redis.del(key));
+    await withRedis(() => getAbhaRedis().del(key));
     throw new AbhaError(429, 'ABHA_OTP_LOCKED', 'Too many incorrect OTPs. Please request a new OTP.');
   }
 
@@ -183,14 +290,14 @@ export const confirmAbhaVerification = async (req) => {
   } catch (error) {
     if (error instanceof AbdmError && error.code === 'ABHA_OTP_INVALID') {
       txn.attempts += 1;
-      await withRedis(() => redis.set(key, JSON.stringify(txn), 'KEEPTTL'));
+      await withRedis(() => getAbhaRedis().set(key, JSON.stringify(txn), 'KEEPTTL'));
       const left = MAX_OTP_ATTEMPTS - txn.attempts;
       throw new AbhaError(400, 'ABHA_OTP_INVALID', `OTP is incorrect or has expired. ${left} attempt(s) left.`);
     }
     throw error;
   }
   // OTP consumed: the transaction cannot be reused, whatever happens next.
-  await withRedis(() => redis.del(key));
+  await withRedis(() => getAbhaRedis().del(key));
 
   const abhaNumber = formatAbhaNumber(profile.abhaNumber) || undefined;
   const abhaAddress = normalizeAbhaAddress(profile.abhaAddress) || undefined;

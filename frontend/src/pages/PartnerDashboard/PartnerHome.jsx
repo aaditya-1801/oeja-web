@@ -67,7 +67,7 @@ const PartnerHome = () => {
   };
 
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
       <Sidebar />
 
       <div className="relative flex-1 overflow-hidden">
@@ -157,7 +157,7 @@ const PartnerHome = () => {
                           {statsLoading ? '...' : value}
                         </span>
                       ) : (
-                        <p className={`mt-4 text-5xl font-black leading-none ${card.valueClass}`}>{statsLoading ? '...' : value}</p>
+                        <p className={`mt-4 text-3xl sm:text-4xl lg:text-5xl font-black leading-none ${card.valueClass}`}>{statsLoading ? '...' : value}</p>
                       )}
                     </div>
                     <div className={`flex h-12 w-12 items-center justify-center ${card.badgeClass}`} style={{ borderRadius: 8 }}>

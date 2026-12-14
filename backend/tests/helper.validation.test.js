@@ -36,7 +36,7 @@ test('Helper registration rejects invalid email, weak password, and malformed ph
   assert.ok(error.details.length >= 3);
 });
 
-test('shared registration cannot self-select Helper or replace Volunteer registration', () => {
+test('shared registration only allows Patient and rejects Helper, Volunteer, and privileged roles', () => {
   const { error } = registerSchema.validate({
     firstName: 'Riya',
     lastName: 'Shah',
@@ -47,9 +47,9 @@ test('shared registration cannot self-select Helper or replace Volunteer registr
   });
 
   assert.ok(error);
-  assert.match(error.message, /Patient or Volunteer/);
+  assert.match(error.message, /Role must be Patient/);
 
-  for (const role of ['Admin', 'Doctor', 'Partner']) {
+  for (const role of ['Admin', 'Doctor', 'Partner', 'Volunteer']) {
     const escalation = registerSchema.validate({
       firstName: 'Riya', lastName: 'Shah', email: 'riya@example.com',
       password: 'strong-pass-123', phone: '9876543210', role,
@@ -62,6 +62,25 @@ test('shared registration cannot self-select Helper or replace Volunteer registr
     password: 'strong-pass-123', phone: '9876543210', role: 'Admin',
   });
   assert.ok(helperRoleOverride.error, 'dedicated Helper registration must reject role overrides');
+});
+
+test('Helper registration accepts full profile fields including empty optional strings', () => {
+  const { error, value } = helperRegistrationSchema.validate({
+    firstName: 'Riya',
+    lastName: 'Shah',
+    email: 'RIYA@example.com',
+    password: 'strong-pass-123',
+    phone: '9876543210',
+    gender: 'Female',
+    locality: '',
+    city: '',
+    privateAddress: '',
+    languages: '',
+    skills: '',
+    requestedServices: '',
+  });
+  assert.equal(error, undefined);
+  assert.equal(value.email, 'riya@example.com');
 });
 
 test('Helper rejection requires a non-empty bounded reason', () => {

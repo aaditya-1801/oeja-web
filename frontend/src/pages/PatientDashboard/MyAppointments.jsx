@@ -66,7 +66,7 @@ const MyAppointments = () => {
   };
 
   if (loading) return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <div className="relative flex-1 overflow-hidden flex flex-col items-center justify-center">
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
@@ -80,7 +80,7 @@ const MyAppointments = () => {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
 
       <div className="relative flex-1 overflow-hidden">
@@ -88,15 +88,15 @@ const MyAppointments = () => {
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-8 overflow-y-auto">
+        <div className="relative p-4 sm:p-6 lg:p-8 overflow-y-auto">
           <div className="max-w-5xl mx-auto">
 
             <div className="mb-8">
-              <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">
-                My <span className="text-3xl font-bold text-[#07112e]">Appointments</span>
+              <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl sm:text-4xl font-bold text-[#07112e]">
+                My Appointments
               </h1>
-              <p className="mt-1.5 text-[#49617f] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
-                View and manage your upcoming and past consultations.
+              <p className="mt-1.5 text-[#475b75] text-sm" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+                View and manage your upcoming and past doctor consultations.
               </p>
             </div>
 

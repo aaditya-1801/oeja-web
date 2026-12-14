@@ -4,7 +4,7 @@ import { useDispatch } from 'react-redux';
 import { setCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import Footer from '../../components/common/Footer';
-import { User, UserRound, Users, Building2, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
+import { User, UserRound, HeartHandshake, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
 
 const Register = () => {
   const [role, setRole] = useState('Patient');
@@ -26,7 +26,7 @@ const Register = () => {
       const user = response.data.user ? response.data.user : response.data;
       dispatch(setCredentials({ user, token, refreshToken: response.data.refreshToken }));
       localStorage.setItem('token', token);
-      navigate(user.role === 'Volunteer' ? '/volunteer/dashboard' : '/patient/dashboard');
+      navigate('/patient/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create account. Ensure all fields are filled.');
     } finally {
@@ -35,10 +35,9 @@ const Register = () => {
   };
 
   const roleOptions = [
-    { id: 'Patient',   icon: <User size={20} />,      label: 'Patient' },
-    { id: 'Doctor',    icon: <UserRound size={20} />,  label: 'Doctor' },
-    { id: 'Partner',   icon: <Building2 size={20} />,  label: 'Partner' },
-    { id: 'Volunteer', icon: <Users size={20} />,      label: 'Volunteer' },
+    { id: 'Patient', icon: <User size={20} />, label: 'Patient' },
+    { id: 'Doctor', icon: <UserRound size={20} />, label: 'Doctor' },
+    { id: 'Helper', icon: <HeartHandshake size={20} />, label: 'Rekha Helper' },
   ];
 
   return (
@@ -119,24 +118,36 @@ const Register = () => {
           transition: all .2s;
         }
         .back-home-btn:hover { border-color: #0047ab; color: #0047ab; background: #edf4ff; }
+        .reg-roles-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .reg-grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+        @media (min-width: 540px) {
+          .reg-roles-grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+          .reg-grid-2 { grid-template-columns: 1fr 1fr; }
+        }
         @keyframes spin { to { transform: rotate(360deg); } }
         .spin { animation: spin .8s linear infinite; }
       `}</style>
 
-      <div className="reg-wrap" style={{ fontFamily: "'DM Sans', sans-serif", background: '#edf2f7', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div className="reg-wrap oeja-grid-surface" style={{ fontFamily: "'DM Sans', sans-serif", minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
 
-        {/* Back to Home — top right */}
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: '#fff', borderBottom: '1px solid #e2eaf3', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 32px', height: 64 }}>
-  <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: "'DM Sans', sans-serif", fontSize: '.82rem', fontWeight: 600, color: '#4a5568', textDecoration: 'none' }}>
-    <ChevronLeft size={15} /> Back to Home
-  </Link>
-</div>
+        {/* Header */}
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(10px)', borderBottom: '1px solid #d5e2f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', height: 68 }}>
+          <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
+            <img src="/logo.png" alt="Oeja Swasthsetu" style={{ width: 34, height: 34, objectFit: 'contain' }} />
+            <span style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '1.45rem', fontWeight: 800, color: '#0047ab' }}>
+              Oeja Swasthsetu
+            </span>
+          </Link>
+          <Link to="/" className="back-home-btn">
+            <ChevronLeft size={15} /> Back to Home
+          </Link>
+        </div>
 
-        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '100px 24px 60px', position: 'relative' }}>
+        <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '88px 16px 48px', position: 'relative' }}>
           <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(0,71,171,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,71,171,.025) 1px,transparent 1px)', backgroundSize: '52px 52px' }} />
 
           <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 640 }}>
-            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: '48px 44px' }}>
+            <div style={{ background: '#fff', borderRadius: 24, border: '1px solid #d4e2ef', boxShadow: '0 24px 80px rgba(10,22,40,.09)', padding: 'clamp(22px, 5vw, 44px)' }}>
 
               <div style={{ textAlign: 'center', marginBottom: 36 }}>
                 <span style={{ fontSize: '.65rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase', color: '#0d9488', display: 'block', marginBottom: 12 }}>
@@ -163,7 +174,7 @@ const Register = () => {
                   <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 12 }}>
                     I am registering as
                   </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+                  <div className="reg-roles-grid">
                     {roleOptions.map((opt) => (
                       <button
                         key={opt.id}
@@ -171,7 +182,7 @@ const Register = () => {
                         className={`reg-role-btn${role === opt.id ? ' active' : ''}`}
                         onClick={() => {
                           if (opt.id === 'Doctor') navigate('/register-doctor');
-                          else if (opt.id === 'Partner') navigate('/register-partner');
+                          else if (opt.id === 'Helper') navigate('/register-helper');
                           else setRole(opt.id);
                         }}
                       >
@@ -182,7 +193,7 @@ const Register = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div className="reg-grid-2">
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>First Name</label>
                     <input name="firstName" required placeholder="First Name" className="reg-input" onChange={handleChange} />
@@ -193,7 +204,7 @@ const Register = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div className="reg-grid-2">
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Email Address</label>
                     <input name="email" type="email" required placeholder="Email Address" className="reg-input" onChange={handleChange} />
@@ -204,7 +215,7 @@ const Register = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div className="reg-grid-2">
                   <div>
                     <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Date of Birth</label>
                     <input name="dateOfBirth" type="date" required className="reg-input" onChange={handleChange} />

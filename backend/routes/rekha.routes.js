@@ -23,28 +23,58 @@ import { estimateRekhaBookingPrice, getPublicRekhaPricing } from '../controllers
 import { requirePaymentInfrastructureReady } from '../middleware/paymentReadiness.middleware.js';
 import { createRekhaPaymentOrder, getRekhaPaymentStatus, verifyRekhaPayment } from '../controllers/rekhaPayment.controller.js';
 import { discoverAvailableRekhaWorkers } from '../controllers/helper.controller.js';
+import { readLocalPrivateDocumentByToken } from '../services/privateObjectStorage.service.js';
 import {
   chooseShiftReplacement,
+  closeBookingChat,
+  confirmDevRekhaBookingPayment,
+  confirmRekhaJobClosure,
   createRekhaComplaint,
+  disputeRekhaJobClosure,
   fileRekhaInsuranceClaim,
   finishShiftHandover,
   getBookingChat,
+  getBookingChatFileUrl,
   getBookingTimeline,
   handleQrPaymentAction,
   listBookingShifts,
   postBookingChat,
   raiseRekhaEmergency,
   requestMaskedCall,
+  saveBookingChatFileToVault,
   settleFinalBillBalance,
+  streamBookingCallRecording,
   submitRekhaRating,
   syncBookingReportsToAbha,
+  uploadBookingCallRecording,
+  uploadBookingChatFile,
   uploadRekhaVisitPhotoToVault,
 } from '../controllers/rekhaOperations.controller.js';
+import { MAX_CALL_RECORDING_BYTES } from '../services/rekhaCallRecording.service.js';
 
 const router = express.Router();
+
+// Dev-only signed private KYC document endpoint (used only when REKHA_STORAGE_MODE=local in non-production)
+router.get('/private-documents/:token', async (req, res) => {
+  try {
+    const { buffer, contentType, key } = await readLocalPrivateDocumentByToken(req.params.token);
+    const filename = key.split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || 'document';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(buffer);
+  } catch (error) {
+    return res.status(error.status || 403).json({ message: error.message || 'Unable to load private document.' });
+  }
+});
 const rekhaPhotoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: VAULT_MAX_FILE_SIZE_BYTES },
+});
+const rekhaCallAudioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_CALL_RECORDING_BYTES },
 });
 
 // Public pricing & upfront hourly price estimator
@@ -60,8 +90,16 @@ const requireActivePatient = (req, res, next) => {
 router.get('/bookings/:bookingId/timeline', protect, authorizeRoles('Patient', 'Helper', 'Admin'), getBookingTimeline);
 router.get('/bookings/:bookingId/chat', protect, authorizeRoles('Patient', 'Helper', 'Admin'), getBookingChat);
 router.post('/bookings/:bookingId/chat', protect, authorizeRoles('Patient', 'Helper', 'Admin'), postBookingChat);
+router.post('/bookings/:bookingId/chat/upload', protect, authorizeRoles('Patient', 'Helper', 'Admin'), rekhaPhotoUpload.single('file'), uploadBookingChatFile);
+router.get('/bookings/:bookingId/chat/:messageId/file', protect, authorizeRoles('Patient', 'Helper', 'Admin'), getBookingChatFileUrl);
+router.post('/bookings/:bookingId/chat/:messageId/save-to-vault', protect, authorizeRoles('Patient', 'Admin'), saveBookingChatFileToVault);
+router.post('/bookings/:bookingId/chat/close', protect, authorizeRoles('Patient', 'Helper', 'Admin'), closeBookingChat);
 router.post('/bookings/:bookingId/chat/:messageId/qr-action', protect, authorizeRoles('Patient', 'Helper', 'Admin'), handleQrPaymentAction);
 router.post('/bookings/:bookingId/masked-call', protect, authorizeRoles('Patient', 'Helper', 'Admin'), requestMaskedCall);
+router.post('/bookings/:bookingId/calls/recording', protect, authorizeRoles('Patient', 'Helper', 'Admin'), rekhaCallAudioUpload.single('audio'), uploadBookingCallRecording);
+router.get('/bookings/:bookingId/calls/:messageId/audio', protect, authorizeRoles('Patient', 'Helper', 'Admin'), streamBookingCallRecording);
+router.post('/bookings/:bookingId/confirm-closure', protect, authorizeRoles('Patient', 'Admin'), confirmRekhaJobClosure);
+router.post('/bookings/:bookingId/dispute-closure', protect, authorizeRoles('Patient'), disputeRekhaJobClosure);
 router.get('/bookings/:bookingId/shifts', protect, authorizeRoles('Patient', 'Helper', 'Admin'), listBookingShifts);
 router.post('/bookings/:bookingId/shifts/handover', protect, authorizeRoles('Patient', 'Helper', 'Admin'), finishShiftHandover);
 router.post('/bookings/:bookingId/emergency', protect, authorizeRoles('Patient', 'Helper'), raiseRekhaEmergency);
@@ -100,6 +138,7 @@ router.post('/bookings', validateRequest(createRekhaBookingSchema), createRekhaB
 router.post('/bookings/:bookingId/payment-orders', requirePaymentInfrastructureReady, createRekhaPaymentOrder);
 router.post('/bookings/:bookingId/payments/verify', requirePaymentInfrastructureReady, verifyRekhaPayment);
 router.get('/bookings/:bookingId/payment-status', requirePaymentInfrastructureReady, getRekhaPaymentStatus);
+router.post('/bookings/:bookingId/confirm-dev-payment', confirmDevRekhaBookingPayment);
 router.post('/bookings/:bookingId/settle-balance', settleFinalBillBalance);
 router.post('/bookings/:bookingId/sync-abha', syncBookingReportsToAbha);
 router.post('/bookings/:bookingId/shifts/replacement', chooseShiftReplacement);

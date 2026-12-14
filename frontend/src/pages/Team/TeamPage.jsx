@@ -89,7 +89,7 @@ const TEAM = [
       {
         photo: '/assets/team/saurabh-raghav.jpg',
         initials: 'SR',
-        name: 'Mr.Saurabh Raghav',
+        name: 'Mr. Saurabh Raghav',
         role: 'FINANCE & MANAGEMENT',
         desc: "Manages financial planning, resource allocation, and organizational operations. Ensures sustainable growth while maintaining fiscal responsibility. Oversees investor relations and strategic partnerships for scaling Oeja's impact across India.",
         gradient: 'linear-gradient(135deg, #c9a84c, #dfc06e)',
@@ -112,7 +112,7 @@ const TEAM = [
         initials: 'AY',
         name: 'Ms. Anjali Yadav',
         role: 'DATABASE ENGINEER',
-        desc: 'Designing and maintaining robust database systems for health records and patient data. Ensures data integrity, security, and optimal performance. Implements HIPAA-compliant storage solutions for sensitive health information.',
+        desc: 'Designing and maintaining robust database systems for health records and patient data. Ensures data integrity, security, and optimal performance with DPDP-aligned storage architecture for sensitive health information.',
         gradient: 'linear-gradient(135deg, #ec4899, #f472b6)',
       },
       {
@@ -253,10 +253,10 @@ const TeamPage = () => {
 
       {/* Hero */}
       <section style={{
-        minHeight: '50vh',
+        minHeight: '38vh',
         display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
-        padding: '130px 6vw 80px',
-        background: '#07112e', textAlign: 'center',
+        padding: 'clamp(48px, 8vw, 88px) 6vw 64px',
+        background: 'linear-gradient(135deg, #07112e 0%, #0e2255 60%, #162d6e 100%)', textAlign: 'center',
         position: 'relative', overflow: 'hidden',
       }}>
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: 'linear-gradient(rgba(93,160,208,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(93,160,208,0.04) 1px,transparent 1px)', backgroundSize: '48px 48px' }} />
@@ -309,15 +309,19 @@ const TeamPage = () => {
               <div style={{ width: 60, height: 2, background: '#c2d6ec', borderRadius: 2 }} />
             </div>
 
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: members.length === 1
-    ? '1fr'           // single card — centered, not full width
-    : members.length === 2
-    ? 'repeat(2, minmax(0, 1fr))'      // exactly 2 columns
-    : 'repeat(3, minmax(0, 1fr))',     // exactly 3 columns
-  gap: 28,
-            }}>
+            <div
+              className={
+                members.length === 1
+                  ? 'team-grid-1'
+                  : members.length === 2
+                  ? 'team-grid-2'
+                  : 'team-grid-3'
+              }
+              style={{
+                display: 'grid',
+                gap: 24,
+              }}
+            >
               {members.map(m => <MemberCard key={m.name} m={m} />)}
             </div>
           </div>
@@ -327,6 +331,16 @@ const TeamPage = () => {
 
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap');
+        .team-grid-1 { grid-template-columns: 1fr; }
+        .team-grid-2 { grid-template-columns: 1fr; }
+        .team-grid-3 { grid-template-columns: 1fr; }
+        @media (min-width: 640px) {
+          .team-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .team-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 1024px) {
+          .team-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
         @keyframes fadeUp { from { opacity:0; transform:translateY(22px); } to { opacity:1; transform:translateY(0); } }
         @keyframes pulseGlow { 0%,100% { box-shadow:0 0 0 0 rgba(20,184,166,0.6); } 50% { box-shadow:0 0 0 6px rgba(20,184,166,0); } }
       `}</style>

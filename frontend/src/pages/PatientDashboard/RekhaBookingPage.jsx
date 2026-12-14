@@ -1,481 +1,637 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Award,
-  CalendarDays,
+  AlertCircle,
+  ArrowRight,
+  BadgeCheck,
+  Building2,
+  Calendar,
+  CheckCircle2,
   Clock,
+  Filter,
+  Info,
+  Loader2,
   MapPin,
-  RefreshCw,
   ShieldCheck,
+  Sparkles,
   Star,
-  UserCheck,
+  User,
+  Users,
 } from 'lucide-react';
+import Sidebar from '../../components/common/Sidebar';
 import {
   createRekhaBooking,
   discoverRekhaWorkers,
   estimateRekhaPricing,
   getBookablePatients,
-  getPatientFamilyAccess,
-  getPublicRekhaPricing,
-  getRekhaHospitals,
-  getRekhaSlots,
-  grantPatientFamilyAccess,
-  revokePatientFamilyAccess,
 } from '../../services/rekha.service';
-import Sidebar from '../../components/common/Sidebar';
 
-const today = new Date().toLocaleDateString('en-CA');
-const dateInTimeZone = (timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-const rupees = (paise) => Number.isSafeInteger(paise) ? `₹${(paise / 100).toFixed(2)}` : '—';
-
-const SERVICE_OPTIONS = [
-  { code: 'hospital_visit', title: 'Core Hospital Visit', subtitle: 'Pickup, OPD registration, queues, tests, reports & safe drop home' },
-  { code: 'report_pickup', title: 'Report Collection & Drop', subtitle: 'Patient not present · Requires family signed authorisation & ID in app' },
-  { code: 'park_walk', title: 'Park Walk (Approved Add-on)', subtitle: 'Assisted outdoor walk with police-verified companion' },
+const HOUR_OPTIONS = [1, 2, 3, 4, 6, 8];
+const AGE_BRACKETS = [
+  { id: '', label: 'Any Age', min: null, max: null },
+  { id: '18-25', label: '18–25 yrs', min: 18, max: 25 },
+  { id: '26-35', label: '26–35 yrs', min: 26, max: 35 },
+  { id: '36-50', label: '36–50 yrs', min: 36, max: 50 },
+  { id: '50+', label: '50+ yrs', min: 50, max: 80 },
 ];
+
+const todayIso = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const defaultStartTime = () => {
+  const next = new Date(Date.now() + 60 * 60_000);
+  const h = String(next.getHours()).padStart(2, '0');
+  const m = next.getMinutes() < 30 ? '00' : '30';
+  return `${h}:${m}`;
+};
+
+const rupees = (paise) => (Number.isSafeInteger(paise) ? `₹${(paise / 100).toFixed(2)}` : '—');
 
 export default function RekhaBookingPage() {
   const navigate = useNavigate();
-  const [hospitals, setHospitals] = useState([]);
-  const [pricing, setPricing] = useState(null);
   const [patients, setPatients] = useState([]);
-  const [workers, setWorkers] = useState([]);
   const [patientId, setPatientId] = useState('');
-  const [serviceType, setServiceType] = useState('hospital_visit');
-  const [bookingMode, setBookingMode] = useState('scheduled');
-  const [hospitalId, setHospitalId] = useState('');
-  const [hospitalSearch, setHospitalSearch] = useState('');
-  const [department, setDepartment] = useState('');
-  const [duration, setDuration] = useState('');
-  const [expectedHours, setExpectedHours] = useState(3);
-  const [slotTime, setSlotTime] = useState('09:30');
-  const [date, setDate] = useState(today);
-  const [slots, setSlots] = useState([]);
-  const [selectedSlot, setSelectedSlot] = useState(null);
-  const [selectedHelperId, setSelectedHelperId] = useState('');
-  const [pickupAddress, setPickupAddress] = useState('');
-  const [dropAddress, setDropAddress] = useState('');
-  const [preferredTravelMode, setPreferredTravelMode] = useState('cab');
-  const [signedAuthNote, setSignedAuthNote] = useState('');
-  const [signedAuthUrl, setSignedAuthUrl] = useState('');
-  const [idDocUrl, setIdDocUrl] = useState('');
-  const [hourlyEstimate, setHourlyEstimate] = useState(null);
-  const bookingAttempt = useRef({ fingerprint: '', key: '' });
+  const [hospitalName, setHospitalName] = useState('');
+  const [pickupLocality, setPickupLocality] = useState('');
+  const [date, setDate] = useState(todayIso);
+  const [slotStart, setSlotStart] = useState(defaultStartTime);
+  const [expectedHours, setExpectedHours] = useState(2);
   const [notes, setNotes] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  const [familyEmail, setFamilyEmail] = useState('');
-  const [canBook, setCanBook] = useState(true);
-  const [canTrack, setCanTrack] = useState(true);
-  const [familyAccess, setFamilyAccess] = useState([]);
+  const [chatAuditConsent, setChatAuditConsent] = useState(false);
 
-  const hospital = useMemo(() => hospitals.find((item) => item._id === hospitalId), [hospitals, hospitalId]);
-  const hospitalToday = hospital ? dateInTimeZone(hospital.timeZone) : today;
-  const filteredHospitals = useMemo(
-    () => hospitals.filter((item) => `${item.name} ${item.address?.city} ${item.address?.state}`.toLowerCase().includes(hospitalSearch.toLowerCase())),
-    [hospitals, hospitalSearch],
-  );
-  const departments = hospital?.departments?.filter((item) => item.enabled) || [];
-  const durations = hospital?.bookingConfig?.visitDurations || [];
-  const isHourlyMode = duration === 'hourly';
+  // Pre-booking Helper Filter & Chooser state
+  const [filterGender, setFilterGender] = useState('');
+  const [filterAgeBracket, setFilterAgeBracket] = useState('');
+  const [filterLocation, setFilterLocation] = useState('');
+  const [workers, setWorkers] = useState([]);
+  const [fallbackWorkers, setFallbackWorkers] = useState([]);
+  const [filterMatched, setFilterMatched] = useState(true);
+  const [hasActiveFilters, setHasActiveFilters] = useState(false);
+  const [workersLoading, setWorkersLoading] = useState(false);
+  const [selectedHelperId, setSelectedHelperId] = useState('');
+  const [selectedIsFallback, setSelectedIsFallback] = useState(false);
+
+  const [quote, setQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    Promise.all([getRekhaHospitals(), getBookablePatients(), getPatientFamilyAccess(), getPublicRekhaPricing()])
-      .then(([hospitalResult, patientResult, accessResult, pricingResult]) => {
-        setHospitals(hospitalResult.data.hospitals || []);
-        setPatients(patientResult.data.patients || []);
-        setPatientId(patientResult.data.patients?.[0]?._id || '');
-        setFamilyAccess(accessResult.data.access || []);
-        setPricing(pricingResult.data.pricing || null);
+    getBookablePatients()
+      .then(({ data }) => {
+        const list = data.patients || [];
+        setPatients(list);
+        if (list[0]?._id) setPatientId(list[0]._id);
       })
-      .catch(() => setError('Could not load your patient profile and available hospitals. Please try again.'));
+      .catch(() => setError('Could not load your patient profile. Please refresh.'))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    if (typeof discoverRekhaWorkers !== 'function') return;
+    if (!date || !slotStart || !expectedHours) return;
     let active = true;
-    discoverRekhaWorkers({ serviceType, includeOffline: 'true' })
-      .then(({ data }) => { if (active) setWorkers(data.workers || []); })
-      .catch(() => { if (active) setWorkers([]); });
-    return () => { active = false; };
-  }, [serviceType]);
-
-  useEffect(() => {
-    if (!isHourlyMode || typeof estimateRekhaPricing !== 'function') { setHourlyEstimate(null); return; }
-    let active = true;
+    setQuoteLoading(true);
     estimateRekhaPricing({
       date,
-      slotStart: slotTime,
+      slotStart,
+      offsetMinutes: 330,
       expectedHours: Number(expectedHours),
-      serviceType,
+      serviceType: 'hospital_visit',
     })
-      .then(({ data }) => { if (active) setHourlyEstimate(data.estimate || null); })
-      .catch(() => { if (active) setHourlyEstimate(null); });
+      .then(({ data }) => {
+        if (active) setQuote(data.quote || null);
+      })
+      .catch(() => {
+        if (active) setQuote(null);
+      })
+      .finally(() => {
+        if (active) setQuoteLoading(false);
+      });
     return () => { active = false; };
-  }, [isHourlyMode, date, slotTime, expectedHours, serviceType]);
+  }, [date, slotStart, expectedHours]);
 
+  const activeAgeBracket = useMemo(
+    () => AGE_BRACKETS.find((b) => b.id === filterAgeBracket) || AGE_BRACKETS[0],
+    [filterAgeBracket],
+  );
+
+  // Fetch matching verified helpers whenever Age, Gender, or Location filters change
   useEffect(() => {
-    if (isHourlyMode || !hospitalId || !department || !duration || !date) { setSlots([]); return; }
     let active = true;
-    setSelectedSlot(null);
-    getRekhaSlots({ hospitalId, department, duration, date })
-      .then(({ data }) => { if (active) setSlots(data.slots || []); })
-      .catch((requestError) => { if (active) { setSlots([]); setError(requestError.response?.data?.message || 'Could not load available times.'); } });
-    return () => { active = false; };
-  }, [isHourlyMode, hospitalId, department, duration, date]);
+    const timer = window.setTimeout(() => {
+      setWorkersLoading(true);
+      const effectiveLocation = filterLocation.trim() || pickupLocality.trim();
+      discoverRekhaWorkers({
+        serviceType: 'hospital_visit',
+        gender: filterGender || undefined,
+        ageMin: activeAgeBracket.min ?? undefined,
+        ageMax: activeAgeBracket.max ?? undefined,
+        location: effectiveLocation || undefined,
+        includeOffline: 'false',
+      })
+        .then(({ data }) => {
+          if (!active) return;
+          const exact = data?.workers || [];
+          const fallback = data?.fallbackWorkers || [];
+          setWorkers(exact);
+          setFallbackWorkers(fallback);
+          setFilterMatched(data?.filterMatched !== false);
+          setHasActiveFilters(Boolean(data?.hasActiveFilters));
+          // Clear selected helper if no longer in visible exact or fallback list
+          const visibleIds = new Set([...exact, ...fallback].map((w) => String(w.id)));
+          setSelectedHelperId((prev) => (prev && !visibleIds.has(String(prev)) ? '' : prev));
+        })
+        .catch(() => {
+          if (!active) return;
+          setWorkers([]);
+          setFallbackWorkers([]);
+        })
+        .finally(() => {
+          if (active) setWorkersLoading(false);
+        });
+    }, 250);
 
-  const selectHospital = (value) => {
-    setHospitalId(value); setDepartment(''); setDuration(''); setSlots([]); setSelectedSlot(null); setError(''); setSuccess('');
-    const selectedHospital = hospitals.find((item) => item._id === value);
-    if (selectedHospital) setDate((current) => current < dateInTimeZone(selectedHospital.timeZone) ? dateInTimeZone(selectedHospital.timeZone) : current);
-  };
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [filterGender, activeAgeBracket, filterLocation, pickupLocality]);
 
-  const submit = async (event) => {
-    event.preventDefault();
-    setBusy(true); setError(''); setSuccess('');
+  const displayedWorkers = filterMatched ? workers : fallbackWorkers;
+  const chosenHelper = useMemo(
+    () => [...workers, ...fallbackWorkers].find((w) => String(w.id) === String(selectedHelperId)) || null,
+    [workers, fallbackWorkers, selectedHelperId],
+  );
+
+  const upfrontLabel = useMemo(() => {
+    const hrs = quote?.upfrontHours ?? Math.min(expectedHours, 2);
+    return `${hrs} ${hrs === 1 ? 'hour' : 'hours'} upfront deposit`;
+  }, [quote, expectedHours]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!patientId) return setError('Please select who this booking is for.');
+    if (!hospitalName.trim()) return setError('Please enter the hospital or clinic name.');
+    if (!pickupLocality.trim()) return setError('Please enter your pickup area / locality so nearby verified helpers can accept.');
+    if (!chatAuditConsent) return setError('Please accept the auditable chat consent checkbox to proceed.');
+
+    setSubmitting(true);
     try {
-      const payload = isHourlyMode
-        ? {
-            patientId,
-            ...(hospitalId ? { hospitalId } : {}),
-            department: department || 'General OPD',
-            duration: 'hourly',
-            expectedHours: Number(expectedHours),
-            date,
-            slotStart: slotTime,
-            offsetMinutes: 330,
-            serviceType,
-            bookingMode,
-            ...(selectedHelperId ? { selectedHelperId } : {}),
-            ...(pickupAddress ? { pickupAddress: { text: pickupAddress } } : {}),
-            ...(dropAddress ? { dropAddress: { text: dropAddress } } : {}),
-            preferredTravelMode,
-            ...(serviceType === 'report_pickup' ? { reportAuthorization: { signedAuthNote, signedAuthUrl, idDocUrl } } : {}),
-            notes,
-          }
-        : {
-            patientId,
-            hospitalId,
-            department,
-            duration,
-            date,
-            slotStart: selectedSlot.start,
-            offsetMinutes: selectedSlot.offsetMinutes,
-            ...(selectedHelperId ? { selectedHelperId } : {}),
-            notes,
-          };
-
-      const fingerprint = JSON.stringify(payload);
-      if (bookingAttempt.current.fingerprint !== fingerprint) {
-        bookingAttempt.current = { fingerprint, key: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}` };
+      const idempotencyKey = `rekha-v2-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const { data } = await createRekhaBooking(
+        {
+          patientId,
+          hospitalName: hospitalName.trim(),
+          department: 'General Visit',
+          date,
+          slotStart,
+          offsetMinutes: 330,
+          duration: 'hourly',
+          expectedHours: Number(expectedHours),
+          serviceType: 'hospital_visit',
+          bookingMode: 'scheduled',
+          pickupAddress: { locality: pickupLocality.trim(), text: '' },
+          selectedHelperId: selectedHelperId || undefined,
+          helperPreferences: {
+            ageMin: activeAgeBracket.min,
+            ageMax: activeAgeBracket.max,
+            gender: filterGender || '',
+            locality: (filterLocation.trim() || pickupLocality.trim()),
+            city: '',
+            usedFallback: selectedIsFallback || (!filterMatched && fallbackWorkers.length > 0),
+          },
+          chatAuditConsent: true,
+          notes: notes.trim(),
+        },
+        idempotencyKey,
+      );
+      if (data?.booking?._id) {
+        navigate(`/patient/rekha/bookings/${data.booking._id}`);
       }
-      let { data } = await createRekhaBooking(payload, bookingAttempt.current.key);
-      for (let attempt = 0; attempt < 5 && !data.booking?.expiresAt; attempt += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 500));
-        ({ data } = await createRekhaBooking(payload, bookingAttempt.current.key));
-      }
-      if (data.booking?.expiresAt) navigate(`/patient/rekha/bookings/${data.booking._id}`);
-      else setSuccess('Your booking hold is still being finalized. Retry this same selection shortly; a new booking will not be created.');
-    } catch (requestError) {
-      if (requestError.response?.status === 409) bookingAttempt.current = { fingerprint: '', key: '' };
-      setError(requestError.response?.data?.message || 'Booking could not be created. Refresh the available times and try again.');
-    } finally { setBusy(false); }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to create booking. Please check your details and try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
-
-  const grantAccess = async (event) => {
-    event.preventDefault(); setError(''); setSuccess('');
-    try {
-      await grantPatientFamilyAccess({ email: familyEmail, canBook, canTrack });
-      setFamilyEmail('');
-      const { data } = await getBookablePatients(); setPatients(data.patients || []);
-      const accessResult = await getPatientFamilyAccess(); setFamilyAccess(accessResult.data.access || []);
-      setSuccess('If this email belongs to another active Patient account, eligible access has been updated.');
-    } catch (requestError) { setError(requestError.response?.data?.message || 'Could not update family permissions.'); }
-  };
-
-  const revokeAccess = async (id) => {
-    try { await revokePatientFamilyAccess(id); const { data } = await getPatientFamilyAccess(); setFamilyAccess(data.access || []); }
-    catch { setError('Could not revoke family access.'); }
-  };
-
-  const canSubmit = isHourlyMode
-    ? Boolean(patientId && slotTime && expectedHours >= 1 && (serviceType !== 'hospital_visit' || hospitalId))
-    : Boolean(patientId && hospital && selectedSlot && pricing);
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
-      <main className="mx-auto w-full max-w-5xl p-6 md:p-10">
+      <main className="mx-auto w-full max-w-4xl p-6 md:p-10">
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Oeja Rekha</p>
-            <h1 className="mt-1 text-3xl font-bold text-slate-900">Book hospital assistance</h1>
-            <p className="mt-2 text-slate-600">
-              Your family&apos;s trusted person inside the hospital — 100% digital, ₹0 paid by worker ever, and reports saved to ABHA.
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-[#0047ab]">
+              <Sparkles className="h-3.5 w-3.5" /> Oeja Rekha
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#07112e]">Book a Rekha Helper</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Book in 30 seconds — once confirmed, a live auditable chat opens where you share the exact address, map pin, and any documents.
             </p>
           </div>
-          <Link className="rounded-xl border bg-white px-4 py-2 font-semibold text-blue-800 shadow-sm" to="/patient/rekha/bookings">
-            My Rekha bookings
+          <Link
+            to="/patient/rekha/bookings"
+            className="rounded-xl border border-[#c2d6ec] bg-white px-4 py-2.5 text-sm font-semibold text-[#10265f] shadow-sm hover:bg-[#eef6ff]"
+          >
+            My Booking History
           </Link>
         </div>
 
-        {(error || success) && (
-          <div role="status" className={`mb-5 rounded-xl p-4 ${error ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>
-            {error || success}
+        {error && (
+          <div role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+            {error}
           </div>
         )}
 
-        <form onSubmit={submit} className="space-y-6 rounded-2xl border bg-white p-5 shadow-sm md:p-8">
-          {/* 1. Patient & Service Type */}
-          <section>
-            <label className="mb-2 block text-sm font-semibold" htmlFor="patient">Patient</label>
-            <select id="patient" required value={patientId} onChange={(event) => setPatientId(event.target.value)} className="w-full rounded-xl border p-3">
-              <option value="">Choose an authorized patient</option>
-              {patients.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
-            </select>
-            <p className="mt-1 text-xs text-slate-500">
-              Patient needs no smartphone — receives automatic SMS or call updates at every milestone.
-            </p>
-          </section>
-
-          <section>
-            <p className="mb-2 text-sm font-semibold text-slate-800">Service type</p>
-            <div className="grid gap-3 md:grid-cols-3">
-              {SERVICE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => {
-                    setServiceType(opt.code);
-                    if (opt.code !== 'hospital_visit') setDuration('hourly');
-                  }}
-                  className={`rounded-xl border p-3.5 text-left transition ${serviceType === opt.code ? 'border-blue-700 bg-blue-50 ring-1 ring-blue-700' : 'bg-white hover:border-blue-400'}`}
+        {loading ? (
+          <div className="flex items-center gap-2 rounded-3xl border border-[#d6e5f5] bg-white p-10 text-slate-500">
+            <Loader2 className="h-5 w-5 animate-spin" /> Loading booking form…
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
+            {/* Left: Simple 4-Field Form */}
+            <div className="space-y-5 rounded-3xl border border-[#d2e2f3] bg-white p-6 shadow-sm">
+              {/* Patient Selector */}
+              <div>
+                <label htmlFor="rekha-patient" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#355276]">
+                  <User className="h-3.5 w-3.5 text-[#0047ab]" /> Who is this visit for?
+                </label>
+                <select
+                  id="rekha-patient"
+                  value={patientId}
+                  onChange={(e) => setPatientId(e.target.value)}
+                  className="w-full rounded-xl border border-[#c8dcf2] bg-[#f8fbff] px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-[#0047ab] focus:bg-white"
+                  required
                 >
-                  <p className="font-bold text-slate-900">{opt.title}</p>
-                  <p className="mt-1 text-xs text-slate-600">{opt.subtitle}</p>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {/* 2. Hospital & Route */}
-          <section className="space-y-3">
-            <label className="block text-sm font-semibold" htmlFor="hospital-search">Search hospitals</label>
-            <input id="hospital-search" value={hospitalSearch} onChange={(event) => setHospitalSearch(event.target.value)} placeholder="Hospital, city or state" className="w-full rounded-xl border p-3" />
-            <label className="block text-sm font-semibold" htmlFor="hospital">Hospital</label>
-            <select id="hospital" required={serviceType === 'hospital_visit'} value={hospitalId} onChange={(event) => selectHospital(event.target.value)} className="w-full rounded-xl border p-3">
-              <option value="">Choose a hospital</option>
-              {filteredHospitals.map((item) => <option key={item._id} value={item._id}>{item.name} · {item.address?.city}</option>)}
-            </select>
-            {hospital && (
-              <p className="flex items-center gap-2 text-sm text-slate-600">
-                <MapPin size={16} />
-                {hospital.address?.line1}, {hospital.address?.city} · Gates: {hospital.gates?.join(', ') || 'Contact hospital'}
-              </p>
-            )}
-            <div className="grid gap-4 pt-2 md:grid-cols-3">
-              <label className="block text-sm font-semibold">Pickup address
-                <input value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} placeholder="Home / pickup locality" className="mt-1 w-full rounded-xl border p-2.5 font-normal" />
-              </label>
-              <label className="block text-sm font-semibold">Drop address
-                <input value={dropAddress} onChange={(e) => setDropAddress(e.target.value)} placeholder="Home / drop point" className="mt-1 w-full rounded-xl border p-2.5 font-normal" />
-              </label>
-              <label className="block text-sm font-semibold">Travel mode (family pays directly)
-                <select value={preferredTravelMode} onChange={(e) => setPreferredTravelMode(e.target.value)} className="mt-1 w-full rounded-xl border p-2.5 font-normal">
-                  <option value="cab">Cab</option>
-                  <option value="auto">Auto</option>
-                  <option value="ambulance">Ambulance</option>
-                  <option value="own_vehicle">Own vehicle</option>
+                  {patients.map((p) => (
+                    <option key={p._id} value={p._id}>{p.name}</option>
+                  ))}
                 </select>
-              </label>
-            </div>
-          </section>
-
-          {/* 3. Department, Duration (Hourly Blueprint OR Hospital Package), Date & Booking Mode */}
-          {(hospital || serviceType !== 'hospital_visit') && (
-            <div className="grid gap-5 md:grid-cols-3">
-              {hospital && (
-                <section>
-                  <label className="mb-2 block text-sm font-semibold" htmlFor="department">Department</label>
-                  <select id="department" required={!isHourlyMode} value={department} onChange={(event) => setDepartment(event.target.value)} className="w-full rounded-xl border p-3">
-                    <option value="">Choose</option>
-                    {departments.map((item) => <option key={item.name}>{item.name}</option>)}
-                  </select>
-                </section>
-              )}
-              <section>
-                <label className="mb-2 block text-sm font-semibold" htmlFor="duration">Visit duration</label>
-                <select id="duration" required value={duration} onChange={(event) => setDuration(event.target.value)} className="w-full rounded-xl border p-3">
-                  <option value="">Choose</option>
-                  <option value="hourly">Flexible hourly (₹100/hr ≤3h · ₹80/hr &gt;3h)</option>
-                  {durations.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
-                </select>
-              </section>
-              <section>
-                <label className="mb-2 block text-sm font-semibold" htmlFor="date">Visit date</label>
-                <input id="date" required type="date" min={hospitalToday} value={date} onChange={(event) => setDate(event.target.value)} className="w-full rounded-xl border p-3" />
-              </section>
-            </div>
-          )}
-
-          {isHourlyMode && (
-            <section className="grid gap-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 md:grid-cols-3">
-              <label className="block text-sm font-semibold">Start time
-                <input type="time" value={slotTime} onChange={(e) => setSlotTime(e.target.value)} required className="mt-1 w-full rounded-xl border bg-white p-2.5 font-normal" />
-              </label>
-              <label className="block text-sm font-semibold">Expected hours (1–18 hrs)
-                <input type="number" min={1} max={18} value={expectedHours} onChange={(e) => setExpectedHours(Number(e.target.value))} required className="mt-1 w-full rounded-xl border bg-white p-2.5 font-normal" />
-                {expectedHours > 8 && <span className="mt-1 block text-xs font-normal text-amber-800">Bookings over 8h include an automatic shift handover with 5-min bedside overlap.</span>}
-              </label>
-              <label className="block text-sm font-semibold">Booking mode
-                <select value={bookingMode} onChange={(e) => setBookingMode(e.target.value)} className="mt-1 w-full rounded-xl border bg-white p-2.5 font-normal">
-                  <option value="scheduled">Scheduled (Full refund before lock)</option>
-                  <option value="instant">Instant (Immediate lock · No cancel)</option>
-                </select>
-              </label>
-            </section>
-          )}
-
-          {serviceType === 'report_pickup' && (
-            <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-              <p className="text-sm font-bold text-amber-900">Report Pickup Authorisation (Mandatory)</p>
-              <p className="text-xs text-amber-800">Because the patient is not present, family must provide signed authorisation and ID proof in the app.</p>
-              <div className="grid gap-3 md:grid-cols-3">
-                <input value={signedAuthNote} onChange={(e) => setSignedAuthNote(e.target.value)} required placeholder="Authorisation note / patient name & lab ref" className="rounded-lg border bg-white p-2.5 text-sm" />
-                <input value={signedAuthUrl} onChange={(e) => setSignedAuthUrl(e.target.value)} placeholder="Signed authorisation document URL" className="rounded-lg border bg-white p-2.5 text-sm" />
-                <input value={idDocUrl} onChange={(e) => setIdDocUrl(e.target.value)} placeholder="Family ID document URL" className="rounded-lg border bg-white p-2.5 text-sm" />
               </div>
-            </section>
-          )}
 
-          {!isHourlyMode && hospital && department && duration && (
-            <section>
-              <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><CalendarDays size={17} />Available start times</p>
-              {slots.length ? (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {slots.map((slot) => (
-                    <button key={slot.slotId} type="button" onClick={() => setSelectedSlot(slot)} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedSlot?.slotId === slot.slotId ? 'border-blue-700 bg-blue-700 text-white' : 'bg-white text-slate-800 hover:border-blue-500'}`}>
-                      {slot.start}–{slot.end}
-                      <span className="mt-1 block text-xs font-normal">{slot.offsetLabel} · {slot.remainingCapacity} available</span>
+              {/* Hospital / Destination Name (Free Text — No Admin Setup Needed!) */}
+              <div>
+                <label htmlFor="rekha-hospital-name" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#355276]">
+                  <Building2 className="h-3.5 w-3.5 text-[#0047ab]" /> Hospital / Clinic Name
+                </label>
+                <input
+                  id="rekha-hospital-name"
+                  type="text"
+                  value={hospitalName}
+                  onChange={(e) => setHospitalName(e.target.value)}
+                  placeholder="e.g., AIIMS New Delhi, Apollo Hospital, Max Saket"
+                  className="w-full rounded-xl border border-[#c8dcf2] bg-[#f8fbff] px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-[#0047ab] focus:bg-white"
+                  required
+                />
+              </div>
+
+              {/* Pickup Area / Locality */}
+              <div>
+                <label htmlFor="rekha-locality" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#355276]">
+                  <MapPin className="h-3.5 w-3.5 text-rose-500" /> Pickup Area / Locality
+                </label>
+                <input
+                  id="rekha-locality"
+                  type="text"
+                  value={pickupLocality}
+                  onChange={(e) => setPickupLocality(e.target.value)}
+                  placeholder="e.g., Lajpat Nagar, South Delhi"
+                  className="w-full rounded-xl border border-[#c8dcf2] bg-[#f8fbff] px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-[#0047ab] focus:bg-white"
+                  required
+                />
+                <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-500">
+                  <Info className="h-3.5 w-3.5 shrink-0 text-[#0e7490]" />
+                  Share your exact flat/house address & live map pin privately inside the chat once booked.
+                </p>
+              </div>
+
+              {/* Date & Start Time */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="rekha-date" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#355276]">
+                    <Calendar className="h-3.5 w-3.5 text-[#0047ab]" /> Date
+                  </label>
+                  <input
+                    id="rekha-date"
+                    type="date"
+                    min={todayIso()}
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full rounded-xl border border-[#c8dcf2] bg-[#f8fbff] px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-[#0047ab] focus:bg-white"
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="rekha-time" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#355276]">
+                    <Clock className="h-3.5 w-3.5 text-[#0047ab]" /> Start Time
+                  </label>
+                  <input
+                    id="rekha-time"
+                    type="time"
+                    value={slotStart}
+                    onChange={(e) => setSlotStart(e.target.value)}
+                    className="w-full rounded-xl border border-[#c8dcf2] bg-[#f8fbff] px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-[#0047ab] focus:bg-white"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Expected Duration Pills */}
+              <div>
+                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#355276]">Expected Duration (Hourly)</p>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  {HOUR_OPTIONS.map((hrs) => (
+                    <button
+                      key={hrs}
+                      type="button"
+                      onClick={() => setExpectedHours(hrs)}
+                      className={`rounded-xl border py-2.5 text-sm font-bold transition ${
+                        expectedHours === hrs
+                          ? 'border-[#0047ab] bg-[#0047ab] text-white shadow-sm'
+                          : 'border-[#c8dcf2] bg-[#f8fbff] text-[#10265f] hover:bg-[#e8f2ff]'
+                      }`}
+                    >
+                      {hrs}h
                     </button>
                   ))}
                 </div>
-              ) : (
-                <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                  No available times. <button type="button" onClick={() => getRekhaSlots({ hospitalId, department, duration, date }).then(({ data }) => setSlots(data.slots || [])).catch(() => setError('Could not refresh available times.'))} className="inline-flex items-center gap-1 font-semibold text-blue-700"><RefreshCw size={14} />Refresh</button>
-                </p>
-              )}
-            </section>
-          )}
+              </div>
 
-          {/* 4. Choose Your Verified Rekha Worker (Blueprint Slide 2 & 9) */}
-          {workers.length > 0 && (
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <UserCheck size={17} className="text-teal-700" />Choose your verified Rekha Worker (optional)
-                </p>
-                {selectedHelperId && (
-                  <button type="button" onClick={() => setSelectedHelperId('')} className="text-xs font-semibold text-blue-700">Clear selection</button>
+              {/* Pre-Booking Verified Helper Filters & Chooser */}
+              <div className="rounded-2xl border border-[#c8dcf2] bg-[#f6faff] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#10265f]">
+                      <Filter className="h-3.5 w-3.5 text-[#0047ab]" /> Filter &amp; Choose Verified Rekha Helper
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Filter by Age, Gender, or Location. Pick a specific helper or broadcast to all matching helpers — their verified photo &amp; Oeja ID will appear in chat.
+                    </p>
+                  </div>
+                  {selectedHelperId && (
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedHelperId(''); setSelectedIsFallback(false); }}
+                      className="rounded-lg border border-[#c2d6ec] bg-white px-2.5 py-1 text-xs font-semibold text-[#0047ab] hover:bg-[#eaf3ff]"
+                    >
+                      Switch to Filtered Broadcast
+                    </button>
+                  )}
+                </div>
+
+                {/* Filter Controls: Age, Gender, Location */}
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="rekha-filter-age" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-[#355276]">
+                      Helper Age
+                    </label>
+                    <select
+                      id="rekha-filter-age"
+                      value={filterAgeBracket}
+                      onChange={(e) => setFilterAgeBracket(e.target.value)}
+                      className="w-full rounded-xl border border-[#c8dcf2] bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0047ab]"
+                    >
+                      {AGE_BRACKETS.map((b) => (
+                        <option key={b.id || 'any'} value={b.id}>{b.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="rekha-filter-gender" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-[#355276]">
+                      Helper Gender
+                    </label>
+                    <select
+                      id="rekha-filter-gender"
+                      value={filterGender}
+                      onChange={(e) => setFilterGender(e.target.value)}
+                      className="w-full rounded-xl border border-[#c8dcf2] bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0047ab]"
+                    >
+                      <option value="">Any Gender</option>
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="rekha-filter-location" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-[#355276]">
+                      Location / Area Filter
+                    </label>
+                    <input
+                      id="rekha-filter-location"
+                      type="text"
+                      value={filterLocation}
+                      onChange={(e) => setFilterLocation(e.target.value)}
+                      placeholder={pickupLocality || 'City or locality (optional)'}
+                      className="w-full rounded-xl border border-[#c8dcf2] bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#0047ab]"
+                    />
+                  </div>
+                </div>
+
+                {/* Fallback Notice when 0 helpers match all filters */}
+                {!workersLoading && !filterMatched && hasActiveFilters && fallbackWorkers.length > 0 && (
+                  <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <div>
+                      <strong>No helpers currently match all selected filters.</strong> Showing the remaining available verified helpers below (ranked by closest match) so you can still book right away.
+                    </div>
+                  </div>
+                )}
+
+                {/* Worker Cards List */}
+                <div className="mt-3">
+                  {workersLoading ? (
+                    <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Checking available verified helpers…
+                    </div>
+                  ) : displayedWorkers.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#c2d6ec] bg-white px-4 py-3 text-xs text-slate-500">
+                      <Users className="mb-1 inline-block h-4 w-4 text-[#4a7ab5]" /> No online helpers matched right now. You can still submit — your request will be sent immediately as soon as a verified helper comes online.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {displayedWorkers.slice(0, 6).map((worker) => {
+                        const isSelected = String(selectedHelperId) === String(worker.id);
+                        const initials = (worker.name || 'RH')
+                          .split(' ')
+                          .map((p) => p[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase();
+                        return (
+                          <button
+                            key={worker.id}
+                            type="button"
+                            onClick={() => {
+                              if (isSelected) {
+                                setSelectedHelperId('');
+                                setSelectedIsFallback(false);
+                              } else {
+                                setSelectedHelperId(worker.id);
+                                setSelectedIsFallback(!filterMatched);
+                              }
+                            }}
+                            className={`flex items-start gap-3 rounded-2xl border p-3 text-left transition ${
+                              isSelected
+                                ? 'border-[#0047ab] bg-[#eaf3ff] ring-2 ring-[#0047ab]/25'
+                                : 'border-[#d4e3f4] bg-white hover:border-[#7da7da]'
+                            }`}
+                          >
+                            {worker.photoUrl ? (
+                              <img
+                                src={worker.photoUrl}
+                                alt={worker.name}
+                                className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-emerald-200"
+                              />
+                            ) : (
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#10265f] text-xs font-bold text-white ring-2 ring-emerald-200">
+                                {initials}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <p className="truncate text-xs font-bold text-[#07112e]">{worker.name}</p>
+                                {isSelected && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0047ab]" />}
+                              </div>
+                              <p className="font-mono text-[10px] font-bold text-[#0047ab]">
+                                ID: {worker.helperCode}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-600">
+                                {[
+                                  worker.gender || null,
+                                  worker.age ? `${worker.age} yrs` : null,
+                                  worker.locality || worker.city || null,
+                                ].filter(Boolean).join(' · ') || 'Verified Helper'}
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                  <BadgeCheck className="h-3 w-3" /> KYC &amp; Police Verified
+                                </span>
+                                {worker.ratingCount > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                    <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" /> {worker.ratingAvg}
+                                  </span>
+                                )}
+                              </div>
+                              {!filterMatched && worker.mismatchReasons?.length > 0 && (
+                                <p className="mt-1 text-[10px] font-semibold text-amber-800">
+                                  Differs: {worker.mismatchReasons.join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {chosenHelper && (
+                  <div className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+                    Selected <strong>{chosenHelper.name}</strong> (<span className="font-mono font-bold">{chosenHelper.helperCode}</span>) — their verified photo &amp; Oeja Helper ID will appear in your live chat.
+                  </div>
                 )}
               </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                {workers.map((worker) => (
-                  <button
-                    key={worker.id}
-                    type="button"
-                    onClick={() => setSelectedHelperId(worker.id)}
-                    className={`rounded-xl border p-4 text-left transition ${selectedHelperId === worker.id ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-600' : 'bg-white hover:border-slate-400'}`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-slate-900">{worker.name}</p>
-                        <p className="text-xs text-slate-600">
-                          {worker.gender || 'Companion'} · {worker.locality || 'Local area'}{worker.city ? `, ${worker.city}` : ''}
-                        </p>
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">
-                        <Star size={12} className="fill-amber-500 text-amber-500" /> {worker.ratingAvg ? worker.ratingAvg.toFixed(1) : 'New'} ({worker.completedTripsCount} trips)
-                      </span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {worker.policeVerified && <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"><ShieldCheck size={12} />Police verified</span>}
-                      {worker.isOejaHero && <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-800"><Award size={12} />Oeja Hero</span>}
-                      {(worker.languages || []).map((lang) => <span key={lang} className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">{lang}</span>)}
-                    </div>
-                    {worker.skills?.length > 0 && (
-                      <p className="mt-2 text-xs text-slate-600"><strong>Good at:</strong> {worker.skills.join(', ')}</p>
-                    )}
-                    <p className="mt-1 text-[11px] text-slate-400">Home address &amp; phone kept private with Oeja</p>
-                  </button>
-                ))}
+
+              {/* Optional Quick Note */}
+              <div>
+                <label htmlFor="rekha-notes" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#355276]">
+                  Short Note for Helper (Optional)
+                </label>
+                <input
+                  id="rekha-notes"
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g., Wheelchair assistance needed, speaks Hindi"
+                  className="w-full rounded-xl border border-[#c8dcf2] bg-[#f8fbff] px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-[#0047ab] focus:bg-white"
+                />
               </div>
-            </section>
-          )}
 
-          <section>
-            <label className="mb-2 block text-sm font-semibold" htmlFor="notes">Visit notes (optional)</label>
-            <textarea id="notes" maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Share mobility notes, meeting gate, or instructions." className="w-full rounded-xl border p-3" />
-          </section>
+              {/* Mandatory Audit Consent Checkbox */}
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#c5ddf5] bg-[#f1f7ff] p-4">
+                <input
+                  type="checkbox"
+                  checked={chatAuditConsent}
+                  onChange={(e) => setChatAuditConsent(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-slate-300 text-[#0047ab]"
+                />
+                <span className="text-xs leading-relaxed text-[#24426b]">
+                  <strong className="text-[#10265f]">Patient Consent for Monitored Chat &amp; Encrypted Voice Calls:</strong> I consent to Oeja SwasthSetu recording and auditing chat messages, AES-256-GCM encrypted in-chat voice calls, pinned map locations, and uploaded documents in this booking for safety, quality, and dispute resolution (DPDP Act 2023).
+                </span>
+              </label>
+            </div>
 
-          {/* 5. Transparent Upfront Pricing Review */}
-          {isHourlyMode && hourlyEstimate && (
-            <section aria-label="Booking price review" className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-              <h2 className="flex items-center gap-2 font-bold text-slate-900"><Clock size={16} />Upfront hourly pricing review</h2>
-              <p className="mt-1 text-sm text-slate-700">
-                {expectedHours} hr {serviceType.replaceAll('_', ' ')} · Day {rupees(hourlyEstimate.dayRatePaise)}/hr · Night (after 8 PM) {rupees(hourlyEstimate.nightRatePaise)}/hr · {hourlyEstimate.graceMinutes} min free grace
-              </p>
-              <div className="mt-3 space-y-1 text-sm text-slate-800">
-                <p className="flex justify-between"><span>Upfront service fee ({hourlyEstimate.upfrontHours}h prepaid)</span><strong>{rupees(hourlyEstimate.upfrontServiceFeePaise)}</strong></p>
-                {hourlyEstimate.addonsPaise > 0 && <p className="flex justify-between"><span>Add-ons</span><strong>{rupees(hourlyEstimate.addonsPaise)}</strong></p>}
-                <p className="flex justify-between"><span>Trip Protection Fee (Accident + Liability insurance)</span><strong>{rupees(hourlyEstimate.tripProtectionFeePaise)}</strong></p>
-                <p className="flex justify-between border-t border-blue-200 pt-2 text-base font-bold"><span>Pay now (upfront)</span><span>{rupees(hourlyEstimate.upfrontTotalPaise)}</span></p>
-                <p className="text-xs text-slate-600">Estimated full total: {rupees(hourlyEstimate.estimatedFullTotalPaise)} · Extra time after grace billed in 30-min blocks · Hospital tests &amp; travel paid directly by family via verified QR.</p>
-              </div>
-            </section>
-          )}
-
-          {!isHourlyMode && hospital && department && duration && (
-            <section aria-label="Booking price review" className="rounded-xl bg-blue-50 p-4">
-              <h2 className="font-bold text-slate-900">Review your booking</h2>
-              <p className="mt-1 text-sm text-slate-700">{hospital.name} · {department} · {duration.replace('_', ' ')}{selectedSlot ? ` · ${date} at ${selectedSlot.start} ${selectedSlot.offsetLabel}` : ''}</p>
-              {pricing ? (
-                <p className="mt-2 font-semibold text-slate-900">
-                  Price: ₹{((pricing.components?.[duration === 'half_day' ? 'REKHA_HALF' : 'REKHA_FULL']?.amountPaise || 0) / 100).toFixed(2)}{' '}
-                  <span className="text-xs font-normal text-slate-600">from server pricing · snapshot fixed when held</span>
+            {/* Right: Simple Transparent Pricing & Submit Card */}
+            <aside className="flex flex-col justify-between rounded-3xl border border-[#c8dcf2] bg-white p-6 shadow-sm">
+              <div>
+                <div className="flex items-center gap-2 text-[#0047ab]">
+                  <ShieldCheck className="h-5 w-5" />
+                  <h2 className="text-base font-bold text-[#10265f]">Simple Hourly Pricing</h2>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Pay just 1–2 hours upfront to confirm. Any extra hours are billed fairly when the helper taps End Job.
                 </p>
-              ) : (
-                <p role="status" className="mt-2 text-sm text-amber-800">Server pricing is unavailable. Refresh before creating a booking.</p>
-              )}
-            </section>
-          )}
 
-          <button disabled={busy || !canSubmit} className="w-full rounded-xl bg-blue-700 px-5 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
-            {busy ? 'Holding your time…' : 'Create booking hold'}
-          </button>
-        </form>
+                <div className="mt-5 space-y-3 rounded-2xl bg-[#f4f9ff] p-4 text-sm">
+                  {quoteLoading ? (
+                    <p className="flex items-center gap-2 text-xs text-slate-500">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating quote…
+                    </p>
+                  ) : quote ? (
+                    <>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Hourly rate ({expectedHours > 3 ? '>3h rate' : 'standard'})</span>
+                        <strong className="text-[#10265f]">{rupees(quote.dayRatePaise)}/hr</strong>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>{upfrontLabel}</span>
+                        <strong className="text-[#10265f]">{rupees(quote.upfrontServiceFeePaise)}</strong>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Trip protection cover</span>
+                        <strong className="text-[#10265f]">{rupees(quote.tripProtectionFeePaise)}</strong>
+                      </div>
+                      <div className="border-t border-[#d5e4f5] pt-3 flex justify-between text-base font-bold text-[#07112e]">
+                        <span>Pay Now (Upfront)</span>
+                        <span className="text-[#0047ab]">{rupees(quote.upfrontTotalPaise)}</span>
+                      </div>
+                      {quote.estimatedFullTotalPaise > quote.upfrontTotalPaise && (
+                        <p className="text-[11px] text-slate-500">
+                          Est. full {expectedHours}h total: {rupees(quote.estimatedFullTotalPaise)} (balance settled after trip ends).
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs text-slate-500">Select date & hours to view live quote.</p>
+                  )}
+                </div>
 
-        <section className="mt-6 rounded-2xl border bg-white p-5 shadow-sm md:p-7">
-          <h2 className="text-xl font-bold">Share booking access with family</h2>
-          <p className="mt-1 text-sm text-slate-600">Grant a registered Patient account permission for booking, tracking, or both (never exposes medical records).</p>
-          <form onSubmit={grantAccess} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_auto_auto]">
-            <input type="email" required value={familyEmail} onChange={(event) => setFamilyEmail(event.target.value)} placeholder="Family member account email" className="rounded-lg border p-3" />
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={canBook} onChange={(event) => setCanBook(event.target.checked)} />Booking</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={canTrack} onChange={(event) => setCanTrack(event.target.checked)} />Tracking</label>
-            <button className="rounded-lg bg-slate-800 px-4 py-2 font-semibold text-white">Grant</button>
+                <ul className="mt-4 space-y-2 text-xs text-slate-600">
+                  <li>• Admin-verified Rekha Helpers only (first available accepts)</li>
+                  <li>• Live auditable chat with map pins & document upload</li>
+                  <li>• 1-tap Save shared reports to your Oeja Vault</li>
+                </ul>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting || !chatAuditConsent}
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0047ab] px-5 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#003a8c] disabled:opacity-50"
+              >
+                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Continue to Payment & Chat
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </aside>
           </form>
-          {familyAccess.length > 0 && (
-            <ul className="mt-4 divide-y">
-              {familyAccess.map((grant) => (
-                <li key={grant._id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <span>{grant.familyUser?.firstName} {grant.familyUser?.lastName} · {grant.canBook ? 'booking ' : ''}{grant.canTrack ? 'tracking' : ''}</span>
-                  <button type="button" onClick={() => revokeAccess(grant._id)} className="text-sm font-semibold text-red-700">Revoke</button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        )}
       </main>
     </div>
   );
