@@ -27,6 +27,10 @@ export const startResilientWorkerLoop = ({
   schedule = setTimeout,
   cancel = clearTimeout,
 }) => {
+  if (typeof task !== 'function') {
+    throw new TypeError(`startResilientWorkerLoop(${name || 'unnamed'}) requires a task function`);
+  }
+
   let stopped = false;
   let timer = null;
   let lastReadinessCode = null;

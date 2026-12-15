@@ -317,6 +317,6 @@ export const processPendingRekhaClosures = async ({ now = () => new Date() } = {
 export const startRekhaClosureAutoConfirmWorker = ({ intervalMs = 60_000 } = {}) => startResilientWorkerLoop({
   name: 'rekha-closure-auto-confirm',
   intervalMs,
-  run: () => processPendingRekhaClosures(),
+  task: () => processPendingRekhaClosures(),
   loggerImpl: logger,
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startResilientWorkerLoop } from '../utils/rekhaWorkerLoop.js';
+import { startRekhaClosureAutoConfirmWorker } from '../services/rekhaClosureAutoConfirm.service.js';
 
 const flushMicrotasks = async () => {
   for (let i = 0; i < 6; i += 1) await Promise.resolve();
@@ -87,5 +88,18 @@ test('resilient worker still logs unexpected runtime errors as error', async () 
   assert.equal(logs.warn.length, 0);
   assert.equal(scheduled[0].delay, 2000);
 
+  handle.stop();
+});
+
+test('resilient worker throws immediately if task callback is missing', () => {
+  assert.throws(
+    () => startResilientWorkerLoop({ name: 'Misconfigured worker', run: async () => {} }),
+    /requires a task function/
+  );
+});
+
+test('rekha closure auto-confirm worker registers a valid task callback', () => {
+  const handle = startRekhaClosureAutoConfirmWorker({ intervalMs: 60_000 });
+  assert.equal(typeof handle.stop, 'function');
   handle.stop();
 });
