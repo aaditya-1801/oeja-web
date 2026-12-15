@@ -59,7 +59,11 @@ const AskDocPage = () => {
 
     setToken(savedToken);
     setCurrentStep(3);
-    setSuccess('Resumed your AskDoc session. Continue with payment to proceed.');
+    setSuccess(
+      PAYMENT_TEST_MODE
+        ? 'Resumed your AskDoc session. Razorpay payment is bypassed in development mode.'
+        : 'Resumed your AskDoc session. Continue with payment to proceed.'
+    );
   }, []);
 
   useEffect(() => {
@@ -254,11 +258,11 @@ const AskDocPage = () => {
 
     if (PAYMENT_TEST_MODE) {
       setPaymentMeta({
-        paymentId: `test_payment_${Date.now()}`,
-        orderId: `test_order_${Date.now()}`,
+        paymentId: `dev_bypass_payment_${Date.now()}`,
+        orderId: `dev_bypass_order_${Date.now()}`,
       });
       setCurrentStep(4);
-      setSuccess('Test mode enabled: payment marked as successful.');
+      setSuccess('Dev mode: Razorpay payment bypassed. Choose your doctor now.');
       return;
     }
 
@@ -398,6 +402,7 @@ const AskDocPage = () => {
         return (
           <StepPayment
             consultationFee={CONSULTATION_FEE}
+            isPaymentTestMode={PAYMENT_TEST_MODE}
             loadingPayment={loading.payment}
             orderId={paymentMeta.orderId}
             onPay={handlePayment}

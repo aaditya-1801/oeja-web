@@ -1,7 +1,14 @@
 export const TOTAL_STEPS = 5;
 export const OTP_LENGTH = 6;
 export const CONSULTATION_FEE = 100;
-export const PAYMENT_TEST_MODE = import.meta.env.VITE_ASKDOC_PAYMENT_TEST_MODE === 'true';
+
+export const resolveAskDocPaymentTestMode = (env = import.meta.env) => {
+  if (env?.VITE_ASKDOC_PAYMENT_TEST_MODE === 'true') return true;
+  if (env?.VITE_ASKDOC_PAYMENT_TEST_MODE === 'false') return false;
+  return Boolean(env?.DEV);
+};
+
+export const PAYMENT_TEST_MODE = resolveAskDocPaymentTestMode();
 
 export const STEP_LABELS = [
   'Your Details',
