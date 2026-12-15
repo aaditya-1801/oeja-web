@@ -4,10 +4,11 @@ import { useDispatch } from 'react-redux';
 import { setCredentials, setPhoneCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import Footer from '../../components/common/Footer';
-import { Mail, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
 
 const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -160,6 +161,24 @@ const Login = () => {
         }
         .login-input:focus { border-color: #0047ab; background: #fff; }
         .login-input::placeholder { color: #9aacbf; }
+        .login-input-password { padding-right: 44px; }
+        .login-pw-toggle {
+          position: absolute;
+          right: 12px;
+          top: 50%;
+          transform: translateY(-50%);
+          background: none;
+          border: none;
+          padding: 4px;
+          margin: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: #9aacbf;
+          cursor: pointer;
+          border-radius: 6px;
+        }
+        .login-pw-toggle:hover { color: #0047ab; }
         .login-submit {
           width: 100%;
           padding: 15px;
@@ -270,8 +289,25 @@ const Login = () => {
                 <div>
                   <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Password</label>
                   <div style={{ position: 'relative' }}>
-                    <Lock size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
-                    <input name="password" type="password" required placeholder="••••••••" className="login-input" value={formData.password} onChange={handleChange} />
+                    <Lock size={16} color="#9aacbf" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                    <input
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      placeholder="••••••••"
+                      className="login-input login-input-password"
+                      value={formData.password}
+                      onChange={handleChange}
+                    />
+                    <button
+                      type="button"
+                      className="login-pw-toggle"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                    >
+                      {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                    </button>
                   </div>
                 </div>
                 </>}

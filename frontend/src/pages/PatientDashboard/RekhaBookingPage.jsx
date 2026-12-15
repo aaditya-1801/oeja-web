@@ -21,6 +21,7 @@ import {
   getRekhaSlots,
   grantPatientFamilyAccess,
   revokePatientFamilyAccess,
+  updatePatientFamilyAccess,
 } from '../../services/rekha.service';
 import Sidebar from '../../components/common/Sidebar';
 
@@ -69,6 +70,10 @@ export default function RekhaBookingPage() {
   const [canBook, setCanBook] = useState(true);
   const [canTrack, setCanTrack] = useState(true);
   const [familyAccess, setFamilyAccess] = useState([]);
+  const [familyError, setFamilyError] = useState('');
+  const [familySuccess, setFamilySuccess] = useState('');
+  const [updatingAccessId, setUpdatingAccessId] = useState('');
+  const [savedAccessId, setSavedAccessId] = useState('');
 
   const hospital = useMemo(() => hospitals.find((item) => item._id === hospitalId), [hospitals, hospitalId]);
   const hospitalToday = hospital ? dateInTimeZone(hospital.timeZone) : today;
@@ -184,19 +189,65 @@ export default function RekhaBookingPage() {
   };
 
   const grantAccess = async (event) => {
-    event.preventDefault(); setError(''); setSuccess('');
+    event.preventDefault();
+    setFamilyError('');
+    setFamilySuccess('');
+    if (!canBook && !canTrack) {
+      setFamilyError('Select at least one permission (Booking or Tracking) to grant.');
+      return;
+    }
     try {
-      await grantPatientFamilyAccess({ email: familyEmail, canBook, canTrack });
+      await grantPatientFamilyAccess({ email: familyEmail.trim(), canBook, canTrack });
       setFamilyEmail('');
-      const { data } = await getBookablePatients(); setPatients(data.patients || []);
-      const accessResult = await getPatientFamilyAccess(); setFamilyAccess(accessResult.data.access || []);
-      setSuccess('If this email belongs to another active Patient account, eligible access has been updated.');
-    } catch (requestError) { setError(requestError.response?.data?.message || 'Could not update family permissions.'); }
+      const { data } = await getBookablePatients();
+      setPatients(data.patients || []);
+      const accessResult = await getPatientFamilyAccess();
+      setFamilyAccess(accessResult.data.access || []);
+      setFamilySuccess('Family member access saved.');
+    } catch (requestError) {
+      setFamilyError(requestError.response?.data?.message || 'Could not update family permissions.');
+    }
+  };
+
+  const toggleFamilyPermission = async (grant, field) => {
+    const previousAccess = familyAccess;
+    const nextValue = !grant[field];
+    setFamilyError('');
+    setFamilySuccess('');
+    setUpdatingAccessId(grant._id);
+    setFamilyAccess((prev) =>
+      prev.map((item) => (item._id === grant._id ? { ...item, [field]: nextValue } : item))
+    );
+
+    try {
+      const { data } = await updatePatientFamilyAccess(grant._id, { [field]: nextValue });
+      if (data?.access) {
+        setFamilyAccess((prev) =>
+          prev.map((item) => (item._id === grant._id ? data.access : item))
+        );
+      }
+      setSavedAccessId(grant._id);
+      window.setTimeout(() => {
+        setSavedAccessId((current) => (current === grant._id ? '' : current));
+      }, 2000);
+    } catch (requestError) {
+      setFamilyAccess(previousAccess);
+      setFamilyError(requestError.response?.data?.message || 'Could not update family permissions.');
+    } finally {
+      setUpdatingAccessId('');
+    }
   };
 
   const revokeAccess = async (id) => {
-    try { await revokePatientFamilyAccess(id); const { data } = await getPatientFamilyAccess(); setFamilyAccess(data.access || []); }
-    catch { setError('Could not revoke family access.'); }
+    setFamilyError('');
+    setFamilySuccess('');
+    try {
+      await revokePatientFamilyAccess(id);
+      const { data } = await getPatientFamilyAccess();
+      setFamilyAccess(data.access || []);
+    } catch {
+      setFamilyError('Could not revoke family access.');
+    }
   };
 
   const canSubmit = isHourlyMode
@@ -465,14 +516,55 @@ export default function RekhaBookingPage() {
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={canTrack} onChange={(event) => setCanTrack(event.target.checked)} />Tracking</label>
             <button className="rounded-lg bg-slate-800 px-4 py-2 font-semibold text-white">Grant</button>
           </form>
+          {familyError && (
+            <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {familyError}
+            </div>
+          )}
+          {familySuccess && (
+            <div role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+              {familySuccess}
+            </div>
+          )}
           {familyAccess.length > 0 && (
             <ul className="mt-4 divide-y">
-              {familyAccess.map((grant) => (
-                <li key={grant._id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <span>{grant.familyUser?.firstName} {grant.familyUser?.lastName} · {grant.canBook ? 'booking ' : ''}{grant.canTrack ? 'tracking' : ''}</span>
-                  <button type="button" onClick={() => revokeAccess(grant._id)} className="text-sm font-semibold text-red-700">Revoke</button>
-                </li>
-              ))}
+              {familyAccess.map((grant) => {
+                const memberName = [grant.familyUser?.firstName, grant.familyUser?.lastName].filter(Boolean).join(' ').trim() || 'Authorized Member';
+                const memberEmail = grant.familyUser?.email || '';
+                const isUpdating = updatingAccessId === grant._id;
+                const isSaved = savedAccessId === grant._id;
+                return (
+                  <li key={grant._id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{memberName}</p>
+                      {memberEmail && <p className="text-xs text-slate-500">{memberEmail}</p>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="flex items-center gap-1.5 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(grant.canBook)}
+                          disabled={isUpdating}
+                          onChange={() => toggleFamilyPermission(grant, 'canBook')}
+                        />
+                        Booking
+                      </label>
+                      <label className="flex items-center gap-1.5 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(grant.canTrack)}
+                          disabled={isUpdating}
+                          onChange={() => toggleFamilyPermission(grant, 'canTrack')}
+                        />
+                        Tracking
+                      </label>
+                      {isUpdating && <span className="text-xs text-slate-500">Saving…</span>}
+                      {!isUpdating && isSaved && <span className="text-xs font-medium text-emerald-700">Saved</span>}
+                      <button type="button" onClick={() => revokeAccess(grant._id)} className="text-sm font-semibold text-red-700">Revoke</button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

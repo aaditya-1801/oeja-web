@@ -10,13 +10,17 @@ const clientMessage = (err) =>
 // @access  Private (Patient only)
 export const getPatientProfile = async (req, res) => {
   try {
-    const patient = await Patient.findOne({ user: req.user._id }).populate(
+    let patient = await Patient.findOne({ user: req.user._id }).populate(
       'user',
       'firstName lastName email phone gender'
     );
 
     if (!patient) {
-      return res.status(404).json({ message: 'Patient profile not found' });
+      patient = await Patient.findOneAndUpdate(
+        { user: req.user._id },
+        { $setOnInsert: { user: req.user._id } },
+        { new: true, upsert: true, setDefaultsOnInsert: true }
+      ).populate('user', 'firstName lastName email phone gender');
     }
 
     res.json(patient);
@@ -33,26 +37,49 @@ export const updatePatientProfile = async (req, res) => {
   try {
     const { medicalHistory, bloodGroup, phone, gender } = req.body;
 
-    // 1. Update the Patient-specific fields
-    const patient = await Patient.findOne({ user: req.user._id });
+    // 1. Find or create the Patient-specific record so first-time saves succeed
+    let patient = await Patient.findOne({ user: req.user._id });
     if (!patient) {
-      return res.status(404).json({ message: 'Patient profile not found' });
+      patient = new Patient({ user: req.user._id });
     }
 
-    patient.medicalHistory = medicalHistory || patient.medicalHistory;
-    patient.bloodGroup     = bloodGroup     || patient.bloodGroup;
-    await patient.save();
+    if (medicalHistory !== undefined) {
+      patient.medicalHistory = String(medicalHistory).trim();
+    }
+    if (bloodGroup !== undefined) {
+      patient.bloodGroup = bloodGroup;
+    }
 
     // 2. Update the User-level fields (phone, gender)
     const user = await User.findById(req.user._id);
-    if (user) {
-      user.phone  = phone  || user.phone;
-      user.gender = gender || user.gender;
-      await user.save();
+    if (!user) {
+      return res.status(404).json({ message: 'User account not found' });
     }
+
+    if (phone !== undefined) {
+      const trimmedPhone = String(phone).trim();
+      if (trimmedPhone) {
+        user.phone = trimmedPhone;
+      } else if (!user.phone) {
+        return res.status(400).json({ message: 'Contact number is required.' });
+      }
+    }
+    if (gender !== undefined) {
+      user.gender = gender;
+    }
+
+    await user.save();
+    await patient.save();
+    await patient.populate('user', 'firstName lastName email phone gender');
 
     res.json({ message: 'Profile updated successfully', patient });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({ message: 'This phone number is already associated with another account.' });
+    }
+    if (error?.name === 'ValidationError') {
+      return res.status(400).json({ message: error.message });
+    }
     logger.error('updatePatientProfile failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
   }

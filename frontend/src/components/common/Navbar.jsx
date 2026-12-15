@@ -5,6 +5,7 @@ import { logout } from '../../store/slices/authSlice';
 import { Bell, LogOut, LayoutDashboard, MessageCircle } from 'lucide-react';
 import api from '../../services/api';
 import { endPhoneSession } from '../../services/phoneSession';
+import ServiceTooltip from './ServiceTooltip';
 
 const HamburgerIcon = ({ isOpen }) => (
     <span
@@ -94,6 +95,7 @@ const Navbar = () => {
     const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
     const isHomePage = location.pathname === '/';
     const isPatientDashboardRoute = isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
+    const isOnPatientDashboard = role === 'Patient' && (location.pathname === '/patient/dashboard' || location.pathname === '/patient/dashboard/');
     const showAskDocCta = isHomePage || isPatientDashboardRoute;
 
     // NEW: detect any dashboard route so we can hide the center nav links there
@@ -273,6 +275,7 @@ const Navbar = () => {
                     maxWidth: 1850, margin: '0 auto',
                     padding: '0 20px',
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    gap: 16,
                     height: 78,
                 }}>
 
@@ -291,7 +294,7 @@ const Navbar = () => {
                             lineHeight: 1,
                             transform: 'translateY(-2px)',
                         }}>
-                            Oeja Swasthsetu
+                            Oeja SwasthSetu
                         </span>
                     </div>
 
@@ -317,18 +320,20 @@ const Navbar = () => {
                                 </span>
 
                                 {role === 'Patient' && (
-                                    <Link to="/scan" style={{
-                                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                                        fontFamily: "'DM Sans', sans-serif",
-                                        fontSize: '0.72rem', fontWeight: 600,
-                                        letterSpacing: '0.08em', textTransform: 'uppercase',
-                                        color: '#0047ab', textDecoration: 'none',
-                                        padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
-                                        borderRadius: 4, background: 'rgba(0,71,171,0.04)',
-                                        transition: 'all 0.2s',
-                                    }}>
-                                        OejaScan
-                                    </Link>
+                                    <ServiceTooltip content="A second opinion for your scans." placement="bottom" className="inline-flex">
+                                        <Link to="/scan" style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                                            fontFamily: "'DM Sans', sans-serif",
+                                            fontSize: '0.72rem', fontWeight: 600,
+                                            letterSpacing: '0.08em', textTransform: 'uppercase',
+                                            color: '#0047ab', textDecoration: 'none',
+                                            padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
+                                            borderRadius: 4, background: 'rgba(0,71,171,0.04)',
+                                            transition: 'all 0.2s',
+                                        }}>
+                                            OejaScan
+                                        </Link>
+                                    </ServiceTooltip>
                                 )}
 
                                 {(role === 'Doctor' || role === 'Admin') && (
@@ -347,19 +352,20 @@ const Navbar = () => {
                                 )}
 
                                 {showAskDocCta && (
-                                    <Link to="/askdoc" style={{
-                                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                                        fontFamily: "'DM Sans', sans-serif",
-                                        fontSize: '0.72rem', fontWeight: 600,
-                                        letterSpacing: '0.08em', textTransform: 'uppercase',
-                                        color: '#0d9488', textDecoration: 'none',
-                                        padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
-                                        borderRadius: 4, background: 'rgba(13,148,136,0.05)',
-                                        transition: 'all 0.2s',
-                                    }}>
-
-                                        <MessageCircle size={13} /> AskDoc
-                                    </Link>
+                                    <ServiceTooltip content="Consult a doctor for better treatment, guidance and medication." placement="bottom" className="inline-flex">
+                                        <Link to="/askdoc" style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                                            fontFamily: "'DM Sans', sans-serif",
+                                            fontSize: '0.72rem', fontWeight: 600,
+                                            letterSpacing: '0.08em', textTransform: 'uppercase',
+                                            color: '#0d9488', textDecoration: 'none',
+                                            padding: '7px 14px', border: '1.5px solid rgba(13,148,136,0.3)',
+                                            borderRadius: 4, background: 'rgba(13,148,136,0.05)',
+                                            transition: 'all 0.2s',
+                                        }}>
+                                            <MessageCircle size={13} /> AskDoc
+                                        </Link>
+                                    </ServiceTooltip>
                                 )}
 
                                 {/* Notification bell */}
@@ -425,18 +431,20 @@ const Navbar = () => {
                                 </div>
 
                                 {/* Dashboard */}
-                                <Link to={getDashboardLink()} style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                                    fontFamily: "'DM Sans', sans-serif",
-                                    fontSize: '0.72rem', fontWeight: 600,
-                                    letterSpacing: '0.08em', textTransform: 'uppercase',
-                                    color: '#0047ab', textDecoration: 'none',
-                                    padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
-                                    borderRadius: 4, background: 'rgba(0,71,171,0.04)',
-                                    transition: 'all 0.2s',
-                                }}>
-                                    <LayoutDashboard size={13} /> Dashboard
-                                </Link>
+                                {!isOnPatientDashboard && (
+                                    <Link to={getDashboardLink()} style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                                        fontFamily: "'DM Sans', sans-serif",
+                                        fontSize: '0.72rem', fontWeight: 600,
+                                        letterSpacing: '0.08em', textTransform: 'uppercase',
+                                        color: '#0047ab', textDecoration: 'none',
+                                        padding: '7px 14px', border: '1.5px solid rgba(0,71,171,0.25)',
+                                        borderRadius: 4, background: 'rgba(0,71,171,0.04)',
+                                        transition: 'all 0.2s',
+                                    }}>
+                                        <LayoutDashboard size={13} /> Dashboard
+                                    </Link>
+                                )}
 
                                 {/* Logout — matching "CONNECT WITH US" solid button style */}
                                 <button onClick={handleLogout} style={{
@@ -467,21 +475,8 @@ const Navbar = () => {
                                     </Link>
                                 )}
 
-                                {/* Sign In */}
+                                {/* Sign In — highlighted solid cobalt blue */}
                                 <Link to="/login" style={{
-                                    fontFamily: "'DM Sans', sans-serif",
-                                    fontSize: '0.72rem', fontWeight: 600,
-                                    letterSpacing: '0.1em', textTransform: 'uppercase',
-                                    color: '#1a2e4a', textDecoration: 'none',
-                                    padding: '9px 18px', border: '1.5px solid #dce8f5',
-                                    borderRadius: 4, background: '#fff',
-                                    transition: 'all 0.2s',
-                                }}>
-                                    Sign In
-                                </Link>
-
-                                {/* Register — solid cobalt blue matching "CONNECT WITH US" */}
-                                <Link to="/register" style={{
                                     fontFamily: "'DM Sans', sans-serif",
                                     fontSize: '0.72rem', fontWeight: 700,
                                     letterSpacing: '0.1em', textTransform: 'uppercase',
@@ -492,6 +487,19 @@ const Navbar = () => {
                                     display: 'inline-block',
                                     boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
                                 }}>
+                                    Sign In
+                                </Link>
+
+                                {/* Register */}
+                                <Link to="/register" style={{
+                                    fontFamily: "'DM Sans', sans-serif",
+                                    fontSize: '0.72rem', fontWeight: 600,
+                                    letterSpacing: '0.1em', textTransform: 'uppercase',
+                                    color: '#1a2e4a', textDecoration: 'none',
+                                    padding: '9px 18px', border: '1.5px solid #dce8f5',
+                                    borderRadius: 4, background: '#fff',
+                                    transition: 'all 0.2s',
+                                }}>
                                     Register
                                 </Link>
                             </>
@@ -500,32 +508,6 @@ const Navbar = () => {
 
                     {!isDashboardRoute && !isAuthenticated && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Link
-                                to="/careers"
-                                className="hidden sm:inline-flex"
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    height: '44px',
-                                    minWidth: '200px',
-                                    padding: '0 18px',
-                                    background: '#0047ab',
-                                    color: '#fff',
-                                    borderRadius: 10,
-                                    textDecoration: 'none',
-                                    fontFamily: "'DM Sans', sans-serif",
-                                    fontSize: '0.76rem',
-                                    fontWeight: 700,
-                                    letterSpacing: '0.12em',
-                                    textTransform: 'uppercase',
-                                    boxShadow: '0 8px 18px rgba(0,71,171,0.18)',
-                                    transition: 'background 0.2s',
-                                }}
-                            >
-                                Connect with us
-                            </Link>
-
                             <button
                                 type="button"
                                 aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -634,31 +616,21 @@ const Navbar = () => {
                                         {showAskDocCta && (
                                             <Link className="oeja-mobile-link" to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0d9488' }}>AskDoc</Link>
                                         )}
-                                        <Link className="oeja-mobile-link" to="/login" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Sign In</Link>
-                                        <Link className="oeja-mobile-link" to="/register" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Register</Link>
                                         <Link
-                                            to="/careers"
+                                            to="/login"
                                             onClick={() => setIsMobileMenuOpen(false)}
                                             style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                marginTop: 6,
-                                                height: '38px',
-                                                padding: '0 14px',
+                                                ...dropdownItemStyle,
                                                 background: '#0047ab',
                                                 color: '#fff',
-                                                borderRadius: 8,
-                                                textDecoration: 'none',
-                                                fontFamily: "'DM Sans', sans-serif",
-                                                fontSize: '0.74rem',
                                                 fontWeight: 700,
-                                                letterSpacing: '0.1em',
-                                                textTransform: 'uppercase',
+                                                textAlign: 'center',
+                                                marginBottom: 4,
                                             }}
                                         >
-                                            Connect with us
+                                            Sign In
                                         </Link>
+                                        <Link className="oeja-mobile-link" to="/register" onClick={() => setIsMobileMenuOpen(false)} style={dropdownItemStyle}>Register</Link>
                                     </>
                                 ) : (
                                     <>
@@ -671,13 +643,17 @@ const Navbar = () => {
                                             </>
                                         )}
                                         {showAskDocCta && (
-                                            <Link className="oeja-mobile-link" to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 8 }}>
-                                                <MessageCircle size={14} /> AskDoc
+                                            <ServiceTooltip content="Consult a doctor for better treatment, guidance and medication." placement="top">
+                                                <Link className="oeja-mobile-link" to="/askdoc" onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0d9488', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                    <MessageCircle size={14} /> AskDoc
+                                                </Link>
+                                            </ServiceTooltip>
+                                        )}
+                                        {!isOnPatientDashboard && (
+                                            <Link className="oeja-mobile-link" to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                <LayoutDashboard size={14} /> Dashboard
                                             </Link>
                                         )}
-                                        <Link className="oeja-mobile-link" to={getDashboardLink()} onClick={() => setIsMobileMenuOpen(false)} style={{ ...dropdownItemStyle, color: '#0047ab', display: 'flex', alignItems: 'center', gap: 8 }}>
-                                            <LayoutDashboard size={14} /> Dashboard
-                                        </Link>
                                         <button
                                             type="button"
                                             onClick={handleLogout}

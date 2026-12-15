@@ -139,7 +139,7 @@ const BookAppointment = () => {
 
             <form
               onSubmit={handleSubmit}
-              className="bg-white/86 backdrop-blur border rounded-2xl p-8 space-y-8"
+              className="bg-white/95 border rounded-2xl p-8 space-y-8"
               style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
             >
               

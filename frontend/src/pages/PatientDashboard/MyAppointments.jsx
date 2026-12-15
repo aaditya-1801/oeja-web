@@ -88,7 +88,7 @@ const MyAppointments = () => {
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-8 overflow-y-auto">
+        <div className="relative p-8">
           <div className="max-w-5xl mx-auto">
 
             <div className="mb-8">
@@ -105,7 +105,7 @@ const MyAppointments = () => {
                 {error}
               </div>
             ) : appointments.length === 0 ? (
-              <div className="py-20 text-center bg-white/86 backdrop-blur border-2 border-dashed rounded-2xl" style={{ borderColor: '#cfe0f3' }}>
+              <div className="py-20 text-center bg-white/95 border-2 border-dashed rounded-2xl" style={{ borderColor: '#cfe0f3' }}>
                 <Calendar className="w-12 h-12 mx-auto text-slate-300 mb-4" />
                 <h3 className="text-lg font-bold text-[#07112e]">No appointments found</h3>
                 <p className="mt-1 text-sm text-slate-500">You haven't booked any consultations yet.</p>
@@ -115,7 +115,7 @@ const MyAppointments = () => {
                 {appointments.map((apt) => (
                   <div
                     key={apt._id}
-                    className="bg-white/86 backdrop-blur border rounded-2xl p-6 hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)] transition-shadow flex flex-col"
+                    className="bg-white/95 border rounded-2xl p-6 hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)] transition-shadow flex flex-col"
                     style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
                   >
 

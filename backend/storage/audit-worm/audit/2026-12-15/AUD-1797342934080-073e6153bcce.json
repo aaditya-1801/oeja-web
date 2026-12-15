@@ -1,0 +1,21 @@
+{
+  "eventId": "AUD-1797342934080-073e6153bcce",
+  "action": "RESEARCH_CONSENT_WITHDRAWN",
+  "caseId": "6af35bcd2c3319a02f1673da",
+  "caseNo": "OS-20004-8457",
+  "actorUser": "6af35b632c3319a02f1673b0",
+  "actorRole": "Patient",
+  "copyType": "research",
+  "reason": "Patient withdrew optional research consent in Settings",
+  "breakGlass": false,
+  "ipAddress": "::1",
+  "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  "metadata": {
+    "researchCode": "",
+    "deletedFilesCount": 0
+  },
+  "region": "ap-south-1",
+  "eventHash": "444f0db5a9b8d2453b752b1ef86fc44fa3fe76906c72cfc7135bba9d79abd357",
+  "occurredAt": "2026-12-15T13:55:34.080Z",
+  "retainUntil": "2027-06-13T13:55:34.080Z"
+}

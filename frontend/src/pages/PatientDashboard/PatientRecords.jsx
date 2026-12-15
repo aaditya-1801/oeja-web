@@ -138,7 +138,7 @@ const PatientRecords = () => {
 
             {/* UPLOAD SECTION */}
             <div
-              className="bg-white/86 backdrop-blur p-6 rounded-2xl border mb-6"
+              className="bg-white/95 p-6 rounded-2xl border mb-6"
               style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
             >
               <h2 className="text-lg font-bold mb-4 text-[#07112e]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
@@ -170,7 +170,7 @@ const PatientRecords = () => {
             {/* ACCESS REQUESTS SECTION */}
             {accessRequests.length > 0 && (
               <div
-                className="bg-white/86 backdrop-blur p-6 rounded-2xl border mb-6"
+                className="bg-white/95 p-6 rounded-2xl border mb-6"
                 style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
               >
                 <h2 className="text-lg font-bold mb-4 flex items-center text-[#07112e]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
@@ -240,7 +240,7 @@ const PatientRecords = () => {
             {/* RECORDS LIST */}
             {records.length === 0 ? (
               <div
-                className="bg-white/86 backdrop-blur border-2 border-dashed rounded-2xl py-20 text-center"
+                className="bg-white/95 border-2 border-dashed rounded-2xl py-20 text-center"
                 style={{ borderColor: '#cfe0f3' }}
               >
                 <FileText className="w-12 h-12 text-slate-300 mx-auto mb-4" />
@@ -252,7 +252,7 @@ const PatientRecords = () => {
                 {records.map((record) => (
                   <div
                     key={record._id}
-                    className="bg-white/86 backdrop-blur border rounded-2xl overflow-hidden hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)] transition-shadow relative"
+                    className="bg-white/95 border rounded-2xl overflow-hidden hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)] transition-shadow relative"
                     style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
                   >
                     <div className="absolute top-6 right-6 z-10 hidden md:block">

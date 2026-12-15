@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, AlertCircle, Shield, Trash2, Loader2 } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Shield, Trash2, Loader2 } from 'lucide-react';
 import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
 import oejaScanService from '../../services/oejaScanService';
@@ -51,10 +50,6 @@ const ScanConsentSettingsPage = () => {
       <Navbar />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16">
-        <Link to="/scan" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0047ab] hover:underline uppercase mb-4">
-          <ArrowLeft size={14} /> Back to OejaScan
-        </Link>
-
         <h1 className="text-3xl font-serif font-bold text-[#07112e] mb-2">
           DPDP Consent & Research Withdrawal Settings
         </h1>
