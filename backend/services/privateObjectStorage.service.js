@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import jwt from 'jsonwebtoken';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -15,6 +18,19 @@ const readUrlTtlSeconds = (env) => {
     : 120;
 };
 
+const safeResolveLocalKey = (baseDir, key) => {
+  const cleanKey = String(key || '').replace(/^\/+/, '');
+  if (!cleanKey || cleanKey.includes('..') || cleanKey.includes('\0')) {
+    throw new Error('Invalid private document object key.');
+  }
+  const normalizedBase = path.resolve(baseDir);
+  const fullPath = path.resolve(normalizedBase, cleanKey);
+  if (!fullPath.startsWith(normalizedBase + path.sep) && fullPath !== normalizedBase) {
+    throw new Error('Path traversal rejected for private document key.');
+  }
+  return fullPath;
+};
+
 export const createPrivateObjectStorage = ({
   env = process.env,
   clientFactory = (region) => new S3Client({ region }),
@@ -26,6 +42,20 @@ export const createPrivateObjectStorage = ({
   let privateBucketCheck;
   let privateBucketCheckedAt = 0;
   let privateBucketCheckedName;
+
+  const isLocalDevMode = () => (
+    String(env.REKHA_STORAGE_MODE || '').trim().toLowerCase() === 'local'
+    && env.NODE_ENV !== 'production'
+    && env.APP_ENV !== 'production'
+  );
+
+  const getLocalBaseDir = () => path.resolve(env.REKHA_LOCAL_STORAGE_DIR || './storage/rekha-private');
+
+  const getLocalSigningSecret = () => (
+    env.REKHA_LOCAL_SIGNING_SECRET
+    || env.JWT_SECRET
+    || 'oeja-rekha-local-dev-signing-secret'
+  );
 
   const getStorageConfig = () => {
     const region = env.AWS_REGION || env.AWS_DEFAULT_REGION;
@@ -91,6 +121,18 @@ export const createPrivateObjectStorage = ({
   };
 
   const storePrivateDocument = async ({ key, buffer, contentType }) => {
+    if (isLocalDevMode()) {
+      const filePath = safeResolveLocalKey(getLocalBaseDir(), key);
+      const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await fs.writeFile(filePath, data);
+      await fs.writeFile(`${filePath}.meta.json`, JSON.stringify({
+        contentType: contentType || 'application/octet-stream',
+        size: data.length,
+        storedAt: new Date(now()).toISOString(),
+      }));
+      return key;
+    }
     const { bucket, region } = getStorageConfig();
     const client = getClient(region);
     await ensurePrivateBucket(client, bucket);
@@ -104,7 +146,22 @@ export const createPrivateObjectStorage = ({
     return key;
   };
 
-  const createPrivateDocumentReadUrl = async (key) => {
+  const createPrivateDocumentReadUrl = async (key, { baseUrl } = {}) => {
+    if (isLocalDevMode()) {
+      safeResolveLocalKey(getLocalBaseDir(), key);
+      const expiresIn = readUrlTtlSeconds(env);
+      const token = jwt.sign(
+        { purpose: 'rekha-private-doc-get', key },
+        getLocalSigningSecret(),
+        { algorithm: 'HS256', expiresIn, issuer: 'oeja-rekha-private-storage' },
+      );
+      const publicBase = (
+        baseUrl
+        || env.BACKEND_PUBLIC_URL
+        || `http://localhost:${env.PORT || 5000}`
+      ).replace(/\/+$/, '');
+      return `${publicBase}/api/rekha/private-documents/${encodeURIComponent(token)}`;
+    }
     const { bucket, region } = getStorageConfig();
     const client = getClient(region);
     await ensurePrivateBucket(client, bucket);
@@ -121,7 +178,59 @@ export const createPrivateObjectStorage = ({
     );
   };
 
+  const readLocalPrivateDocumentByToken = async (token) => {
+    if (!isLocalDevMode()) {
+      const err = new Error('Local private document storage is disabled.');
+      err.status = 404;
+      throw err;
+    }
+    let payload;
+    try {
+      payload = jwt.verify(token, getLocalSigningSecret(), {
+        algorithms: ['HS256'],
+        issuer: 'oeja-rekha-private-storage',
+      });
+    } catch {
+      const err = new Error('Private document link is invalid or has expired.');
+      err.status = 403;
+      throw err;
+    }
+    if (payload.purpose !== 'rekha-private-doc-get' || typeof payload.key !== 'string') {
+      const err = new Error('Invalid private document token.');
+      err.status = 403;
+      throw err;
+    }
+    const filePath = safeResolveLocalKey(getLocalBaseDir(), payload.key);
+    let buffer;
+    try {
+      buffer = await fs.readFile(filePath);
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        const err = new Error('Private document not found.');
+        err.status = 404;
+        throw err;
+      }
+      throw error;
+    }
+    let contentType = 'application/octet-stream';
+    try {
+      const meta = JSON.parse(await fs.readFile(`${filePath}.meta.json`, 'utf8'));
+      if (meta?.contentType) contentType = meta.contentType;
+    } catch {
+      // Optional sidecar metadata
+    }
+    return { buffer, contentType, key: payload.key };
+  };
+
   const deletePrivateDocument = async (key) => {
+    if (isLocalDevMode()) {
+      const filePath = safeResolveLocalKey(getLocalBaseDir(), key);
+      await Promise.all([
+        fs.unlink(filePath).catch((err) => { if (err.code !== 'ENOENT') throw err; }),
+        fs.unlink(`${filePath}.meta.json`).catch((err) => { if (err.code !== 'ENOENT') throw err; }),
+      ]);
+      return;
+    }
     const { bucket, region } = getStorageConfig();
     const client = getClient(region);
     await ensurePrivateBucket(client, bucket);
@@ -131,6 +240,7 @@ export const createPrivateObjectStorage = ({
   return {
     storePrivateDocument,
     createPrivateDocumentReadUrl,
+    readLocalPrivateDocumentByToken,
     deletePrivateDocument,
     getKycReadUrlTtlSeconds: () => readUrlTtlSeconds(env),
   };
@@ -140,5 +250,6 @@ const defaultStorage = createPrivateObjectStorage();
 
 export const storePrivateDocument = (...args) => defaultStorage.storePrivateDocument(...args);
 export const createPrivateDocumentReadUrl = (...args) => defaultStorage.createPrivateDocumentReadUrl(...args);
+export const readLocalPrivateDocumentByToken = (...args) => defaultStorage.readLocalPrivateDocumentByToken(...args);
 export const deletePrivateDocument = (...args) => defaultStorage.deletePrivateDocument(...args);
 export const getKycReadUrlTtlSeconds = () => defaultStorage.getKycReadUrlTtlSeconds();

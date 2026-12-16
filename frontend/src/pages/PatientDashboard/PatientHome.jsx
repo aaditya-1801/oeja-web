@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
 import { createEmergencyStatusSocket } from '../../services/emergencyStatusSocket';
-import { Loader2, ArrowRight, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
 import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 import ServiceTooltip from '../../components/common/ServiceTooltip';
 import {
@@ -16,22 +16,13 @@ import {
   AnalysisIcon,
 } from '../../components/common/PatientCardIcons';
 
-// Recolored to match the shared blue palette used across Doctor / Partner dashboards
-const ACCENTS = {
-  cobalt: { tint: '#e8f2ff', color: '#0047ab', border: '#a9c8ef', bar: '#0047ab' },
-  teal: { tint: '#ddf7f4', color: '#14a397', border: 'rgba(20,163,151,0.22)', bar: '#14a397' },
-  navy: { tint: '#e9eefb', color: '#10265f', border: 'rgba(16,38,95,0.18)', bar: '#10265f' },
-  gold: { tint: 'rgba(180,131,31,0.1)', color: '#9a6c14', border: 'rgba(180,131,31,0.22)', bar: '#b4831f' },
-  emerald: { tint: '#ddf7f4', color: '#0f8f84', border: 'rgba(15,143,132,0.22)', bar: '#0f8f84' },
-};
-
 const PatientHome = () => {
   const { user, token } = useSelector((state) => state.auth);
 
   const [stats, setStats] = useState({
-    upcoming: 0,
-    prescriptions: 0, // Placeholder until Medical Records is built
-    reports: 0        // Placeholder until Medical Records is built
+    upcomingAppointments: 0,
+    rekhaBookings: 0,
+    vaultRecords: 0,
   });
   const [loading, setLoading] = useState(true);
   const [liveEmergencyText, setLiveEmergencyText] = useState('');
@@ -43,35 +34,55 @@ const PatientHome = () => {
   }).format(new Date());
 
   useEffect(() => {
+    let mounted = true;
+
     const fetchDashboardData = async () => {
       try {
-        // Fetch patient's appointments
-        const res = await api.get('/appointments/my-appointments');
-        const appointments = res.data || [];
+        const [appointmentsRes, rekhaRes, vaultRes] = await Promise.all([
+          api.get('/appointments/my-appointments').catch(() => ({ data: [] })),
+          api.get('/rekha/bookings/my').catch(() => ({ data: { bookings: [] } })),
+          api.get('/vault/overview').catch(() => ({ data: null })),
+        ]);
 
-        // Calculate "Upcoming Appointments" (Date is today or future, status is Scheduled or Accepted)
+        const appointments = Array.isArray(appointmentsRes?.data) ? appointmentsRes.data : [];
         const today = new Date();
-        today.setHours(0, 0, 0, 0); // Reset time to start of day for accurate comparison
+        today.setHours(0, 0, 0, 0);
 
-        const upcomingAppointments = appointments.filter(apt => {
+        const upcoming = appointments.filter((apt) => {
           const aptDate = new Date(apt.date);
           return aptDate >= today && ['Scheduled', 'Accepted'].includes(apt.status);
         });
 
-        // Update state
-        setStats(prev => ({
-          ...prev,
-          upcoming: upcomingAppointments.length
-        }));
+        const bookings = Array.isArray(rekhaRes?.data?.bookings)
+          ? rekhaRes.data.bookings
+          : Array.isArray(rekhaRes?.data)
+          ? rekhaRes.data
+          : [];
 
+        const vaultCount =
+          vaultRes?.data?.summary?.totalRecords ??
+          vaultRes?.data?.stats?.totalRecords ??
+          vaultRes?.data?.totalRecords ??
+          0;
+
+        if (mounted) {
+          setStats({
+            upcomingAppointments: upcoming.length,
+            rekhaBookings: bookings.length,
+            vaultRecords: vaultCount,
+          });
+        }
       } catch (error) {
-        console.error("Failed to fetch dashboard stats:", error);
+        console.error('Failed to fetch dashboard stats:', error);
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     };
 
     fetchDashboardData();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -101,62 +112,113 @@ const PatientHome = () => {
   const statCards = [
     {
       label: 'Upcoming Appointments',
-      value: stats.upcoming,
+      value: stats.upcomingAppointments,
       icon: AppointmentIcon,
       to: '/patient/appointments',
       cta: 'View Appointments',
-      accent: 'cobalt',
-      note: 'Confirmed and pending sessions on your calendar',
+      color: '#0047ab',
+      tint: '#edf4ff',
+      bar: '#0047ab',
+      note: 'Confirmed and scheduled doctor consultations',
       tooltip: 'View and manage your scheduled doctor appointments.',
     },
     {
-      label: 'Active Prescriptions',
-      value: stats.prescriptions,
+      label: 'Rekha Visits',
+      value: stats.rekhaBookings,
       icon: PrescriptionIcon,
-      to: '/patient/records',
-      cta: 'View Prescriptions',
-      accent: 'teal',
-      note: 'Medications currently prescribed by your doctors',
-      tooltip: 'View medications prescribed by your doctors.',
+      to: '/patient/rekha/bookings',
+      cta: 'Track Rekha Bookings',
+      color: '#0d9488',
+      tint: '#e6f7f5',
+      bar: '#0d9488',
+      note: 'Hospital companion & report pickup bookings',
+      tooltip: 'Track and manage your Rekha companion bookings.',
     },
     {
-      label: 'Pending Reports',
-      value: stats.reports,
+      label: 'Vault Records',
+      value: stats.vaultRecords,
       icon: ReportIcon,
-      to: '/patient/records',
-      cta: 'Check Medical Records',
-      accent: 'emerald',
-      note: 'Reports and records awaiting your review',
-      tooltip: 'Check medical reports and records awaiting your review.',
+      to: '/patient/vault',
+      cta: 'Open Health Vault',
+      color: '#10265f',
+      tint: '#eef2fb',
+      bar: '#10265f',
+      note: 'Encrypted clinical records & ABHA-linked files',
+      tooltip: 'Store medical records securely and manage ABHA sharing.',
     },
   ];
 
-  const featureCards = [
+  const activeServices = [
     {
-      label: 'OejaScan Diagnostic AI',
-      description: 'Upload X-rays, CT scans, and MRIs for automated routing, AI triage, and specialist verification.',
+      eyebrow: 'Diagnostic Second Opinion',
+      label: 'OejaScan Imaging',
+      description: 'Upload X-rays, CT scans, and MRIs for structured AI triage and blind specialist radiologist review.',
       icon: ScanIcon,
       to: '/scan',
       cta: 'Launch OejaScan',
-      accent: 'cobalt',
+      color: '#0047ab',
+      tint: '#edf4ff',
+      bar: '#0047ab',
       tooltip: 'A second opinion for your scans.',
     },
     {
-      label: 'Health Chat Assistant',
-      description: 'Get instant guidance from our AI health assistant, anytime you need it.',
-      icon: ConsultIcon,
-      to: '/patient/chat',
-      cta: 'Open Chat Assistant',
-      accent: 'navy',
-      tooltip: 'Chat with the AI health assistant for general guidance.',
+      eyebrow: 'Hospital Assistance',
+      label: 'Rekha Helper',
+      description: 'Book a police-verified companion for OPD registration, queues, diagnostics, and safe drop-off.',
+      icon: PrescriptionIcon,
+      to: '/patient/rekha/book',
+      cta: 'Book Rekha Helper',
+      color: '#0d9488',
+      tint: '#e6f7f5',
+      bar: '#0d9488',
+      tooltip: 'Book a verified companion for hospital visits and report pickup.',
     },
     {
+      eyebrow: 'ABDM & Encrypted Storage',
+      label: 'Oeja Vault & ABHA',
+      description: 'Store prescriptions and lab reports with consent-gated sharing and ABHA health ID integration.',
+      icon: ReportIcon,
+      to: '/patient/vault',
+      cta: 'Open Oeja Vault',
+      color: '#10265f',
+      tint: '#eef2fb',
+      bar: '#10265f',
+      tooltip: 'Store medical records securely and manage ABHA sharing.',
+    },
+    {
+      eyebrow: 'Specialist Care',
+      label: 'Doctor Consultation',
+      description: 'Schedule in-person or clinical consultations with verified physicians across specialties.',
+      icon: AppointmentIcon,
+      to: '/patient/appointments/book',
+      cta: 'Book Consultation',
+      color: '#1b6ca8',
+      tint: '#eaf4fc',
+      bar: '#1b6ca8',
+      tooltip: 'Find a doctor and schedule an appointment.',
+    },
+    {
+      eyebrow: '24/7 Instant Consult',
+      label: 'AskDoc Instant',
+      description: 'Connect with a licensed doctor immediately for prescriptions, treatment guidance, and follow-ups.',
+      icon: ConsultIcon,
+      to: '/askdoc',
+      cta: 'Start AskDoc',
+      color: '#0f766e',
+      tint: '#e7f6f4',
+      bar: '#0f766e',
+      tooltip: 'Consult a doctor for better treatment, guidance and medication.',
+    },
+    {
+      eyebrow: 'Clinical Report Insights',
       label: 'AI Analysis',
       description: 'Upload a medical report and let our AI surface the key findings for you.',
       icon: AnalysisIcon,
       to: '/patient/ai-analysis',
       cta: 'Analyse a Report',
-      accent: 'emerald',
+      color: '#0f8f84',
+      tint: '#ddf7f4',
+      bar: '#0f8f84',
       tooltip: 'Upload a medical report to review key findings with AI.',
     },
   ];
@@ -166,13 +228,11 @@ const PatientHome = () => {
       <Sidebar />
 
       <div className="relative flex-1 overflow-hidden">
-        {/* Same layered blue background treatment as Doctor / Partner dashboards */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-8">
+        <div className="relative p-4 sm:p-6 lg:p-8">
           <div className="max-w-5xl mx-auto">
-
             {/* Unified Welcome & Health Snapshot Strip */}
             <div
               className="relative rounded-3xl p-6 sm:p-7"
@@ -232,9 +292,9 @@ const PatientHome = () => {
 
                   <div className="grid grid-cols-3 gap-3 sm:min-w-[330px]">
                     {[
-                      { label: 'Visits', value: stats.upcoming },
-                      { label: 'Consultations', value: stats.prescriptions },
-                      { label: 'Reports', value: stats.reports },
+                      { label: 'Visits', value: stats.upcomingAppointments },
+                      { label: 'Consultations', value: stats.rekhaBookings },
+                      { label: 'Reports', value: stats.vaultRecords },
                     ].map(({ label, value }) => (
                       <div
                         key={label}
@@ -257,7 +317,6 @@ const PatientHome = () => {
               </div>
             </div>
 
-            {/* Loading */}
             {loading ? (
               <div className="flex items-center justify-center py-20">
                 <Loader2 className="w-8 h-8 animate-spin" style={{ color: '#0047ab' }} />
@@ -267,16 +326,15 @@ const PatientHome = () => {
                 {/* Stat Cards Row */}
                 <div className="grid grid-cols-1 gap-5 mt-6 sm:grid-cols-3">
                   {statCards.map((card) => {
-                    const { label, value, to, cta, accent, note, tooltip } = card;
+                    const { label, value, to, cta, color, tint, bar, note, tooltip } = card;
                     const Icon = card.icon;
-                    const a = ACCENTS[accent];
                     return (
                       <ServiceTooltip key={label} content={tooltip} placement="top" className="h-full">
                         <div
                           className="relative h-full overflow-hidden bg-white/95 rounded-2xl flex flex-col justify-between transition-shadow hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)]"
                           style={{ minHeight: 220, border: '1px solid #cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
                         >
-                          <div className="h-1.5 w-full" style={{ background: a.bar }} />
+                          <div className="h-1.5 w-full" style={{ background: bar }} />
                           <div className="p-7 flex-1 flex flex-col justify-between">
                             <div>
                               <div className="flex items-start justify-between">
@@ -286,8 +344,8 @@ const PatientHome = () => {
                                 >
                                   {label}
                                 </h3>
-                                <div className="p-2.5 rounded-xl" style={{ background: a.tint }}>
-                                  <Icon className="w-5 h-5" style={{ color: a.color }} />
+                                <div className="p-2.5 rounded-xl" style={{ background: tint }}>
+                                  <Icon className="w-5 h-5" style={{ color }} />
                                 </div>
                               </div>
                               <p
@@ -304,7 +362,7 @@ const PatientHome = () => {
                               <Link
                                 to={to}
                                 className="inline-flex items-center gap-1.5 text-sm font-bold uppercase tracking-wide transition-colors"
-                                style={{ fontFamily: "'DM Sans', sans-serif", color: a.color }}
+                                style={{ fontFamily: "'DM Sans', sans-serif", color }}
                               >
                                 {cta} <ArrowRight className="w-3.5 h-3.5" />
                               </Link>
@@ -316,52 +374,71 @@ const PatientHome = () => {
                   })}
                 </div>
 
-                {/* Feature Cards Row */}
-                <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-2">
-                  {featureCards.map((card) => {
-                    const { label, description, to, cta, accent, tooltip } = card;
-                    const Icon = card.icon;
-                    const a = ACCENTS[accent];
-                    return (
-                      <ServiceTooltip key={label} content={tooltip} placement="top" className="h-full">
-                        <div
-                          className="relative h-full overflow-hidden bg-white/95 rounded-2xl transition-shadow hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)]"
-                          style={{ border: '1px solid #cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
-                        >
-                          <div className="h-1.5 w-full" style={{ background: a.bar }} />
-                          <div className="flex items-start gap-5 p-7">
-                            <div
-                              className="flex items-center justify-center w-14 h-14 rounded-2xl shrink-0"
-                              style={{ background: a.tint }}
-                            >
-                              <Icon className="w-7 h-7" style={{ color: a.color }} />
-                            </div>
-                            <div className="flex-1">
-                              <h3
-                                className="text-lg font-bold text-[#07112e] mb-1.5"
-                                style={{ fontFamily: "'DM Sans', sans-serif" }}
-                              >
-                                {label}
-                              </h3>
-                              <p className="text-base text-[#49617f] mb-4 leading-relaxed">{description}</p>
+                {/* Connected Healthcare Suite */}
+                <div className="mt-8">
+                  <div className="flex items-end justify-between mb-4">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#4a6b94]">
+                        Patient Care Services
+                      </p>
+                      <h2
+                        className="mt-1 text-2xl sm:text-3xl font-bold text-[#07112e]"
+                        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+                      >
+                        Connected Healthcare Suite
+                      </h2>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {activeServices.map((service) => {
+                      const Icon = service.icon;
+                      return (
+                        <ServiceTooltip key={service.label} content={service.tooltip} placement="top" className="h-full">
+                          <div className="relative h-full overflow-hidden rounded-2xl border border-[#d5e2f0] bg-white/95 shadow-[0_10px_28px_rgba(7,17,46,0.04)] hover:shadow-[0_16px_42px_rgba(7,17,46,0.09)] transition-all flex flex-col justify-between">
+                            <div className="h-1 w-full" style={{ background: service.bar }} />
+                            <div className="p-6 flex-1 flex flex-col justify-between">
+                              <div>
+                                <div className="flex items-center gap-3 mb-4">
+                                  <div
+                                    className="flex h-11 w-11 items-center justify-center rounded-xl shrink-0"
+                                    style={{ background: service.tint, color: service.color }}
+                                  >
+                                    <Icon className="h-5 w-5" />
+                                  </div>
+                                  <div>
+                                    <p
+                                      className="text-[10px] font-bold uppercase tracking-[0.14em]"
+                                      style={{ color: service.color }}
+                                    >
+                                      {service.eyebrow}
+                                    </p>
+                                    <h3
+                                      className="text-lg font-bold text-[#07112e]"
+                                      style={{ fontFamily: "'DM Sans', sans-serif" }}
+                                    >
+                                      {service.label}
+                                    </h3>
+                                  </div>
+                                </div>
+                                <p className="text-sm text-[#475b75] leading-relaxed mb-6">
+                                  {service.description}
+                                </p>
+                              </div>
                               <Link
-                                to={to}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-bold uppercase tracking-wide transition-colors"
-                                style={{
-                                  fontFamily: "'DM Sans', sans-serif",
-                                  color: a.color,
-                                  borderColor: a.border,
-                                  background: a.tint,
-                                }}
+                                to={service.to}
+                                className="inline-flex items-center justify-between w-full rounded-lg border border-[#dce7f3] bg-[#f7fafe] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.08em] hover:bg-[#edf4ff] transition-colors"
+                                style={{ color: service.color }}
                               >
-                                {cta} <ArrowRight className="w-3.5 h-3.5" />
+                                <span>{service.cta}</span>
+                                <ArrowRight className="h-4 w-4" />
                               </Link>
                             </div>
                           </div>
-                        </div>
-                      </ServiceTooltip>
-                    );
-                  })}
+                        </ServiceTooltip>
+                      );
+                    })}
+                  </div>
                 </div>
               </>
             )}

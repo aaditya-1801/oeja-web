@@ -104,7 +104,7 @@ const PatientRecords = () => {
   };
 
   if (loading) return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <div className="relative flex-1 overflow-hidden flex flex-col items-center justify-center">
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
@@ -118,14 +118,14 @@ const PatientRecords = () => {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <div className="relative flex-1 overflow-hidden">
         {/* Same layered blue background treatment as Doctor / Partner dashboards */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-8">
+        <div className="relative p-4 sm:p-6 lg:p-8">
           <div className="max-w-4xl mx-auto">
             <div className="mb-8">
               <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">

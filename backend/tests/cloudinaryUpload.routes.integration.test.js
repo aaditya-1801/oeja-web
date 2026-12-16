@@ -206,12 +206,10 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   partnerForm.append('governmentIdProof', new Blob([pdf], { type: 'application/pdf' }), 'partner-id.pdf');
   partnerForm.append('medicalRegistrationCert', new Blob([pdf], { type: 'application/pdf' }), 'partner-registration.pdf');
   const partnerResponse = await fetch(`${server.url}/api/auth/register-partner`, { method: 'POST', body: partnerForm });
-  assert.equal(partnerResponse.status, 201, await partnerResponse.text());
-  assert.equal(savedPartners.length, 1);
-  assert.match(savedPartners[0].registrationDocuments.governmentIdProof.url, /^https:\/\/res\.cloudinary\.com\//);
-  assert.match(savedPartners[0].registrationDocuments.medicalRegistrationCert.url, /^https:\/\/res\.cloudinary\.com\//);
+  assert.equal(partnerResponse.status, 404, 'Partner registration must remain unhooked');
+  assert.equal(savedPartners.length, 0);
 
-  assert.equal(cloudinaryCalls.length, 10);
+  assert.equal(cloudinaryCalls.length, 8);
   assert.ok(cloudinaryCalls.every((options) => /^[0-9a-f-]{36}$/i.test(options.public_id)));
   assert.ok(cloudinaryCalls.every((options) => options.overwrite === false && options.use_filename === false));
 });

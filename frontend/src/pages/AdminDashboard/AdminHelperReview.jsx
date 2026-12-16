@@ -34,7 +34,15 @@ const AdminHelperReview = () => {
     const { data } = await getPendingHelpers(tab);
     const list = data.helpers || [];
     setHelpers(list);
-    setSelected((current) => current ? list.find((helper) => helper.id === current.id) || null : null);
+    setSelected((current) => {
+      const next = (current && list.find((helper) => helper.id === current.id)) || list[0] || null;
+      if (next) {
+        setApprovedServices(next.approvedServices?.length ? next.approvedServices : (next.requestedServices?.length ? next.requestedServices : ['hospital_visit']));
+        setTrainingCompleted(Boolean(next.trainingCompleted));
+        setHeroReason(next.heroReason || '');
+      }
+      return next;
+    });
   }, [statusTab]);
 
   useEffect(() => {
@@ -120,7 +128,7 @@ const AdminHelperReview = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#f3f8ff]">
       <Sidebar />
       <main className="flex-1 px-5 py-10 sm:px-8">
         <div className="mx-auto max-w-6xl">
@@ -130,10 +138,11 @@ const AdminHelperReview = () => {
               <h1 className="mt-2 text-3xl font-bold text-[#07112e]">Rekha Worker Verification &amp; Hero Badges</h1>
               <p className="mt-1 text-sm text-slate-600">Review private KYC &amp; police verification, approve each service individually, and award Oeja Hero badges.</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Filter:</span>
               {['Pending', 'Approved', 'Rejected'].map((tab) => (
-                <button key={tab} type="button" onClick={() => setStatusTab(tab)} className={`rounded-xl px-4 py-2 text-sm font-bold ${statusTab === tab ? 'bg-[#0047ab] text-white' : 'border bg-white text-slate-700'}`}>
-                  {tab}
+                <button key={tab} type="button" onClick={() => { setSelected(null); setStatusTab(tab); }} className={`rounded-xl px-4 py-2 text-sm font-bold ${statusTab === tab ? 'bg-[#0047ab] text-white' : 'border bg-white text-slate-700'}`}>
+                  {tab}{statusTab === tab ? ` (${helpers.length})` : ''}
                 </button>
               ))}
             </div>

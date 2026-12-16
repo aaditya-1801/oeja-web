@@ -98,7 +98,7 @@ export default function VaultAccess() {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-64px)] bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-[calc(100vh-64px)] bg-[#f3f8ff]">
       <Sidebar />
       <main className="mx-auto w-full max-w-6xl p-5 md:p-8">
         <div className="mb-7">

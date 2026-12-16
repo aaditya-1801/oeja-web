@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, Shield, Trash2, Loader2 } from 'lucide-react';
-import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
+import Sidebar from '../../components/common/Sidebar';
 import oejaScanService from '../../services/oejaScanService';
 
 const ScanConsentSettingsPage = () => {
@@ -46,10 +46,10 @@ const ScanConsentSettingsPage = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
-      <Navbar />
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16">
+    <div className="min-h-[calc(100dvh-var(--oeja-nav-h,64px))] flex flex-col lg:flex-row bg-[#f7f9fc] text-slate-900 font-sans">
+      <Sidebar />
+      <div className="flex-1 min-w-0 flex flex-col">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         <h1 className="text-3xl font-serif font-bold text-[#07112e] mb-2">
           DPDP Consent & Research Withdrawal Settings
         </h1>
@@ -141,6 +141,7 @@ const ScanConsentSettingsPage = () => {
       </main>
 
       <Footer />
+      </div>
     </div>
   );
 };

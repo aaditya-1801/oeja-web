@@ -43,7 +43,7 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
           </button>
         </div>
 
-        <div className="p-8">
+        <div className="p-4 sm:p-6 lg:p-8">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12">
               <Loader2 className="mb-4 h-8 w-8 animate-spin text-[#0047ab]" />
@@ -51,7 +51,7 @@ const PatientRecordModal = ({ isOpen, onClose, patientId }) => {
             </div>
           ) : patientData ? (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                 <div className="border border-[#dce8f5] bg-[#f4f8fd] p-4" style={{ borderRadius: 8 }}>
                   <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#60748f]">Blood Group</p>
                   <div className="flex items-center text-lg font-bold text-red-600">
@@ -157,7 +157,7 @@ const MyPatients = () => {
   );
 
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: 'calc(100vh - 64px)' }}>
       <Sidebar />
       <div className="relative flex-1 overflow-hidden">
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />

@@ -76,15 +76,15 @@ const ChatWithBot = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f3f8ff]">
+    <div className="flex flex-col lg:flex-row min-h-[calc(100dvh-var(--oeja-nav-h,64px))] bg-[#f3f8ff]">
       <Sidebar />
 
-      <div className="relative flex-1 overflow-hidden">
+      <div className="relative flex-1 min-w-0 overflow-x-hidden">
         {/* Same layered blue background treatment as Doctor / Partner dashboards */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-8">
+        <div className="relative p-4 sm:p-6 lg:p-8">
           <div className="max-w-4xl mx-auto">
             <div className="mb-6">
               <h1 style={{ fontFamily: "'Cormorant Garamond', serif" }} className="text-3xl font-bold text-[#07112e]">
@@ -125,7 +125,7 @@ const ChatWithBot = () => {
                 )}
               </div>
 
-              <div className="h-[480px] overflow-y-auto p-5 space-y-4" style={{ background: '#f8fafd' }}>
+              <div className="h-[52vh] min-h-[300px] max-h-[500px] overflow-y-auto p-3.5 sm:p-5 space-y-4" style={{ background: '#f8fafd' }}>
                 {isLoading ? (
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="w-8 h-8 animate-spin" style={{ color: '#0047ab' }} />
@@ -153,14 +153,14 @@ const ChatWithBot = () => {
                 )}
               </div>
 
-              <form onSubmit={handleSend} className="p-4 border-t bg-white" style={{ borderColor: '#e9eefb' }}>
-                <div className="flex gap-3">
+              <form onSubmit={handleSend} className="p-3 sm:p-4 border-t bg-white" style={{ borderColor: '#e9eefb' }}>
+                <div className="flex gap-2 sm:gap-3">
                   <input
                     type="text"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder="Type your health question..."
-                    className="flex-1 px-4 py-3 rounded-xl outline-none border"
+                    className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl outline-none border text-sm"
                     style={{ borderColor: '#cfe0f3', fontFamily: "'DM Sans', sans-serif" }}
                     onFocus={(e) => (e.target.style.boxShadow = '0 0 0 2px rgba(0,71,171,0.25)')}
                     onBlur={(e) => (e.target.style.boxShadow = 'none')}

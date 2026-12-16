@@ -30,7 +30,7 @@ export const helperUploadCapacity = (req, res, next) => {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxFileSize, files: 2, fields: 5 },
+  limits: { fileSize: maxFileSize, files: 2, fields: 20 },
   fileFilter: (req, file, callback) => {
     if (!allowedTypes.has(file.mimetype)) {
       const error = new Error('Only PDF, JPEG, or PNG verification documents are accepted.');

@@ -3,14 +3,18 @@ import {
   AlertTriangle,
   FileWarning,
   MapPin,
+  MessageSquare,
   RefreshCw,
   Settings,
   Shield,
   Wallet,
+  X,
 } from 'lucide-react';
 import Sidebar from '../../components/common/Sidebar';
+import RekhaChatWindow from '../../components/rekha/RekhaChatWindow';
 import {
   getAdminInsuranceClaims,
+  getAdminRekhaAuditChat,
   getAdminRekhaComplaints,
   getAdminRekhaEmergencies,
   getAdminRekhaLiveDesk,
@@ -37,6 +41,21 @@ export default function AdminRekhaOpsDesk() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
+  const [auditModal, setAuditModal] = useState(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const openAuditChat = async (bookingId) => {
+    setAuditLoading(true);
+    setError('');
+    try {
+      const { data } = await getAdminRekhaAuditChat(bookingId);
+      setAuditModal(data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to load auditable chat log.');
+    } finally {
+      setAuditLoading(false);
+    }
+  };
 
   const loadAll = async () => {
     setLoading(true);
@@ -143,7 +162,7 @@ export default function AdminRekhaOpsDesk() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50">
       <Sidebar />
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-6 md:p-10">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -191,10 +210,20 @@ export default function AdminRekhaOpsDesk() {
                   <article key={trip._id} className={`rounded-2xl border bg-white p-5 shadow-sm ${trip.hasActiveEmergency ? 'border-rose-400 ring-2 ring-rose-200' : ''}`}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="font-bold text-slate-900">{trip.hospital?.name || 'Rekha Trip'} · {trip.department}</p>
-                        <p className="text-xs text-slate-600">Worker: {trip.helper?.user ? `${trip.helper.user.firstName} ${trip.helper.user.lastName}` : 'Unassigned'} · Status: <strong className="uppercase">{trip.visitStatus}</strong></p>
+                        <p className="font-bold text-slate-900">{trip.hospitalName || trip.hospital?.name || 'Rekha Trip'} · {trip.pickupAddress?.locality || trip.department}</p>
+                        <p className="text-xs text-slate-600">Worker: {trip.helper?.user ? `${trip.helper.user.firstName} ${trip.helper.user.lastName}` : 'Unassigned'} · Status: <strong className="uppercase">{trip.visitStatus}</strong> · Chat: <strong className="uppercase">{trip.chatSession?.status || 'open'}</strong></p>
                       </div>
-                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Insurance: {trip.insurance?.coverStatus || 'inactive'}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Insurance: {trip.insurance?.coverStatus || 'inactive'}</span>
+                        <button
+                          type="button"
+                          disabled={auditLoading}
+                          onClick={() => openAuditChat(trip._id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0047ab] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#003a8c]"
+                        >
+                          <MessageSquare size={13} /> Inspect Audit Chat
+                        </button>
+                      </div>
                     </div>
                     <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
                       <span>Travel: {trip.travelLog?.mode || '—'} {trip.travelLog?.vehicleNumber ? `(#${trip.travelLog.vehicleNumber})` : ''}</span>
@@ -315,6 +344,39 @@ export default function AdminRekhaOpsDesk() {
               </div>
             )}
           </>
+        )}
+
+        {/* Admin Auditable Chat Inspector Modal */}
+        {auditModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+            <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-[#07112e]">Auditable Booking Chat Log</h2>
+                  <p className="text-xs text-slate-600">
+                    Consent: <strong>{auditModal.auditSummary?.chatAuditConsent?.consented ? 'Recorded ✓' : 'Legacy'}</strong>
+                    {' · '}Messages: <strong>{auditModal.auditSummary?.totalMessages || 0}</strong>
+                    {' · '}Map Pins: <strong>{auditModal.auditSummary?.pinnedLocationsCount || 0}</strong>
+                    {' · '}Documents: <strong>{auditModal.auditSummary?.sharedDocumentsCount || 0}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAuditModal(null)}
+                  className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                  aria-label="Close audit modal"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <RekhaChatWindow
+                booking={auditModal.booking}
+                viewerRole="Admin"
+                readOnly
+                initialMessages={auditModal.messages || []}
+              />
+            </div>
+          </div>
         )}
       </main>
     </div>

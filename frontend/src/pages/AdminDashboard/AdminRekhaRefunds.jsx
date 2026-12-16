@@ -16,7 +16,7 @@ export default function AdminRekhaRefunds() {
       .finally(() => setLoading(false));
   }, []);
 
-  return <div className="flex min-h-screen bg-slate-50"><Sidebar /><main className="mx-auto w-full max-w-6xl flex-1 p-6 md:p-10">
+  return <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50"><Sidebar /><main className="mx-auto w-full max-w-6xl flex-1 p-6 md:p-10">
     <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Oeja Rekha</p>
     <h1 className="mt-1 text-3xl font-bold text-slate-900">Refund operations</h1>
     <p className="mt-2 text-slate-600">Provider submission is tracked separately from authoritative refund completion.</p>

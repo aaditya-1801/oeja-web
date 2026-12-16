@@ -94,12 +94,12 @@ const AdminDoctorVerification = () => {
 
   if (selectedDoctor) {
     return (
-      <div className="flex bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
+      <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
         <Sidebar />
         
         <div className="relative flex-1 overflow-hidden">
           <BgLayers />
-          <div className="relative p-8 overflow-y-auto">
+          <div className="relative p-4 sm:p-6 lg:p-8 overflow-y-auto">
             <div className="max-w-4xl mx-auto">
               {/* Header */}
               <div className="mb-8">
@@ -137,7 +137,7 @@ const AdminDoctorVerification = () => {
 
               <div className="space-y-6">
                 {/* Personal Information */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <UserCheck className="w-5 h-5" style={{ color: '#0047ab' }} /> Personal Information
                   </h2>
@@ -167,7 +167,7 @@ const AdminDoctorVerification = () => {
                 </div>
 
                 {/* Professional Information */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <Stethoscope className="w-5 h-5" style={{ color: '#14a397' }} /> Professional Information
                   </h2>
@@ -214,7 +214,7 @@ const AdminDoctorVerification = () => {
                 </div>
 
                 {/* Clinic Information */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <FileText className="w-5 h-5" style={{ color: '#0047ab' }} /> Clinic Information
                   </h2>
@@ -232,7 +232,7 @@ const AdminDoctorVerification = () => {
                 </div>
 
                 {/* Documents */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6 flex items-center gap-2">
                     <FileText className="w-5 h-5" style={{ color: '#0047ab' }} /> Uploaded Documents
                   </h2>
@@ -292,7 +292,7 @@ const AdminDoctorVerification = () => {
                 </div>
 
                 {/* Verification Decision */}
-                <div className="bg-white/86 backdrop-blur border rounded-2xl p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
+                <div className="bg-white/86 backdrop-blur border rounded-2xl p-4 sm:p-6 lg:p-8" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                   <h2 className="text-xl font-bold text-[#07112e] mb-6">Verification Decision</h2>
 
                   <div className="space-y-6">
@@ -375,12 +375,12 @@ const AdminDoctorVerification = () => {
   }
 
   return (
-    <div className="flex bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
+    <div className="flex flex-col lg:flex-row bg-[#f3f8ff]" style={{ minHeight: '100vh' }}>
       <Sidebar />
       
       <div className="relative flex-1 overflow-hidden">
         <BgLayers />
-        <div className="relative p-8 overflow-y-auto">
+        <div className="relative p-4 sm:p-6 lg:p-8 overflow-y-auto">
           <div className="max-w-6xl mx-auto">
             
             {/* Header */}
@@ -397,7 +397,7 @@ const AdminDoctorVerification = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
               <div className="bg-white/86 backdrop-blur p-6 rounded-2xl border" style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}>
                 <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">Pending Doctors</p>
-                <p className="text-5xl font-bold" style={{ fontFamily: "'Cormorant Garamond', serif", color: '#9a6c14' }}>
+                <p className="text-3xl sm:text-5xl font-bold" style={{ fontFamily: "'Cormorant Garamond', serif", color: '#9a6c14' }}>
                   {pendingDoctors.length}
                 </p>
               </div>

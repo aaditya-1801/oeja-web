@@ -639,9 +639,81 @@ export const getScanAuditLogs = async (req, res) => {
 export const listResearchDatasets = async (req, res) => {
   try {
     const datasets = await ScanDatasetVersionLog.find().sort({ exportedAt: -1 }).limit(50);
-    const withdrawals = await ScanResearchWithdrawal.find().sort({ withdrawnAt: -1 }).limit(50);
-    const eligibleItems = await ScanItem.countDocuments({ 'researchCopy.created': true });
-    res.json({ success: true, datasets, withdrawalsCount: withdrawals.length, eligibleItems });
+    const withdrawals = await ScanResearchWithdrawal.find().sort({ withdrawnAt: -1 }).limit(200);
+
+    const withdrawnPatientIds = new Set(
+      withdrawals.filter((w) => w.scope === 'all_patient_cases').map((w) => String(w.patient))
+    );
+    const withdrawnCaseIds = new Set(
+      withdrawals.filter((w) => w.case).map((w) => String(w.case))
+    );
+
+    const consentedCases = await ScanCase.find({
+      researchConsented: true,
+      'copies.researchReady': true,
+    }).select('_id patient researchCode');
+
+    const activeCases = consentedCases.filter(
+      (c) => !withdrawnPatientIds.has(String(c.patient)) && !withdrawnCaseIds.has(String(c._id))
+    );
+    const activeCaseIds = activeCases.map((c) => c._id);
+    const caseCodeMap = new Map(activeCases.map((c) => [String(c._id), c.researchCode]));
+
+    const activeItems =
+      activeCaseIds.length > 0
+        ? await ScanItem.find({
+            case: { $in: activeCaseIds },
+            'researchCopy.created': true,
+          }).select('case detectedType sizeBytes facts researchCopy')
+        : [];
+
+    const modalities = {};
+    const bodyParts = {};
+    const sexDistribution = {};
+    const ageBands = {};
+
+    const previewItems = activeItems.map((it) => {
+      const mod = String(it.facts?.modality || 'UNKNOWN').toUpperCase();
+      const bp = String(it.facts?.bodyPart || 'UNSPECIFIED').toUpperCase();
+      const sex = String(it.facts?.sex || 'O').toUpperCase();
+      const ageBand = it.facts?.ageYears > 89 ? '90+' : it.facts?.ageBand || 'Adult';
+
+      modalities[mod] = (modalities[mod] || 0) + 1;
+      bodyParts[bp] = (bodyParts[bp] || 0) + 1;
+      sexDistribution[sex] = (sexDistribution[sex] || 0) + 1;
+      ageBands[ageBand] = (ageBands[ageBand] || 0) + 1;
+
+      return {
+        researchCode: it.researchCopy?.researchCode || caseCodeMap.get(String(it.case)) || 'OR-ANON',
+        modality: mod,
+        bodyPart: bp,
+        ageBand,
+        sex,
+        detectedType: it.detectedType || 'dicom',
+        sizeBytes: it.sizeBytes || 0,
+        dateShifted: Boolean(it.researchCopy?.dateShifted),
+        privateTagsDropped: Boolean(it.researchCopy?.privateTagsDropped),
+        ageClampedOver89: Boolean(it.researchCopy?.ageClampedOver89),
+        faceRemovedHeadScan: Boolean(it.researchCopy?.faceRemovedHeadScan),
+        leakCheckPassed: it.researchCopy?.leakCheckPassed !== false,
+      };
+    });
+
+    res.json({
+      success: true,
+      datasets,
+      withdrawalsCount: withdrawals.length,
+      eligibleItems: activeItems.length,
+      poolSummary: {
+        eligibleCasesCount: activeCases.length,
+        eligibleItemsCount: activeItems.length,
+        modalities,
+        bodyParts,
+        sexDistribution,
+        ageBands,
+        previewItems: previewItems.slice(0, 100),
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -649,12 +721,15 @@ export const listResearchDatasets = async (req, res) => {
 
 export const exportResearchDataset = async (req, res) => {
   try {
-    const { studyTitle, ethicsApprovalRef, notes = '' } = req.body;
+    const { studyTitle, ethicsApprovalRef, notes = '', modality = 'ALL', bodyPart = 'ALL' } = req.body;
     if (!studyTitle || !ethicsApprovalRef) {
       return res.status(400).json({
         message: 'Ethics-approved studyTitle and ethicsApprovalRef are required for Copy 3 research export.',
       });
     }
+
+    const filterModality = String(modality || 'ALL').trim().toUpperCase();
+    const filterBodyPart = String(bodyPart || 'ALL').trim().toUpperCase();
 
     // Build active withdrawal exclusion set (checked on EVERY export run!)
     const withdrawals = await ScanResearchWithdrawal.find();
@@ -685,15 +760,29 @@ export const exportResearchDataset = async (req, res) => {
       });
 
       for (const it of researchItems) {
+        const itemMod = String(it.facts?.modality || 'UNKNOWN').toUpperCase();
+        const itemBp = String(it.facts?.bodyPart || 'UNSPECIFIED').toUpperCase();
+
+        if (filterModality !== 'ALL' && itemMod !== filterModality) continue;
+        if (filterBodyPart !== 'ALL' && itemBp !== filterBodyPart) continue;
+
+        const rCode = it.researchCopy.researchCode || c.researchCode;
+        const ext = it.detectedType === 'image' ? 'jpg' : 'dcm';
+
         includedRecords.push({
-          researchCode: it.researchCopy.researchCode || c.researchCode,
-          modality: it.facts?.modality,
-          bodyPart: it.facts?.bodyPart,
+          researchCode: rCode,
+          filename: `${rCode}-${itemMod}.${ext}`,
+          detectedType: it.detectedType || 'dicom',
+          sizeBytes: it.sizeBytes || 0,
+          modality: itemMod,
+          bodyPart: itemBp,
           ageBand: it.facts?.ageYears > 89 ? '90+' : it.facts?.ageBand || 'Unknown',
           sex: it.facts?.sex || 'O',
           dateShifted: true,
           privateTagsDropped: true,
+          ageClampedOver89: Boolean(it.researchCopy.ageClampedOver89),
           faceRemovedHeadScan: Boolean(it.researchCopy.faceRemovedHeadScan),
+          leakCheckPassed: it.researchCopy.leakCheckPassed !== false,
           signedUrl: storageService.generateSignedUrl(
             storageService.buckets.RESEARCH,
             it.researchCopy.fileKey,
@@ -710,6 +799,11 @@ export const exportResearchDataset = async (req, res) => {
       .toString('hex')
       .toUpperCase()}`;
 
+    const filterNote =
+      filterModality !== 'ALL' || filterBodyPart !== 'ALL'
+        ? `[Filter: Modality=${filterModality}, BodyPart=${filterBodyPart}] ${notes || ''}`.trim()
+        : notes;
+
     const logEntry = await ScanDatasetVersionLog.create({
       datasetVersion,
       studyTitle,
@@ -718,7 +812,7 @@ export const exportResearchDataset = async (req, res) => {
       includedResearchCodes: [...new Set(includedRecords.map((r) => r.researchCode).filter(Boolean))],
       excludedWithdrawnCodesCount: excludedCount,
       recordCount: includedRecords.length,
-      notes,
+      notes: filterNote,
     });
 
     await recordScanAuditEvent({
@@ -732,6 +826,8 @@ export const exportResearchDataset = async (req, res) => {
         datasetVersion,
         recordCount: includedRecords.length,
         excludedWithdrawnCodesCount: excludedCount,
+        filterModality,
+        filterBodyPart,
       },
     });
 

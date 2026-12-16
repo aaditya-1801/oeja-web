@@ -15,8 +15,7 @@ import {
   Stethoscope,
   UserCheck,
 } from 'lucide-react';
-import Navbar from '../../components/common/Navbar';
-import Footer from '../../components/common/Footer';
+import Sidebar from '../../components/common/Sidebar';
 import oejaScanService from '../../services/oejaScanService';
 
 const AdminOejaScanPage = () => {
@@ -216,10 +215,13 @@ const AdminOejaScanPage = () => {
       ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eaf3fb] text-slate-900 font-sans">
-      <Navbar />
+    <div
+      className="flex flex-col lg:flex-row bg-[#eaf3fb] text-slate-900 font-sans"
+      style={{ minHeight: 'calc(100dvh - var(--oeja-nav-h, 64px))' }}
+    >
+      <Sidebar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16">
+      <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
             <span className="px-2.5 py-0.5 rounded-full bg-[#0047ab]/10 text-[#0047ab] text-xs font-bold uppercase">
@@ -670,11 +672,24 @@ const AdminOejaScanPage = () => {
                 <div className="mt-4 p-3 bg-slate-50 rounded-xl">
                   <div className="font-bold mb-1">Exported Research Codes ({lastExportRecords.length}):</div>
                   <div className="flex flex-wrap gap-2">
-                    {lastExportRecords.map((r, i) => (
-                      <span key={i} className="px-2 py-1 rounded bg-white border font-mono text-[11px]">
-                        {r.researchCode} · {r.modality} ({r.ageBand}, {r.sex})
-                      </span>
-                    ))}
+                    {lastExportRecords.map((r, i) =>
+                      r.signedUrl ? (
+                        <a
+                          key={i}
+                          href={r.signedUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          download={r.filename || `${r.researchCode}.dcm`}
+                          className="px-2.5 py-1 rounded bg-white border border-[#cfe0f3] hover:border-[#0047ab] text-[#0047ab] font-mono text-[11px] font-semibold"
+                        >
+                          {r.researchCode} · {r.modality} ({r.ageBand}, {r.sex}) ↓
+                        </a>
+                      ) : (
+                        <span key={i} className="px-2 py-1 rounded bg-white border font-mono text-[11px]">
+                          {r.researchCode} · {r.modality} ({r.ageBand}, {r.sex})
+                        </span>
+                      )
+                    )}
                   </div>
                 </div>
               )}
@@ -723,8 +738,6 @@ const AdminOejaScanPage = () => {
           </div>
         )}
       </main>
-
-      <Footer />
     </div>
   );
 };

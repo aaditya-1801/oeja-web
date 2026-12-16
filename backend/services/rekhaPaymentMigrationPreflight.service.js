@@ -21,6 +21,7 @@ const PRICE_COMPONENT_CODES = new Set([
   'REKHA_HOURLY_BALANCE', 'REKHA_ADDON', 'REKHA_TRIP_PROTECTION',
 ]);
 const LEDGER_ACCOUNTS = new Set(['RAZORPAY_CLEARING', 'CUSTOMER_FUNDS_HELD', 'HELPER_PAYABLE', 'PLATFORM_COMMISSION_REVENUE', 'PROVIDER_FEE_EXPENSE', 'CUSTOMER_REFUND_PAYABLE', 'HELPER_RECOVERABLE', 'BANK_SETTLEMENT']);
+const SCAN_LEDGER_CATEGORIES = new Set(['payment_received', 'refund_issued', 'reviewer_payout', 'platform_fee']);
 const integerAtLeast = (value, minimum) => Number.isSafeInteger(value) && value >= minimum;
 const nonBlank = (value) => typeof value === 'string' && value.trim().length > 0;
 const addIssue = (issues, collection, code, documentId = undefined) => {
@@ -75,6 +76,10 @@ const validateDocuments = async (db, issues) => {
           entriesByJournal.set(String(doc._id), { count: 0, debit: 0, credit: 0, lines: [] });
           break;
         case 'ledgerentries': {
+          // OejaScan shares the ledgerentries collection with transactionId/category/amount rows (no journal field).
+          if (!doc.journal && nonBlank(doc.transactionId) && SCAN_LEDGER_CATEGORIES.has(doc.category)) {
+            break;
+          }
           if (!doc.journal || !integerAtLeast(doc.lineNumber, 1) || !LEDGER_ACCOUNTS.has(doc.account) || !['debit', 'credit'].includes(doc.side) || !integerAtLeast(doc.amountPaise, 1) || doc.currency !== 'INR') invalid('invalid_ledger_entry');
           const aggregate = entriesByJournal.get(String(doc.journal));
           if (!aggregate) { invalid('orphan_ledger_entry'); break; }

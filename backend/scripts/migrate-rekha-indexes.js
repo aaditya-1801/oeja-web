@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import mongoose from 'mongoose';
 import Hospital from '../models/Hospital.js';
 import RekhaSlotInventory from '../models/RekhaSlotInventory.js';

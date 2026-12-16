@@ -9,10 +9,10 @@ const clientMessage = (err) =>
 // @access  Private
 export const getUserNotifications = async (req, res) => {
   try {
-    // Find notifications for this specific user, newest first
     const notifications = await Notification.find({ recipient: req.user._id })
       .sort({ createdAt: -1 })
-      .limit(10); // Only grab the 10 most recent to keep it fast
+      .limit(30)
+      .lean();
 
     res.json(notifications);
   } catch (error) {
@@ -26,18 +26,35 @@ export const getUserNotifications = async (req, res) => {
 // @access  Private
 export const markAsRead = async (req, res) => {
   try {
-    const notification = await Notification.findById(req.params.id);
+    const notification = await Notification.findOneAndUpdate(
+      { _id: req.params.id, recipient: req.user._id },
+      { $set: { isRead: true } },
+      { new: true },
+    );
 
     if (!notification) {
       return res.status(404).json({ message: 'Notification not found' });
     }
 
-    notification.isRead = true;
-    await notification.save();
-
-    res.json({ message: 'Notification marked as read' });
+    res.json({ message: 'Notification marked as read', notification });
   } catch (error) {
     logger.error('markAsRead failed', { userId: req.user?._id, notificationId: req.params.id, error });
+    res.status(500).json({ message: clientMessage(error) });
+  }
+};
+
+// @desc    Mark all notifications for the logged-in user as read
+// @route   PUT /api/notifications/read-all
+// @access  Private
+export const markAllAsRead = async (req, res) => {
+  try {
+    await Notification.updateMany(
+      { recipient: req.user._id, isRead: false },
+      { $set: { isRead: true } },
+    );
+    res.json({ message: 'All notifications marked as read' });
+  } catch (error) {
+    logger.error('markAllAsRead failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
   }
 };

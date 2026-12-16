@@ -44,8 +44,10 @@ const helperSchema = new mongoose.Schema({
   rejectionReason: { type: String, trim: true, maxlength: 500, default: '' },
 
   // ── Blueprint Public Profile (Home address & phone NEVER exposed) ─────────
+  helperCode: { type: String, trim: true, uppercase: true, maxlength: 32, unique: true, sparse: true },
   photoUrl: { type: String, trim: true, maxlength: 500, default: '' },
   gender: { type: String, enum: ['Male', 'Female', 'Other', ''], default: '' },
+  dateOfBirth: { type: Date, default: null },
   locality: { type: String, trim: true, maxlength: 120, default: '' },
   city: { type: String, trim: true, maxlength: 100, default: '' },
   privateAddress: { type: String, trim: true, maxlength: 300, default: '', select: false },
@@ -106,6 +108,35 @@ const helperSchema = new mongoose.Schema({
 
 helperSchema.index({ verificationStatus: 1, isOnline: 1, approvedServices: 1 });
 helperSchema.index({ locality: 1, city: 1 });
+helperSchema.index({ gender: 1, dateOfBirth: 1 });
+
+export const formatHelperCode = (helperOrId) => {
+  if (helperOrId && typeof helperOrId === 'object' && helperOrId.helperCode) {
+    return String(helperOrId.helperCode).toUpperCase();
+  }
+  const rawId = typeof helperOrId === 'object' ? (helperOrId?._id || helperOrId?.id) : helperOrId;
+  const suffix = String(rawId || '00000').replace(/[^a-fA-F0-9]/g, '').slice(-5).padStart(5, '0').toUpperCase();
+  return `OEJA-RKH-${suffix}`;
+};
+
+export const computeHelperAge = (dateOfBirth, now = new Date()) => {
+  if (!dateOfBirth) return null;
+  const dob = new Date(dateOfBirth);
+  if (!Number.isFinite(dob.getTime())) return null;
+  let age = now.getUTCFullYear() - dob.getUTCFullYear();
+  const monthDiff = now.getUTCMonth() - dob.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < dob.getUTCDate())) {
+    age -= 1;
+  }
+  return age >= 0 && age <= 120 ? age : null;
+};
+
+helperSchema.pre('save', function ensureHelperCode(next) {
+  if (!this.helperCode && this._id) {
+    this.helperCode = formatHelperCode(this._id);
+  }
+  next();
+});
 
 const Helper = mongoose.models.Helper || mongoose.model('Helper', helperSchema);
 

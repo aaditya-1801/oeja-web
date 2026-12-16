@@ -14,6 +14,7 @@ const HelperRegister = () => {
     password: '',
     phone: '',
     gender: 'Female',
+    dateOfBirth: '',
     locality: '',
     city: '',
     privateAddress: '',
@@ -54,7 +55,11 @@ const HelperRegister = () => {
       localStorage.setItem('token', data.token);
       navigate('/rekha/helper');
     } catch (submitError) {
-      setError(submitError.response?.data?.message || 'Unable to submit your Helper application.');
+      const apiErrors = submitError.response?.data?.errors;
+      const detailedMessage = Array.isArray(apiErrors) && apiErrors.length
+        ? apiErrors.map((item) => item.message).join(' ')
+        : submitError.response?.data?.message;
+      setError(detailedMessage || 'Unable to submit your Helper application.');
     } finally {
       setLoading(false);
     }
@@ -90,6 +95,9 @@ const HelperRegister = () => {
                   <option value="Male">Male</option>
                   <option value="Other">Other</option>
                 </select>
+              </label>
+              <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Date of birth (18+ required)
+                <input className={inputClass} type="date" name="dateOfBirth" required value={form.dateOfBirth} onChange={handleChange} max={new Date(Date.now() - 18 * 365.25 * 86_400_000).toISOString().slice(0, 10)} />
               </label>
               <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Public locality (e.g. Lajpat Nagar)<input className={inputClass} name="locality" maxLength={120} value={form.locality} onChange={handleChange} placeholder="Shown to families" /></label>
               <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">City<input className={inputClass} name="city" maxLength={100} value={form.city} onChange={handleChange} placeholder="e.g. Delhi" /></label>
