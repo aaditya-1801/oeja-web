@@ -7,8 +7,8 @@ import {
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
-import { grantFamilyAccessSchema } from '../validations/rekhaBooking.validation.js';
-import { grantPatientFamilyAccess, listPatientFamilyAccess, revokePatientFamilyAccess } from '../controllers/patientFamilyAccess.controller.js';
+import { grantFamilyAccessSchema, updateFamilyAccessSchema } from '../validations/rekhaBooking.validation.js';
+import { grantPatientFamilyAccess, listPatientFamilyAccess, revokePatientFamilyAccess, updatePatientFamilyAccess } from '../controllers/patientFamilyAccess.controller.js';
 import { requireRekhaIndexes } from '../middleware/rekhaReadiness.middleware.js';
 
 const router = express.Router();
@@ -43,6 +43,7 @@ router.put(
 
 router.get('/family-access', protect, authorizeRoles('Patient'), requireActivePatient, requireRekhaIndexes, listPatientFamilyAccess);
 router.post('/family-access', protect, authorizeRoles('Patient'), requireActivePatient, requireRekhaIndexes, validateRequest(grantFamilyAccessSchema), grantPatientFamilyAccess);
+router.patch('/family-access/:accessId', protect, authorizeRoles('Patient'), requireActivePatient, requireRekhaIndexes, validateRequest(updateFamilyAccessSchema), updatePatientFamilyAccess);
 router.delete('/family-access/:accessId', protect, authorizeRoles('Patient'), requireActivePatient, requireRekhaIndexes, revokePatientFamilyAccess);
 
 /**

@@ -6,6 +6,7 @@ import { logout } from '../../store/slices/authSlice';
 import { Bell, LogOut, LayoutDashboard, MessageCircle, ScanLine, Stethoscope, X } from 'lucide-react';
 import api from '../../services/api';
 import { endPhoneSession } from '../../services/phoneSession';
+import ServiceTooltip from './ServiceTooltip';
 
 const HamburgerIcon = ({ isOpen }) => (
   <span
@@ -110,6 +111,9 @@ const Navbar = () => {
   const isHomePage = location.pathname === '/';
   const isPatientDashboardRoute =
     isAuthenticated && role === 'Patient' && location.pathname.startsWith('/patient');
+  const isOnPatientDashboard =
+    role === 'Patient' &&
+    (location.pathname === '/patient/dashboard' || location.pathname === '/patient/dashboard/');
   const showAskDocCta = !isAuthenticated || isHomePage || isPatientDashboardRoute;
 
   const isDashboardRoute =
@@ -544,27 +548,29 @@ const Navbar = () => {
                   </span>
 
                   {role === 'Patient' && (
-                    <Link
-                      to="/scan"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontFamily: "'DM Sans', sans-serif",
-                        fontSize: '0.74rem',
-                        fontWeight: 600,
-                        letterSpacing: '0.07em',
-                        textTransform: 'uppercase',
-                        color: '#0047ab',
-                        textDecoration: 'none',
-                        padding: '8px 13px',
-                        border: '1px solid #c2d6ec',
-                        borderRadius: 4,
-                        background: '#f4f8fd',
-                      }}
-                    >
-                      <ScanLine size={14} /> OejaScan
-                    </Link>
+                    <ServiceTooltip content="A second opinion for your scans." placement="bottom" className="inline-flex">
+                      <Link
+                        to="/scan"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontFamily: "'DM Sans', sans-serif",
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          letterSpacing: '0.07em',
+                          textTransform: 'uppercase',
+                          color: '#0047ab',
+                          textDecoration: 'none',
+                          padding: '8px 13px',
+                          border: '1px solid #c2d6ec',
+                          borderRadius: 4,
+                          background: '#f4f8fd',
+                        }}
+                      >
+                        <ScanLine size={14} /> OejaScan
+                      </Link>
+                    </ServiceTooltip>
                   )}
 
                   {(role === 'Doctor' || role === 'Admin') && (
@@ -592,27 +598,29 @@ const Navbar = () => {
                   )}
 
                   {showAskDocCta && (
-                    <Link
-                      to="/askdoc"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontFamily: "'DM Sans', sans-serif",
-                        fontSize: '0.74rem',
-                        fontWeight: 600,
-                        letterSpacing: '0.07em',
-                        textTransform: 'uppercase',
-                        color: '#0d9488',
-                        textDecoration: 'none',
-                        padding: '8px 13px',
-                        border: '1px solid rgba(13,148,136,0.3)',
-                        borderRadius: 4,
-                        background: 'rgba(13,148,136,0.06)',
-                      }}
-                    >
-                      <MessageCircle size={14} /> AskDoc
-                    </Link>
+                    <ServiceTooltip content="Consult a doctor for better treatment, guidance and medication." placement="bottom" className="inline-flex">
+                      <Link
+                        to="/askdoc"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontFamily: "'DM Sans', sans-serif",
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          letterSpacing: '0.07em',
+                          textTransform: 'uppercase',
+                          color: '#0d9488',
+                          textDecoration: 'none',
+                          padding: '8px 13px',
+                          border: '1px solid rgba(13,148,136,0.3)',
+                          borderRadius: 4,
+                          background: 'rgba(13,148,136,0.06)',
+                        }}
+                      >
+                        <MessageCircle size={14} /> AskDoc
+                      </Link>
+                    </ServiceTooltip>
                   )}
 
                   {/* Notification Bell */}
@@ -779,27 +787,29 @@ const Navbar = () => {
                   </div>
 
                   {/* Dashboard */}
-                  <Link
-                    to={getDashboardLink()}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontFamily: "'DM Sans', sans-serif",
-                      fontSize: '0.74rem',
-                      fontWeight: 600,
-                      letterSpacing: '0.07em',
-                      textTransform: 'uppercase',
-                      color: '#07112e',
-                      textDecoration: 'none',
-                      padding: '8px 14px',
-                      border: '1px solid #c2d6ec',
-                      borderRadius: 4,
-                      background: '#ffffff',
-                    }}
-                  >
-                    <LayoutDashboard size={14} /> Dashboard
-                  </Link>
+                  {!isOnPatientDashboard && (
+                    <Link
+                      to={getDashboardLink()}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontFamily: "'DM Sans', sans-serif",
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        letterSpacing: '0.07em',
+                        textTransform: 'uppercase',
+                        color: '#07112e',
+                        textDecoration: 'none',
+                        padding: '8px 14px',
+                        border: '1px solid #c2d6ec',
+                        borderRadius: 4,
+                        background: '#ffffff',
+                      }}
+                    >
+                      <LayoutDashboard size={14} /> Dashboard
+                    </Link>
+                  )}
 
                   {/* Logout */}
                   <button
@@ -857,18 +867,18 @@ const Navbar = () => {
                       fontWeight: 600,
                       letterSpacing: '0.08em',
                       textTransform: 'uppercase',
-                      color: '#12345f',
+                      color: '#ffffff',
                       textDecoration: 'none',
-                      padding: '9px 16px',
-                      border: '1px solid #c2d6ec',
+                      padding: '10px 20px',
+                      background: '#0047ab',
+                      border: '1px solid #0047ab',
                       borderRadius: 4,
-                      background: '#ffffff',
+                      boxShadow: '0 2px 10px rgba(0, 71, 171, 0.22)',
                     }}
                   >
                     Sign In
                   </Link>
 
-                  {/* Solid Cobalt CTA matching oejaswasthsetu.com .nav-cta */}
                   <Link
                     to="/register"
                     style={{
@@ -877,13 +887,12 @@ const Navbar = () => {
                       fontWeight: 600,
                       letterSpacing: '0.08em',
                       textTransform: 'uppercase',
-                      color: '#ffffff',
+                      color: '#12345f',
                       textDecoration: 'none',
-                      padding: '10px 20px',
-                      background: '#0047ab',
-                      border: '1px solid #0047ab',
+                      padding: '9px 16px',
+                      border: '1px solid #c2d6ec',
                       borderRadius: 4,
-                      boxShadow: '0 2px 10px rgba(0, 71, 171, 0.22)',
+                      background: '#ffffff',
                     }}
                   >
                     Register
@@ -1128,14 +1137,16 @@ const Navbar = () => {
                     </>
                   )}
                   {role === 'Patient' && (
-                    <Link
-                      className="oeja-mobile-link"
-                      to="/scan"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      style={dropdownItemStyle}
-                    >
-                      OejaScan
-                    </Link>
+                    <ServiceTooltip content="A second opinion for your scans." placement="top">
+                      <Link
+                        className="oeja-mobile-link"
+                        to="/scan"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        style={dropdownItemStyle}
+                      >
+                        OejaScan
+                      </Link>
+                    </ServiceTooltip>
                   )}
                   {(role === 'Doctor' || role === 'Admin') && (
                     <Link
@@ -1148,20 +1159,22 @@ const Navbar = () => {
                     </Link>
                   )}
                   {showAskDocCta && (
-                    <Link
-                      className="oeja-mobile-link"
-                      to="/askdoc"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      style={{
-                        ...dropdownItemStyle,
-                        color: '#0d9488',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                      }}
-                    >
-                      <MessageCircle size={14} /> AskDoc
-                    </Link>
+                    <ServiceTooltip content="Consult a doctor for better treatment, guidance and medication." placement="top">
+                      <Link
+                        className="oeja-mobile-link"
+                        to="/askdoc"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        style={{
+                          ...dropdownItemStyle,
+                          color: '#0d9488',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <MessageCircle size={14} /> AskDoc
+                      </Link>
+                    </ServiceTooltip>
                   )}
                   <div className="oeja-compact-only">
                     <button
@@ -1213,21 +1226,23 @@ const Navbar = () => {
                       </div>
                     )}
                   </div>
-                  <Link
-                    className="oeja-mobile-link"
-                    to={getDashboardLink()}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    style={{
-                      ...dropdownItemStyle,
-                      color: '#0047ab',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <LayoutDashboard size={14} /> Dashboard
-                  </Link>
+                  {!isOnPatientDashboard && (
+                    <Link
+                      className="oeja-mobile-link"
+                      to={getDashboardLink()}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      style={{
+                        ...dropdownItemStyle,
+                        color: '#0047ab',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontWeight: 600,
+                      }}
+                    >
+                      <LayoutDashboard size={14} /> Dashboard
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={handleLogout}

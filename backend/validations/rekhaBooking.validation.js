@@ -79,6 +79,12 @@ export const grantFamilyAccessSchema = Joi.object({
   canView: Joi.boolean().default(false),
 }).custom((value, helpers) => (value.canBook || value.canTrack || value.canView ? value : helpers.error('any.invalid'))).unknown(false);
 
+export const updateFamilyAccessSchema = Joi.object({
+  canBook: Joi.boolean().optional(),
+  canTrack: Joi.boolean().optional(),
+  canView: Joi.boolean().optional(),
+}).min(1).unknown(false);
+
 export const validateDate = (date) => {
   const parsed = new Date(`${date}T00:00:00.000Z`);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;

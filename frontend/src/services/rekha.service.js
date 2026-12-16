@@ -70,4 +70,5 @@ export const publishAdminRekhaPricing = (payload) => api.post('/admin/rekha/pric
 // Family access
 export const grantPatientFamilyAccess = (payload) => api.post('/patients/family-access', payload);
 export const getPatientFamilyAccess = () => api.get('/patients/family-access');
+export const updatePatientFamilyAccess = (id, payload) => api.patch(`/patients/family-access/${id}`, payload);
 export const revokePatientFamilyAccess = (id) => api.delete(`/patients/family-access/${id}`);

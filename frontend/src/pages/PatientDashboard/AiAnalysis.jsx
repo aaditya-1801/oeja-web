@@ -56,7 +56,7 @@ const AnalysisCard = ({ analysis, defaultOpen = false }) => {
 
   return (
     <div
-      className="bg-white/86 backdrop-blur rounded-2xl border overflow-hidden transition-shadow hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)]"
+      className="bg-white/95 rounded-2xl border overflow-hidden transition-shadow hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)]"
       style={{ borderColor: analysis.status === 'failed' ? 'rgba(225,29,72,0.25)' : '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
     >
       {/* Header ─── click to expand */}
@@ -257,7 +257,7 @@ const AiAnalysis = () => {
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,71,171,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(0,71,171,0.055)_1px,transparent_1px)] bg-[size:66px_66px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_12%,rgba(20,163,151,0.16),transparent_30%),linear-gradient(110deg,#f8fbff_0%,#eef6ff_52%,#e9f8f6_100%)]" />
 
-        <div className="relative p-6 md:p-10 overflow-y-auto">
+        <div className="relative p-6 md:p-10">
           <div className="max-w-3xl mx-auto">
 
             {/* Header */}
@@ -290,7 +290,7 @@ const AiAnalysis = () => {
 
             {/* Upload Zone */}
             <div
-              className="bg-white/86 backdrop-blur rounded-2xl border p-6 mb-6"
+              className="bg-white/95 rounded-2xl border p-6 mb-6"
               style={{ borderColor: '#cfe0f3', boxShadow: '0 18px 48px rgba(0,71,171,0.08)' }}
             >
               <h2 className="text-base font-bold text-[#07112e] mb-4 flex items-center gap-2">
@@ -379,7 +379,7 @@ const AiAnalysis = () => {
                   <Loader2 className="w-7 h-7 animate-spin" style={{ color: '#0047ab' }} />
                 </div>
               ) : history.length === 0 ? (
-                <div className="bg-white/86 backdrop-blur border-2 border-dashed rounded-2xl py-16 text-center" style={{ borderColor: '#cfe0f3' }}>
+                <div className="bg-white/95 border-2 border-dashed rounded-2xl py-16 text-center" style={{ borderColor: '#cfe0f3' }}>
                   <Brain className="w-10 h-10 text-slate-200 mx-auto mb-3" />
                   <p className="font-semibold text-[#07112e]">No analyses yet</p>
                   <p className="text-slate-400 text-sm mt-1">Upload a skin image above to get your first AI prediction.</p>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
@@ -18,13 +18,30 @@ import {
   Menu,
   X,
 } from 'lucide-react';
+import ServiceTooltip from './ServiceTooltip';
+import PatientAvatar from './PatientAvatar';
+
+let savedSidebarScrollTop = 0;
 
 const Sidebar = () => {
-  const { role } = useSelector((state) => state.auth);
+  const { role, user } = useSelector((state) => state.auth);
   const location = useLocation();
+  const navRef = useRef(null);
   const [drawerOpenPath, setDrawerOpenPath] = useState(null);
   const drawerOpen = drawerOpenPath === location.pathname;
   const setDrawerOpen = (open) => setDrawerOpenPath(open ? location.pathname : null);
+
+  useLayoutEffect(() => {
+    if (navRef.current) {
+      navRef.current.scrollTop = savedSidebarScrollTop;
+    }
+  }, [location.pathname]);
+
+  const handleNavScroll = () => {
+    if (navRef.current) {
+      savedSidebarScrollTop = navRef.current.scrollTop;
+    }
+  };
 
   useEffect(() => {
     if (!drawerOpen) return undefined;
@@ -35,20 +52,20 @@ const Sidebar = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen]);
 
-  // 1. Links for Patients — aligned strictly to the 5 active services
+  // 1. Links for Patients — aligned strictly to the active services with tooltips
   const patientLinks = [
     { name: 'Dashboard', path: '/patient/dashboard', icon: Home, group: 'Overview' },
-    { name: 'OejaScan Imaging', path: '/scan', icon: Sparkles, group: 'Core Services' },
-    { name: 'Book Rekha Helper', path: '/patient/rekha/book', icon: Building2, group: 'Core Services' },
-    { name: 'My Rekha Bookings', path: '/patient/rekha/bookings', icon: Calendar, group: 'Core Services' },
-    { name: 'Oeja Vault & ABHA', path: '/patient/vault', icon: ShieldCheck, group: 'Health Records' },
-    { name: 'Medical Records', path: '/patient/records', icon: FileText, group: 'Health Records' },
-    { name: 'Vault Access', path: '/patient/vault/access', icon: ShieldCheck, group: 'Health Records' },
-    { name: 'ABHA Health ID', path: '/patient/abha', icon: BadgeCheck, group: 'Health Records' },
-    { name: 'Book Consultation', path: '/patient/appointments/book', icon: CheckSquare, group: 'Doctor Care' },
-    { name: 'My Appointments', path: '/patient/appointments', icon: Calendar, group: 'Doctor Care' },
-    { name: 'AskDoc Instant', path: '/askdoc', icon: MessageCircle, group: 'Doctor Care' },
-    { name: 'My Profile', path: '/patient/profile', icon: User, group: 'Account' },
+    { name: 'OejaScan Imaging', path: '/scan', icon: Sparkles, group: 'Core Services', tooltip: 'A second opinion for your scans.' },
+    { name: 'Book Rekha Helper', path: '/patient/rekha/book', icon: Building2, group: 'Core Services', tooltip: 'Book a verified companion for hospital visits and report pickup.' },
+    { name: 'My Rekha Bookings', path: '/patient/rekha/bookings', icon: Calendar, group: 'Core Services', tooltip: 'Track and manage your Rekha companion bookings.' },
+    { name: 'Oeja Vault & ABHA', path: '/patient/vault', icon: ShieldCheck, group: 'Health Records', tooltip: 'Store medical records securely and manage ABHA sharing.' },
+    { name: 'Medical Records', path: '/patient/records', icon: FileText, group: 'Health Records', tooltip: 'View your prescriptions, lab reports, and uploaded records.' },
+    { name: 'Vault Access', path: '/patient/vault/access', icon: ShieldCheck, group: 'Health Records', tooltip: 'Review and control doctor access requests to your Vault.' },
+    { name: 'ABHA Health ID', path: '/patient/abha', icon: BadgeCheck, group: 'Health Records', tooltip: 'Link and verify your ABHA health ID with your account.' },
+    { name: 'Book Consultation', path: '/patient/appointments/book', icon: CheckSquare, group: 'Doctor Care', tooltip: 'Find a doctor and schedule an appointment.' },
+    { name: 'My Appointments', path: '/patient/appointments', icon: Calendar, group: 'Doctor Care', tooltip: 'View and manage your scheduled doctor appointments.' },
+    { name: 'AskDoc Instant', path: '/askdoc', icon: MessageCircle, group: 'Doctor Care', tooltip: 'Consult a doctor for better treatment, guidance and medication.' },
+    { name: 'My Profile', path: '/patient/profile', icon: User, group: 'Account', tooltip: 'View and update your personal and medical profile.' },
   ];
 
   // 2. Links for Doctors
@@ -113,7 +130,7 @@ const Sidebar = () => {
     <div className="oeja-sidebar-root shrink-0 w-full lg:w-64 xl:w-[272px]">
       {/* MOBILE & IPAD (< 1024px): Sticky Workspace Bar + Quick-Tap Pills */}
       <div
-        className="lg:hidden sticky z-30 w-full border-b border-[#d5e2f0] bg-white/95 backdrop-blur-md shadow-[0_4px_16px_rgba(7,17,46,0.04)]"
+        className="lg:hidden sticky z-30 w-full border-b border-[#d5e2f0] bg-white/95 shadow-[0_4px_16px_rgba(7,17,46,0.04)]"
         style={{ top: 'var(--oeja-nav-h, 64px)' }}
       >
         <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-[#edf3f9]">
@@ -170,22 +187,33 @@ const Sidebar = () => {
       {drawerOpen && (
         <div className="lg:hidden fixed inset-0 z-[260] flex" role="dialog" aria-modal="true" aria-label="Workspace navigation">
           <div
-            className="fixed inset-0 bg-[#07112e]/45 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#07112e]/45"
             onClick={() => setDrawerOpen(false)}
           />
           <aside className="relative z-10 flex h-full w-[290px] max-w-[85vw] flex-col bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#e5eef7] px-5 py-4">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#07112e] text-white">
-                  <ShieldCheck className="h-4 w-4 text-[#5eead4]" />
-                </span>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#4a6b94]">
-                    Oeja Swasthsetu
-                  </p>
-                  <p className="text-sm font-semibold text-[#07112e]">{roleLabel}</p>
+              {role === 'Patient' ? (
+                <Link
+                  to="/patient/profile"
+                  onClick={() => setDrawerOpen(false)}
+                  className="-m-1.5 flex items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-[#f3f8ff]"
+                >
+                  <PatientAvatar user={user} size={36} />
+                  <p className="text-sm font-semibold text-[#07112e]">Patient Portal</p>
+                </Link>
+              ) : (
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#07112e] text-white">
+                    <ShieldCheck className="h-4 w-4 text-[#5eead4]" />
+                  </span>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#4a6b94]">
+                      Oeja Swasthsetu
+                    </p>
+                    <p className="text-sm font-semibold text-[#07112e]">{roleLabel}</p>
+                  </div>
                 </div>
-              </div>
+              )}
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
@@ -196,7 +224,7 @@ const Sidebar = () => {
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto p-4 flex flex-col gap-1">
+            <nav className="no-scrollbar flex-1 overflow-y-auto p-4 flex flex-col gap-1">
               {links.map((link, idx) => {
                 const Icon = link.icon;
                 const isActive = isPathActive(link.path);
@@ -249,24 +277,57 @@ const Sidebar = () => {
       >
         <div className="flex h-full flex-col p-4 overflow-hidden">
           <div className="border-b border-[#eaf1f8] px-3 pb-4 pt-1 shrink-0">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#07112e] text-white shadow-xs">
-                <ShieldCheck className="h-4 w-4 text-[#5eead4]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#4a6b94]">
-                  Oeja Swasthsetu
-                </p>
-                <p className="mt-0.5 text-sm font-semibold text-[#07112e] truncate">{roleLabel}</p>
+            {role === 'Patient' ? (
+              <Link
+                to="/patient/profile"
+                className="-m-1.5 flex items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#f3f8ff]"
+              >
+                <PatientAvatar user={user} size={36} />
+                <p className="text-sm font-semibold text-[#07112e]">Patient Portal</p>
+              </Link>
+            ) : (
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#07112e] text-white shadow-xs">
+                  <ShieldCheck className="h-4 w-4 text-[#5eead4]" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#4a6b94]">
+                    Oeja Swasthsetu
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-[#07112e] truncate">{roleLabel}</p>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          <nav className="flex-1 overflow-y-auto flex flex-col gap-0.5 pr-1 pt-2">
+          <nav
+            ref={navRef}
+            onScroll={handleNavScroll}
+            className="no-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5 pr-1 pt-2 pb-2"
+          >
             {links.map((link, idx) => {
               const Icon = link.icon;
               const isActive = isPathActive(link.path);
               const showGroup = link.group && (idx === 0 || links[idx - 1].group !== link.group);
+
+              const linkEl = (
+                <Link
+                  to={link.path}
+                  className={`group flex items-center px-3 py-2.5 rounded-lg transition-all duration-150 ${
+                    isActive
+                      ? 'bg-[#edf4ff] text-[#0047ab] font-semibold'
+                      : 'text-[#475b75] hover:bg-[#f5f9fe] hover:text-[#07112e]'
+                  }`}
+                >
+                  <Icon
+                    className={`h-[17px] w-[17px] mr-3 shrink-0 transition-colors ${
+                      isActive ? 'text-[#0047ab]' : 'text-[#8aa0ba] group-hover:text-[#0047ab]'
+                    }`}
+                  />
+                  <span className="text-[13.5px] truncate">{link.name}</span>
+                  {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0d9488] shrink-0" />}
+                </Link>
+              );
 
               return (
                 <div key={link.path}>
@@ -279,22 +340,11 @@ const Sidebar = () => {
                       Workspace
                     </p>
                   ) : null}
-                  <Link
-                    to={link.path}
-                    className={`group flex items-center px-3 py-2.5 rounded-lg transition-all duration-150 ${
-                      isActive
-                        ? 'bg-[#edf4ff] text-[#0047ab] font-semibold'
-                        : 'text-[#475b75] hover:bg-[#f5f9fe] hover:text-[#07112e]'
-                    }`}
-                  >
-                    <Icon
-                      className={`h-[17px] w-[17px] mr-3 shrink-0 transition-colors ${
-                        isActive ? 'text-[#0047ab]' : 'text-[#8aa0ba] group-hover:text-[#0047ab]'
-                      }`}
-                    />
-                    <span className="text-[13.5px] truncate">{link.name}</span>
-                    {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0d9488] shrink-0" />}
-                  </Link>
+                  {link.tooltip ? (
+                    <ServiceTooltip content={link.tooltip} placement="right">
+                      {linkEl}
+                    </ServiceTooltip>
+                  ) : linkEl}
                 </div>
               );
             })}

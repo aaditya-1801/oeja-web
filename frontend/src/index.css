@@ -50,10 +50,16 @@
 
 	html {
 		font-size: 16px;
-		scroll-behavior: smooth;
 		max-width: 100%;
 		overflow-x: clip;
 		-webkit-text-size-adjust: 100%;
+		-ms-overflow-style: none;
+		scrollbar-width: none;
+	}
+
+	html::-webkit-scrollbar,
+	body::-webkit-scrollbar {
+		display: none;
 	}
 
 	body {
@@ -69,6 +75,8 @@
 		padding-left: env(safe-area-inset-left, 0px);
 		padding-right: env(safe-area-inset-right, 0px);
 		padding-bottom: env(safe-area-inset-bottom, 0px);
+		-ms-overflow-style: none;
+		scrollbar-width: none;
 	}
 
 	#root {
@@ -141,6 +149,14 @@
 		@apply ring-2 ring-[#0047ab] ring-offset-2;
 	}
 
+	.no-scrollbar {
+		-ms-overflow-style: none;
+		scrollbar-width: none;
+	}
+
+	.no-scrollbar::-webkit-scrollbar {
+		display: none;
+	}
 	.oeja-no-scrollbar {
 		-ms-overflow-style: none;
 		scrollbar-width: none;

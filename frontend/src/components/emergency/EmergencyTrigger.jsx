@@ -19,7 +19,7 @@ const createIdempotencyKey = () => {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
-const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDisclaimer = false }) => {
+const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDisclaimer = false, inlineStatus = false }) => {
   const { isAuthenticated, user, role, token } = useSelector((state) => state.auth);
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -218,31 +218,52 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
   };
 
   return (
-    <div className={className}>
+    <div className={`${inlineStatus ? 'flex flex-wrap items-center gap-3 ' : ''}${className}`.trim()}>
       <button
         type="button"
         onClick={openModal}
-        className={`${fullWidth ? 'w-full' : ''} inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-rose-500 text-white font-bold shadow-lg shadow-rose-300 hover:bg-rose-600 transition-colors`}
+        className={`${fullWidth ? 'w-full' : ''} inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-rose-500 text-white font-bold shadow-lg shadow-rose-300 hover:bg-rose-600 transition-colors shrink-0`}
       >
         <ShieldAlert className="w-5 h-5" />
         {triggerLabel}
       </button>
 
       {statusInfo && (
-        <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4">
-          <p className="text-sm font-bold text-rose-700">{statusInfo.message}</p>
-          <p className="mt-1 text-xs text-rose-600">Tier: {statusInfo.currentTier || 0} km · Notified: {statusInfo.notifiedCount || 0}</p>
-          {statusInfo.acceptedVolunteer && (
-            <p className="mt-2 text-sm text-rose-700">
-              Volunteer accepted: {statusInfo.acceptedVolunteer.firstName} {statusInfo.acceptedVolunteer.lastName}
+        <div
+          className={
+            inlineStatus
+              ? 'flex items-center gap-3 rounded-xl border border-rose-200/90 bg-rose-50 px-3.5 py-2 shadow-sm'
+              : 'mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4'
+          }
+        >
+          <div className="min-w-0">
+            <p className={inlineStatus ? 'text-xs font-bold text-rose-700 leading-tight' : 'text-sm font-bold text-rose-700'}>
+              {statusInfo.message}
             </p>
-          )}
+            <p className={inlineStatus ? 'mt-0.5 text-[11px] text-rose-600 leading-tight' : 'mt-1 text-xs text-rose-600'}>
+              Tier: {statusInfo.currentTier || 0} km · Notified: {statusInfo.notifiedCount || 0}
+            </p>
+            {!inlineStatus && statusInfo.acceptedVolunteer && (
+              <p className="mt-2 text-sm text-rose-700">
+                Volunteer accepted: {statusInfo.acceptedVolunteer.firstName} {statusInfo.acceptedVolunteer.lastName}
+              </p>
+            )}
+            {inlineStatus && statusInfo.acceptedVolunteer && (
+              <p className="mt-0.5 text-[11px] font-medium text-rose-700 leading-tight">
+                Volunteer: {statusInfo.acceptedVolunteer.firstName} {statusInfo.acceptedVolunteer.lastName}
+              </p>
+            )}
+          </div>
           {((isAuthenticated && role === 'Patient') || (!isAuthenticated && Boolean(statusInfo?.trackingKey))) && statusInfo.status !== 'Closed' && statusInfo.emergencyId && (
             <button
               type="button"
               onClick={stopEmergency}
               disabled={isSubmitting}
-              className="mt-3 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-60"
+              className={
+                inlineStatus
+                  ? 'shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-60'
+                  : 'mt-3 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-60'
+              }
             >
               {isSubmitting ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
               Stop Emergency
