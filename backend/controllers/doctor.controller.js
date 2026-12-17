@@ -90,7 +90,7 @@ export const getAllDoctors = async (req, res) => {
     });
     // Patients only get public profile fields: never registration documents (licence / ID proofs) or the doctor's contact details.
     if (isPatient) {
-      query = query.select('specialization designation clinicName clinicAddress workingLocation qualifications experienceYears consultationFee bio averageRating totalReviews consultationModes')
+      query = query.select('specialization designation clinicName clinicAddress clinicLatitude clinicLongitude workingLocation qualifications experienceYears consultationFee bio averageRating totalReviews consultationModes')
         .populate('user', 'firstName lastName');
     } else {
       query = query.populate('user', 'firstName lastName email phone');

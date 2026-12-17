@@ -201,6 +201,11 @@ export const registerDoctor = async (req, res) => {
 
     const doctor = await Doctor.create({
       user: user._id, specialization, medicalRegistrationNumber, qualifications, experienceYears, clinicName, clinicAddress, consultationFee,
+      consultationModes: value.consultationMode === 'Both' ? ['Online', 'Offline'] : [value.consultationMode],
+      ...(value.consultationMode !== 'Online' && {
+        clinicLatitude: value.clinicLatitude,
+        clinicLongitude: value.clinicLongitude,
+      }),
       availability: availability || generateDefaultAvailability(),
       registrationDocuments: {
         medicalLicense:       { url: medicalLicenseUrl,    uploadedAt: new Date() },

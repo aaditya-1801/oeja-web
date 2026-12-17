@@ -29,14 +29,16 @@ const doctorSchema = new mongoose.Schema(
     },
     clinicName: {
       type: String,
-      required: [true, 'Clinic/Hospital Name is required'],
+      required: [function () { return !this.consultationModes?.length || this.consultationModes.includes('Offline'); }, 'Clinic/Hospital Name is required'],
       trim: true
     },
     clinicAddress: {
       type: String,
-      required: [true, 'Clinic/Hospital Address is required'],
+      required: [function () { return !this.consultationModes?.length || this.consultationModes.includes('Offline'); }, 'Clinic/Hospital Address is required'],
       trim: true
     },
+    clinicLatitude: { type: Number, min: -90, max: 90 },
+    clinicLongitude: { type: Number, min: -180, max: 180 },
     workingLocation: {
       type: String,
       trim: true
