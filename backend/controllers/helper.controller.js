@@ -109,7 +109,8 @@ export const updateMyHelperProfile = async (req, res) => {
 
 export const toggleMyHelperAvailability = async (req, res) => {
   try {
-    const isOnline = Boolean(req.body?.isOnline);
+    if (typeof req.body?.isOnline !== 'boolean') return res.status(400).json({ message: 'isOnline must be a boolean.' });
+    const isOnline = req.body.isOnline;
     const helper = await Helper.findOne({ user: req.user._id });
     if (!helper) return res.status(404).json({ message: 'Helper profile not found.' });
     if (isOnline && helper.verificationStatus !== 'Approved') {
@@ -121,12 +122,15 @@ export const toggleMyHelperAvailability = async (req, res) => {
         breakUntil: helper.breakUntil,
       });
     }
-    helper.isOnline = isOnline;
+    const updates = { isOnline };
     if (Number.isFinite(req.body?.lat) && Number.isFinite(req.body?.lng)) {
-      helper.currentLocation = { lat: req.body.lat, lng: req.body.lng, updatedAt: new Date() };
+      updates.currentLocation = { lat: req.body.lat, lng: req.body.lng, updatedAt: new Date() };
     }
-    await helper.save();
-    return res.json({ isOnline: helper.isOnline, currentLocation: helper.currentLocation });
+    const filter = { _id: helper._id };
+    if (isOnline) Object.assign(filter, { verificationStatus: 'Approved', $or: [{ breakUntil: null }, { breakUntil: { $lte: new Date() } }] });
+    const updated = await Helper.findOneAndUpdate(filter, { $set: updates, $inc: { __v: 1 } }, { new: true, runValidators: true });
+    if (!updated) return res.status(409).json({ message: 'Your availability changed. Refresh and try again.' });
+    return res.json({ isOnline: updated.isOnline, currentLocation: updated.currentLocation });
   } catch (error) {
     logger.error('toggleMyHelperAvailability failed', { userId: req.user?._id, error });
     return res.status(500).json({ message: 'Unable to update availability.' });

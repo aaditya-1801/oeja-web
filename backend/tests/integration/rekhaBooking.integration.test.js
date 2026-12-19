@@ -712,19 +712,20 @@ const makeRefundProvider = ({ initialStatus = 'processed', onCreate = null, fetc
   return { provider, calls, byReceipt };
 };
 
-const makeOfferHelper = async ({ verificationStatus = 'Approved', isActive = true } = {}) => {
+const makeOfferHelper = async ({ verificationStatus = 'Approved', isActive = true, isOnline = true } = {}) => {
   const reference = new mongoose.Types.ObjectId().toString();
   const user = await User.create({
     firstName: 'Offer', lastName: reference.slice(-6), email: `offer-${reference}@example.test`,
     password: 'IntegrationPass123!', phone: `900000${String(testPhoneSequence++).padStart(4, '0')}`, role: 'Helper', isActive,
   });
-  const helper = await Helper.create({ user: user._id, verificationStatus });
+  const helper = await Helper.create({ user: user._id, verificationStatus, isOnline });
   return { helper, user };
 };
 
 const helperPool = (helpers) => ({
   find(filter) { return Helper.find({ ...filter, user: { $in: helpers.map(({ user }) => user._id) } }); },
   findOne(filter) { return Helper.findOne(filter); },
+  updateOne(...args) { return Helper.updateOne(...args); },
 });
 
 const assignmentServiceFor = (helpers) => createRekhaAssignmentOfferService({ helperModel: helperPool(helpers) });
@@ -765,7 +766,7 @@ test('real MongoDB offer expiry survives service restart and advances exactly on
   const firstHelper = await makeOfferHelper();
   const secondHelper = await makeOfferHelper();
   const { booking } = await makeCapturedAssignmentBooking();
-  const originalWorker = assignmentServiceFor([firstHelper, secondHelper]);
+  const originalWorker = assignmentServiceFor([firstHelper]);
   await originalWorker.advanceBooking({ bookingId: booking._id, requestId: 'restart-first-offer' });
   const firstOffer = await RekhaAssignmentOffer.findOne({ booking: booking._id, state: 'offered' }).lean();
   assert.equal(firstOffer.helper.toString(), firstHelper.helper._id.toString());
@@ -786,8 +787,9 @@ test('real MongoDB offer expiry survives service restart and advances exactly on
 test('real MongoDB does not offer duty to pending or inactive Helpers', async () => {
   const pending = await makeOfferHelper({ verificationStatus: 'Pending' });
   const inactive = await makeOfferHelper({ isActive: false });
+  const offline = await makeOfferHelper({ isOnline: false });
   const { booking } = await makeCapturedAssignmentBooking();
-  const service = assignmentServiceFor([pending, inactive]);
+  const service = assignmentServiceFor([pending, inactive, offline]);
 
   const first = await service.advanceBooking({ bookingId: booking._id });
   const later = await service.advanceBooking({ bookingId: booking._id, at: new Date(Date.now() + 60_001) });
@@ -798,16 +800,25 @@ test('real MongoDB does not offer duty to pending or inactive Helpers', async ()
   assert.equal((await RekhaBooking.findById(booking._id)).assignmentOfferCount, 0);
 });
 
-test('real MongoDB permits only the targeted Helper to accept, and generates the meeting code after acceptance', async () => {
+test('real MongoDB broadcasts to eligible online Helpers and only the first acceptance wins', async () => {
   const firstHelper = await makeOfferHelper();
   const secondHelper = await makeOfferHelper();
+  const lateHelper = await makeOfferHelper({ isOnline: false });
   const { booking } = await makeCapturedAssignmentBooking();
-  const service = assignmentServiceFor([firstHelper, secondHelper]);
+  const service = assignmentServiceFor([firstHelper, secondHelper, lateHelper]);
   await service.advanceBooking({ bookingId: booking._id, requestId: 'acceptance-race-offer' });
   const activeOffer = await RekhaAssignmentOffer.findOne({ booking: booking._id, state: 'offered' }).lean();
-  const eligibleHelpers = [firstHelper, secondHelper];
-  const targetedHelper = eligibleHelpers.find(({ helper }) => helper._id.toString() === activeOffer.helper.toString());
-  const otherHelper = eligibleHelpers.find(({ helper }) => helper._id.toString() !== activeOffer.helper.toString());
+  assert.deepEqual(activeOffer.eligibleHelpers.map(String).sort(), [String(firstHelper.helper._id), String(secondHelper.helper._id)].sort());
+  assert.equal((await service.listActiveOffers({ helperId: lateHelper.helper._id })).length, 0);
+  await Helper.updateOne({ _id: lateHelper.helper._id }, { $set: { isOnline: true } });
+  const lateOffers = await service.listActiveOffers({ helperId: lateHelper.helper._id });
+  assert.ok(lateOffers.some((offer) => String(offer._id) === String(booking._id)));
+  const targetedHelper = firstHelper;
+  const otherHelper = secondHelper;
+  for (const candidate of [targetedHelper, otherHelper, lateHelper]) {
+    const offers = await service.listActiveOffers({ helperId: candidate.helper._id });
+    assert.ok(offers.some((offer) => String(offer._id) === String(booking._id)));
+  }
   const beforeAccept = await RekhaBooking.findById(booking._id).select('+meetingCodeHash +meetingCodeEncrypted').lean();
   assert.equal(beforeAccept.meetingCodeHash, null);
   assert.equal(beforeAccept.meetingCodeEncrypted, null);
@@ -827,7 +838,12 @@ test('real MongoDB permits only the targeted Helper to accept, and generates the
   const accepted = await RekhaBooking.findById(booking._id).select('+meetingCodeHash +meetingCodeEncrypted').lean();
   assert.equal(accepted.assignmentState, 'assigned');
   assert.equal(accepted.visitStatus, 'assigned');
-  assert.equal(accepted.helper.toString(), targetedHelper.helper._id.toString());
+  const winner = attempts.findIndex((attempt) => attempt.value.status === 200);
+  assert.equal(accepted.helper.toString(), [targetedHelper, otherHelper][winner].helper._id.toString());
+  for (const candidate of [targetedHelper, otherHelper, lateHelper]) {
+    const offers = await service.listActiveOffers({ helperId: candidate.helper._id });
+    assert.ok(!offers.some((offer) => String(offer._id) === String(booking._id)));
+  }
   assert.match(accepted.meetingCodeHash, /^[a-f0-9]{64}$/);
   assert.ok(accepted.meetingCodeEncrypted);
   assert.equal(await VisitStep.countDocuments({ booking: booking._id, step: 'assigned' }), 1);
@@ -835,25 +851,31 @@ test('real MongoDB permits only the targeted Helper to accept, and generates the
   assert.match((await getAuthorizedPatientMeetingCode({ bookingId: booking._id, patientIds: [ownerPatient._id] })).meetingCode, /^\d{4}$/);
 });
 
-test('real MongoDB exhausts exactly three declined offers, alerts Admin and queues audited full-refund determination', async () => {
+test('real MongoDB preserves other helpers after a decline and refunds an unassigned booking at visit start', async () => {
   const helpers = [await makeOfferHelper(), await makeOfferHelper(), await makeOfferHelper()];
   const { booking, payment } = await makeCapturedAssignmentBooking();
   const service = assignmentServiceFor(helpers);
   await service.advanceBooking({ bookingId: booking._id, requestId: 'exhaustion-first' });
-  for (let index = 0; index < helpers.length; index += 1) {
-    const offer = await RekhaAssignmentOffer.findOne({ booking: booking._id, state: 'offered' }).lean();
-    const assignedCandidate = helpers.find(({ helper }) => helper._id.toString() === offer.helper.toString());
-    assert.ok(assignedCandidate, 'offer must target one of the eligible fixture Helpers');
-    await service.declineOffer({ bookingId: booking._id, helperId: assignedCandidate.helper._id, actorUserId: assignedCandidate.user._id, requestId: `exhaustion-decline-${index + 1}` });
+  const offer = await RekhaAssignmentOffer.findOne({ booking: booking._id, state: 'offered' }).lean();
+  assert.equal(offer.eligibleHelpers.length, 3);
+  for (const candidate of helpers) {
+    await service.declineOffer({ bookingId: booking._id, helperId: candidate.helper._id, actorUserId: candidate.user._id, offerId: offer._id });
+    const remaining = await service.listActiveOffers({ helperId: candidate.helper._id });
+    assert.ok(!remaining.some((row) => String(row._id) === String(booking._id)));
+    const pending = await RekhaBooking.findById(booking._id).lean();
+    if (candidate !== helpers[helpers.length - 1]) assert.equal(pending.assignmentState, 'offered');
   }
+  // At visit start, no accepted offer means an audited full refund.
+  const startsAt = new Date(Date.parse(booking.date + 'T' + booking.slotStart + ':00Z') - booking.slotOffsetMinutes * 60000);
+  await service.advanceBooking({ bookingId: booking._id, at: startsAt });
 
   const exhausted = await RekhaBooking.findById(booking._id).lean();
   assert.equal(exhausted.status, 'unfulfilled');
   assert.equal(exhausted.assignmentState, 'unfulfilled');
   assert.equal(exhausted.capacityReservationState, 'releasing');
-  assert.equal(await RekhaAssignmentOffer.countDocuments({ booking: booking._id }), 3);
+  assert.equal(await RekhaAssignmentOffer.countDocuments({ booking: booking._id }), 1);
   const alert = await RekhaOperationsAlert.findOne({ booking: booking._id }).lean();
-  assert.equal(alert.offerCount, 3);
+  assert.equal(alert.offerCount, 1);
   const refund = await RefundOperation.findOne({ payment: payment._id }).lean();
   assert.equal(refund.reason, 'paid_unfulfilled');
   assert.equal(refund.amountPaise, payment.capturedAmountPaise);
@@ -864,8 +886,8 @@ test('real MongoDB exhausts exactly three declined offers, alerts Admin and queu
   const adminResponse = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
   await listAdminRekhaBookings({}, adminResponse);
   const adminBooking = adminResponse.body.bookings.find((item) => item._id.toString() === booking._id.toString());
-  assert.equal(adminBooking.assignmentOffers.length, 3);
-  assert.equal(adminBooking.assignmentAlert.offerCount, 3);
+  assert.equal(adminBooking.assignmentOffers.length, 1);
+  assert.equal(adminBooking.assignmentAlert.offerCount, 1);
   const { provider } = makeRefundProvider();
   const refundWorker = createRekhaRefundService({ providerFactory: () => provider, readiness: async () => true });
   assert.equal((await refundWorker.processOne({ operationId: refund._id })).completed, true);

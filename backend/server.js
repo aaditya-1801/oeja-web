@@ -170,11 +170,12 @@ const getISTDateString = () => {
 
 morgan.token('ist-date', getISTDateString);
 const isCheckoutRequest = (req) => /^(?:\/api\/askdoc\/checkout\/callback\/?$|\/api\/scan\/checkout\/)/i.test(req.path);
-morgan.token('redacted-url', (req) => isCheckoutRequest(req) ? '[checkout]' : req.originalUrl);
+const isPrivateRekhaDownload = (req) => /^\/api\/rekha\/private-documents\//i.test(req.path);
+morgan.token('redacted-url', (req) => isCheckoutRequest(req) ? '[checkout]' : isPrivateRekhaDownload(req) ? '/api/rekha/private-documents/[redacted]' : req.originalUrl);
 const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :redacted-url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
 app.use(morgan(istCombinedFormat, { stream: logger.stream }));
 if (process.env.NODE_ENV !== 'production') {
-  app.use(morgan('dev', { skip: isCheckoutRequest })); // also keep the coloured dev output in the terminal
+  app.use(morgan('dev', { skip: (req) => isCheckoutRequest(req) || isPrivateRekhaDownload(req) })); // also keep the coloured dev output in the terminal
 }
 
 app.use((req, res, next) => {

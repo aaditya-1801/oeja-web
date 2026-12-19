@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { storePrivateDocument } from './privateObjectStorage.service.js';
+import { createPrivateDocumentKey } from './rekhaLocalPrivateStorage.service.js';
 import {
   createCleanupJournal,
   completeCleanupJournal,
@@ -20,7 +21,7 @@ export const createHelperDocumentUploadService = ({
   const plannedDocuments = files.map(({ documentType, file }) => ({
     documentType,
     file,
-    objectKey: `rekha-kyc/${userId}/${documentType.toLowerCase()}-${uuid()}`,
+    objectKey: createPrivateDocumentKey(userId, documentType, uuid()),
   }));
 
   // Persist intended keys before sending any object to S3. If a PUT succeeds

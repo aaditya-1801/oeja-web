@@ -96,7 +96,7 @@ export const acceptRekhaAssignment = async (req, res) => {
     if (!booking) return res.status(409).json({ message: 'Assignment is no longer available.' });
     const startsAt = startInstant(booking);
     if (!startsAt || startsAt <= new Date()) return res.status(409).json({ message: 'This visit has already started or its time could not be verified.' });
-    await rekhaAssignmentOfferService.acceptOffer({ bookingId: booking._id, helperId: req.helper._id, actorUserId: req.user._id, requestId: req.get?.('x-request-id') });
+    await rekhaAssignmentOfferService.acceptOffer({ offerId: req.body?.offerId, bookingId: booking._id, helperId: req.helper._id, actorUserId: req.user._id, requestId: req.get?.('x-request-id') });
     const assigned = await RekhaBooking.findOne({ _id: booking._id, helper: req.helper._id }).select(bookingProjection).populate('hospital', 'name address timeZone gates').lean();
     if (!assigned) return res.status(409).json({ message: 'Assignment is no longer available.' });
     return res.json({ assignment: publicAssignment(assigned), accepted: true });
@@ -110,7 +110,7 @@ export const declineRekhaAssignment = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Offer not found.' });
     const result = await rekhaAssignmentOfferService.declineOffer({
-      bookingId: req.params.bookingId, helperId: req.helper._id,
+      offerId: req.body?.offerId, bookingId: req.params.bookingId, helperId: req.helper._id,
       actorUserId: req.user._id, requestId: req.get?.('x-request-id'),
     });
     return res.json(result);

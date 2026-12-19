@@ -1,4 +1,5 @@
 import express from 'express';
+import { serveLocalRekhaDocument } from '../services/rekhaLocalPrivateStorage.service.js';
 import multer from 'multer';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -49,6 +50,9 @@ const rekhaPhotoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: VAULT_MAX_FILE_SIZE_BYTES },
 });
+
+// Short-lived signed downloads issued by the Admin-only verification endpoint.
+router.get('/private-documents/:token', serveLocalRekhaDocument);
 
 // Public pricing & upfront hourly price estimator
 router.get('/pricing', getPublicRekhaPricing);
