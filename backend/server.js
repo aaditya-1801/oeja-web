@@ -15,6 +15,7 @@ import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
 import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
 import { startVaultLifecycleWorker } from './services/vaultPlan.service.js';
+import { startAppointmentConfirmationWorker } from './services/appointmentConfirmation.service.js';
 import { startVolunteerPushWorker } from './services/volunteerPush.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
@@ -63,6 +64,7 @@ await initializeAuthDatabase();
 startPrivateObjectCleanupWorker();
 startRekhaBookingExpiryWorker();
 startAppointmentReminderWorker();
+const confirmationTimer = startAppointmentConfirmationWorker();
 startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
 startRekhaRefundWorker();
@@ -242,6 +244,7 @@ httpServer.listen(PORT, () => {
 // Capture stop events (SIGINT = Ctrl+C, SIGTERM = Stop-Oeja.ps1 kill)
 const gracefulShutdown = (signal) => {
   logger.info(`Server stopping`, { signal, port: PORT });
+  clearInterval(confirmationTimer);
   volunteerPushWorker.stop();
   httpServer.close(() => {
     authModule.redis.disconnect();

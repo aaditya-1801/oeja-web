@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   bookAppointment,
+  retryAppointmentZoom,
   getPatientAppointments,
   getDoctorAppointments,
   getAppointmentHostLink,
@@ -16,6 +17,7 @@ const router = express.Router();
 // --- PATIENT ROUTES ---
 // Book a new appointment
 router.post('/', protect, authorizeRoles('Patient'), validateRequest(bookAppointmentSchema), bookAppointment);
+router.post('/:id/zoom', protect, authorizeRoles('Patient'), retryAppointmentZoom);
 // View upcoming schedule
 router.get('/my-appointments', protect, authorizeRoles('Patient'), getPatientAppointments);
 

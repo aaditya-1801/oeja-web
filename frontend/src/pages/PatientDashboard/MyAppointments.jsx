@@ -197,14 +197,14 @@ const MyAppointments = () => {
                       )}
                     </div>
 
-                    {apt.mode === 'Online' && apt.status === 'Accepted' && apt.videoReady && zoomLink(apt.meetingLink) && (
+                    {apt.mode === 'Online' && ['Accepted', 'Scheduled'].includes(apt.status) && apt.videoReady && zoomLink(apt.meetingLink) && (
                       <a href={zoomLink(apt.meetingLink)} target="_blank" rel="noreferrer"
                         className="mb-4 inline-flex w-fit rounded-md bg-[#0047ab] px-4 py-2 text-sm font-semibold text-white">
                         Join Zoom
                       </a>
                     )}
-                    {apt.mode === 'Online' && apt.status === 'Scheduled' && (
-                      <p className="mb-4 text-sm text-slate-600">Your Zoom link will appear when the doctor accepts the appointment.</p>
+                    {apt.mode === 'Online' && apt.status === 'Scheduled' && !apt.videoReady && (
+                      <p className="mb-4 text-sm text-slate-600">{apt.paymentVerified || apt.demoPayment ? 'Your Zoom link is being prepared. Refresh this page shortly.' : 'Your Zoom link will appear when the doctor accepts the appointment.'}</p>
                     )}
                     {/* Footer with Status */}
                     <div className="mt-auto pt-4 border-t flex items-center justify-between" style={{ borderColor: '#e9eefb' }}>

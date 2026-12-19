@@ -56,11 +56,19 @@ export const bookAppointmentSchema = Joi.object({
   expectedFee: Joi.number()
     .custom((value, helpers) => isConsultationAmount(value) ? value : helpers.error('number.precision', { limit: 2 }))
     .when('durationMinutes', { is: Joi.exist(), then: Joi.required() }),
+  demoPayment: Joi.object({
+    reference: Joi.string().pattern(/^demo-[a-zA-Z0-9-]{8,80}$/).required(),
+    method: Joi.string().valid('upi', 'card', 'netbanking', 'free').when('...mode', {
+      is: 'Offline', then: Joi.string().valid('cash'),
+    }).required(),
+  }),
   testName: Joi.string().trim().max(200).optional(),
   symptoms: Joi.string().trim().max(1000).optional(),
 })
   // At least one of doctorId or doctor must be present
   .or('doctorId', 'doctor')
+  .with('demoPayment', ['expectedFee', 'durationMinutes'])
+  .oxor('demoPayment', 'testName')
   .messages({
     'object.missing': 'doctorId is required',
   });

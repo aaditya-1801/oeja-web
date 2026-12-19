@@ -40,6 +40,7 @@ export const registerUser = async (req, res) => {
       await Patient.create({
         user: user._id,
         dateOfBirth: roleData.dateOfBirth,
+        address: roleData.address,
         gender: roleData.gender,
       });
     }
@@ -159,12 +160,6 @@ export const registerDoctor = async (req, res) => {
       formData.experienceYears = parsed;
     }
 
-    if (formData.consultationFee !== undefined && formData.consultationFee !== '') {
-      const parsed = parseFloat(formData.consultationFee);
-      if (isNaN(parsed)) return res.status(400).json({ message: 'Consultation fee must be a valid number' });
-      formData.consultationFee = parsed;
-    }
-
     const { error, value } = doctorRegistrationValidation(formData);
 
     if (error) {
@@ -174,7 +169,7 @@ export const registerDoctor = async (req, res) => {
 
     const {
       firstName, lastName, email, password, phone, specialization, medicalRegistrationNumber, qualifications,
-      experienceYears, clinicName, clinicAddress, consultationFee, availability
+      experienceYears, clinicName, clinicAddress, clinicConsultationFee, onlineConsultationFee, availability
     } = value;
 
     const userExists = await User.findOne({ email });
@@ -200,7 +195,9 @@ export const registerDoctor = async (req, res) => {
     if (!user) return res.status(400).json({ message: 'Invalid user data' });
 
     const doctor = await Doctor.create({
-      user: user._id, specialization, medicalRegistrationNumber, qualifications, experienceYears, clinicName, clinicAddress, consultationFee,
+      user: user._id, specialization, medicalRegistrationNumber, qualifications, experienceYears, clinicName, clinicAddress,
+      consultationFee: onlineConsultationFee ?? clinicConsultationFee,
+      ...(value.consultationMode === 'Both' && formData.clinicConsultationFee !== undefined && { clinicConsultationFee }),
       consultationModes: value.consultationMode === 'Both' ? ['Online', 'Offline'] : [value.consultationMode],
       ...(value.consultationMode !== 'Online' && {
         clinicLatitude: value.clinicLatitude,

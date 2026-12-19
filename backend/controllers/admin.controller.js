@@ -3,6 +3,7 @@ import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
 import Doctor from '../models/Doctor.js';
 import logger from '../utils/logger.js';
+import { notifyBookingDoctors } from '../sockets/index.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
@@ -147,6 +148,7 @@ export const approveDoctor = async (req, res) => {
       { new: true }
     );
 
+    notifyBookingDoctors();
     logger.info('Doctor approved by admin', { doctorId: req.params.doctorId, adminId: req.user?._id });
     res.json({
       message: `Doctor registered successfully and can now access the dashboard`,
@@ -185,6 +187,7 @@ export const rejectDoctor = async (req, res) => {
       { new: true }
     );
 
+    notifyBookingDoctors();
     logger.info('Doctor rejected by admin', { doctorId: req.params.doctorId, adminId: req.user?._id });
     res.json({
       message: `Doctor registration has been rejected`,

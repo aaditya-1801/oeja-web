@@ -32,6 +32,20 @@ const appointmentSchema = new mongoose.Schema({
   testName: { type: String },
   consultationFee: { type: Number }, // Price at booking for scheduled appointments and AskDoc
   durationMinutes: { type: Number, enum: [5, 10, 15] },
+  paymentVerified: { type: Boolean, default: false },
+  confirmationDueAt: { type: Date, select: false },
+  confirmationSentAt: { type: Date, select: false },
+  confirmationAttempts: { type: Number, select: false },
+  // Simulation only. This is never a payment-provider capture or proof of a real charge.
+  demoPayment: {
+    type: new mongoose.Schema({
+      reference: { type: String, required: true },
+      method: { type: String, enum: ['upi', 'card', 'netbanking', 'cash', 'free'], required: true },
+      amount: { type: Number, required: true, min: 0 },
+      completedAt: { type: Date, required: true },
+    }, { _id: false }),
+    default: undefined,
+  },
   baseConsultationFee: { type: Number, min: 0 },
   additionalConsultationFee: { type: Number, min: 0 },
   status: {
@@ -47,5 +61,7 @@ appointmentSchema.index(
   { doctor: 1, date: 1, timeSlot: 1 },
   { unique: true, partialFilterExpression: { status: { $in: ['Scheduled', 'Accepted'] } } }
 );
+
+appointmentSchema.index({ confirmationDueAt: 1 }, { sparse: true });
 
 export default mongoose.model('Appointment', appointmentSchema);

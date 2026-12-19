@@ -61,6 +61,9 @@ const doctorSchema = new mongoose.Schema(
       required: [true, 'Years of Experience is required'],
       min: 0,
     },
+    // The sole rate, or the online base rate when both modes are offered.
+    // Older dual-mode doctors share that rate until a clinic fee is set.
+    clinicConsultationFee: { type: Number, min: 0 },
     consultationFee: {
       type: Number,
       required: [true, 'Consultation fee is required'],

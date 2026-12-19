@@ -3,6 +3,7 @@ import Appointment from '../models/Appointment.js';
 import Doctor from '../models/Doctor.js';
 import Patient from '../models/Patient.js';
 import logger from '../utils/logger.js';
+import { notifyBookingSlots } from '../sockets/index.js';
 import { ingestBufferToVault } from '../services/vaultIngest.service.js';
 import { renderSummaryPdfBuffer } from '../services/abdm/abdmFhir.service.js';
 
@@ -53,6 +54,7 @@ export const createPrescription = async (req, res) => {
 
     appointment.status = 'Completed';
     await appointment.save();
+    notifyBookingSlots(doctor._id);
 
     // Generate e-Prescription PDF and store in Oeja Vault (source: care -> ABHA Prescription)
     let vaultRecordId = null;

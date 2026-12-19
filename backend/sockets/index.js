@@ -58,6 +58,16 @@ export const initSocket = (server) => {
   io.on('connection', (socket) => {
     logger.info('Socket connected', { socketId: socket.id, authenticated: !!socket.authenticatedUserId });
 
+    // Only a patient browsing appointments needs these invalidations.
+    socket.on('watch_booking', (doctorId) => {
+      if (socket.authenticatedUserRole !== 'Patient' || typeof doctorId !== 'string') return;
+      if (doctorId && !/^[a-f0-9]{24}$/i.test(doctorId)) return;
+      socket.join('booking:doctors');
+      if (socket.data.slotRoom) socket.leave(socket.data.slotRoom);
+      socket.data.slotRoom = doctorId ? 'booking:slots:' + doctorId : null;
+      if (socket.data.slotRoom) socket.join(socket.data.slotRoom);
+    });
+
     socket.on('join', (userId) => {
       if (!userId || typeof userId !== 'string' || !userId.trim()) {
         logger.warn('Socket join attempt with invalid userId — ignoring', { socketId: socket.id, userId });
@@ -114,6 +124,10 @@ export const initSocket = (server) => {
 
   return io;
 };
+
+// Never send patient, appointment or profile data over the booking channel.
+export const notifyBookingDoctors = () => io?.to('booking:doctors').emit('booking.doctors-changed');
+export const notifyBookingSlots = (doctorId) => io?.to('booking:slots:' + doctorId).emit('booking.slots-changed');
 
 export const getIO = () => {
   if (!io) {

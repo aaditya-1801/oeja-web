@@ -47,7 +47,7 @@ const BookAppointment = () => {
   useEffect(() => {
     if (!selectedDoctorId) return;
     const request = new AbortController();
-    api.get(`/doctors/${selectedDoctorId}/availability`, { signal: request.signal })
+    api.get(`/doctors/${selectedDoctorId}/availability`, { signal: request.signal, params: { mode: selectedMode || undefined } })
       .then(({ data }) => {
         if (!request.signal.aborted) setAvailability(data);
       })
@@ -55,7 +55,7 @@ const BookAppointment = () => {
         if (!request.signal.aborted) setAvailabilityError('Could not load availability.');
       });
     return () => request.abort();
-  }, [selectedDoctorId, refresh]);
+  }, [selectedDoctorId, selectedMode, refresh]);
 
   const resetAvailability = () => {
     setAvailability(null);
@@ -74,7 +74,7 @@ const BookAppointment = () => {
   };
 
   const pricingOptions = availability?.pricingOptions ?? [];
-  const price = pricingOptions.find((option) => option.durationMinutes === duration);
+  const price = (selectedMode || availability?.modes?.length === 1) && pricingOptions.find((option) => option.durationMinutes === duration);
   const modes = availability?.modes ?? [];
   const mode = modes.length === 1 ? modes[0] : selectedMode;
   const day = availability?.days.find((item) => item.date === selectedDate);
@@ -225,10 +225,10 @@ const BookAppointment = () => {
                             <span className="font-medium">{selectedDoctor.workingLocation}</span>
                           </div>
                         )}
-                        {typeof selectedDoctor.consultationFee === 'number' && (
+                        {mode && price && (
                           <div className="flex items-center text-sm text-slate-600">
                             <IndianRupee className="w-4 h-4 mr-2" style={{ color: '#14a397' }} />
-                            <span className="font-bold" style={{ color: '#14a397' }}>{currency.format(selectedDoctor.consultationFee)} / first 5 min</span>
+                            <span className="font-bold" style={{ color: '#14a397' }}>{currency.format(price.baseFee)}</span>
                           </div>
                         )}
                       </div>
@@ -249,12 +249,12 @@ const BookAppointment = () => {
                 <fieldset disabled={booking} className="space-y-4">
                   <label className="block space-y-2 text-sm font-bold text-[#07112e]">
                     <span>Appointment type</span>
-                    <select className={fieldClass} value={mode} onChange={(e) => setSelectedMode(e.target.value)}>
+                    <select className={fieldClass} value={mode} onChange={(e) => { setAvailability(null); setSelectedMode(e.target.value); }}>
                       <option value="" disabled>Choose an appointment type</option>
                       {modes.map((item) => <option key={item} value={item}>{item === 'Online' ? 'Online consultation' : 'Visit clinic'}</option>)}
                     </select>
                   </label>
-                  {pricingOptions.length ? (
+                  {mode && (pricingOptions.length ? (
                     <fieldset className="space-y-2">
                       <legend className="text-sm font-bold text-[#07112e]">Consultation length</legend>
                       <div className="grid gap-2 sm:grid-cols-3">
@@ -266,7 +266,7 @@ const BookAppointment = () => {
                         ))}
                       </div>
                     </fieldset>
-                  ) : <p className="text-sm text-slate-600">Consultation pricing is unavailable for this schedule.</p>}
+                  ) : <p className="text-sm text-slate-600">Consultation pricing is unavailable for this schedule.</p>)}
                   <label className="block space-y-2 text-sm font-bold text-[#07112e]">
                     <span>Select date</span>
                     <select className={fieldClass} value={selectedDate} onChange={(e) => { setSelectedDate(e.target.value); setSelectedTime(''); }}>
