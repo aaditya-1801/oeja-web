@@ -5,7 +5,7 @@ import { AuthError } from '../src/modules/auth/otp.store.js';
 import { ASKDOC_OTP_COOLDOWN_MS, ASKDOC_OTP_TTL_MS, isAskDocPreview } from '../services/askdocOtp.service.js';
 import {
   askDocActor, askDocCheckoutAvailable, availableAskDocDoctors, cancelCheckout, confirmCheckout,
-  getCheckout, startCheckout, verifyCheckoutCallback,
+  getCheckout, startCheckout, verifyCheckoutCallback, startDemoConsultation, latestDemoConsultation,
 } from '../services/askdocCheckout.service.js';
 import logger from '../utils/logger.js';
 
@@ -104,8 +104,16 @@ export const readAvailableDoctors = async (req, res) => {
 export const readCheckout = async (req, res) => {
   try {
     const actor = await askDocActor(req);
-    if (isAskDocPreview()) return res.json({ preview: true, available: false, checkout: null });
+    if (isAskDocPreview()) return res.json({
+      preview: true, available: false, checkout: null, demo: await latestDemoConsultation(actor, req.params.id),
+    });
     return res.json({ preview: false, available: askDocCheckoutAvailable(), checkout: await getCheckout(actor, req.params.id) });
+  } catch (error) { return fail(res, error); }
+};
+
+export const createDemoConsultation = async (req, res) => {
+  try {
+    return res.json({ demo: await startDemoConsultation(await askDocActor(req), req.body ?? {}) });
   } catch (error) { return fail(res, error); }
 };
 

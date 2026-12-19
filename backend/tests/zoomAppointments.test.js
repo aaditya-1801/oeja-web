@@ -164,7 +164,9 @@ test('Zoom appointments share a server-side provider and respect visit access', 
     const checkout = { _id: id, owner: actor.owner, doctor: doctorId, guestUser: 'guest',
       amount: 100, paymentId: 'pay_example', status: 'paid', expiresAt: new Date(Date.now() + 60_000) };
     let stored;
-    ctx.mock.method(Doctor, 'findOne', () => query({ user: { _id: 'doctor-user' } }));
+    const { default: transporter } = await import('../config/emailConfig.js');
+    const mail = ctx.mock.method(transporter, 'sendMail', async () => { throw new Error('Mock SMTP unavailable'); });
+    ctx.mock.method(Doctor, 'findOne', () => query({ user: { _id: 'doctor-user', email: 'doctor@example.test' } }));
     ctx.mock.method(AskDocCheckout, 'findOne', async () => checkout);
     ctx.mock.method(AskDocCheckout, 'findOneAndUpdate', async (_selector, { $set }) => Object.assign(checkout, $set));
     ctx.mock.method(AskDocCheckout, 'updateOne', async (_selector, fields) => { Object.assign(checkout, fields.$set); return { matchedCount: 1 }; });
@@ -177,6 +179,7 @@ test('Zoom appointments share a server-side provider and respect visit access', 
     await assert.rejects(() => confirmCheckout(actor, { checkoutId: id, doctorId }), { code: 'ASKDOC_CONFIRMATION_UNAVAILABLE' });
     assert.equal(checkout.status, 'paid');
     assert.equal(stored, undefined);
+    assert.equal(mail.mock.callCount(), 0);
     zoomUnavailable = false;
     const result = await confirmCheckout(actor, { checkoutId: id, doctorId });
     assert.equal(result.status, 'confirmed');
@@ -184,6 +187,11 @@ test('Zoom appointments share a server-side provider and respect visit access', 
     assert.equal(stored.startUrl, undefined);
     assert.equal(result.appointment.startUrl, undefined);
     assert.deepEqual(await confirmCheckout(actor, { checkoutId: id, doctorId }), result);
+    assert.equal(mail.mock.callCount(), 1);
+    const [email] = mail.mock.calls[0].arguments;
+    assert.equal(email.to, 'doctor@example.test');
+    assert.match(email.subject, /AskDoc consultation/);
+    assert.doesNotMatch(email.text, /demo|zoom\.us/);
     assert.equal(providerCalls.length, before + 2);
   });
 });

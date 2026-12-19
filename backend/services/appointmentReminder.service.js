@@ -55,8 +55,8 @@ export const sendDueAppointmentReminders = async (now = new Date(), graceMs = 2 
 
   let sent = 0;
   for (const appointment of candidates) {
-    const start = appointment.testName === 'AskDoc consultation'
-      ? appointment.date : appointmentSlotStart(appointment.date, appointment.timeSlot);
+    const askDoc = appointment.testName === 'AskDoc consultation';
+    const start = askDoc ? appointment.date : appointmentSlotStart(appointment.date, appointment.timeSlot);
     if (!start || start <= now) continue;
     const untilStart = start - now;
     const time = label(appointment.timeSlot);
@@ -78,11 +78,12 @@ export const sendDueAppointmentReminders = async (now = new Date(), graceMs = 2 
 
     if (untilStart <= 10 * MINUTE_MS) {
       const type = clinicVisit ? 'clinic visit' : 'online consultation';
-      const doctorMessage = `Reminder: you have a ${type} at ${time}, in about 10 minutes.`;
+      const timing = askDoc ? `at ${time} IST. Please get ready now.` : `at ${time}, in about 10 minutes.`;
+      const doctorMessage = `Reminder: you have a ${type} ${timing}`;
       const recipients = [[doctor?._id, doctorMessage]];
       if (appointment.mode !== 'Offline') {
         const preparation = clinicVisit ? 'Please be on your way to the clinic.' : 'Please keep your phone and a good connection ready.';
-        recipients.push([patient, `Reminder: your ${type} with ${doctorName} starts at ${time}, in about 10 minutes. ${preparation}`]);
+        recipients.push([patient, `Reminder: your ${type} with ${doctorName} starts ${timing} ${preparation}`]);
       }
       sent += await deliver(appointment, 'reminderSentAt', now, recipients);
     }

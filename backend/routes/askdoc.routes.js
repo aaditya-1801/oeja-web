@@ -1,7 +1,7 @@
 import express from 'express';
 import {
   cancelAskDocCheckout, checkoutCallback, createCheckout, initAskDoc, readAvailableDoctors, readCheckout,
-  requireAskDocUser, resendOtp, selectDoctor, verifyOtp,
+  requireAskDocUser, resendOtp, selectDoctor, verifyOtp, createDemoConsultation,
 } from '../controllers/askdoc.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authRateLimit, createAuthRateLimit } from '../middleware/rateLimit.middleware.js';
@@ -19,6 +19,7 @@ router.get('/doctors/available', readAvailableDoctors);
 router.get('/checkout', readCheckout);
 router.get('/checkout/:id', readCheckout);
 router.post('/checkout', checkoutLimit, createCheckout);
+router.post('/checkout/demo', checkoutLimit, createDemoConsultation);
 router.post('/checkout/:id/cancel', checkoutLimit, cancelAskDocCheckout);
 router.post('/select-doctor', checkoutLimit, selectDoctor);
 

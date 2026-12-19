@@ -6,6 +6,7 @@ import Appointment from '../models/Appointment.js';
 import Notification from '../models/Notification.js';
 import { AuthError } from '../src/modules/auth/otp.store.js';
 import { razorpayInstance } from './payment.service.js';
+import { isAskDocPreview } from './askdocOtp.service.js';
 import { createZoomMeeting, hasZoomMeeting, isZoomUrl, zoomConfigured } from './zoom.service.js';
 import { sendEmailNotification } from './email.service.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js';
@@ -133,6 +134,7 @@ async function syncPayment(checkout, expectedPaymentId) {
 }
 
 async function preparePayment(checkout) {
+  if (checkout.demoReference) return checkout;
   if (checkout.status !== 'preparing' || !askDocCheckoutAvailable()) return checkout;
   const lease = randomUUID();
   const claimed = await AskDocCheckout.findOneAndUpdate(
@@ -176,8 +178,15 @@ async function preparePayment(checkout) {
 
 export async function getCheckout(actor, id) {
   const checkout = id ? await ownedCheckout(actor, id)
-    : await AskDocCheckout.findOne({ owner: actor.owner }).sort({ active: -1, createdAt: -1 });
-  return checkout ? checkoutView(await syncPayment(checkout)) : null;
+    : await AskDocCheckout.findOne({ owner: actor.owner, demoReference: { $exists: false } }).sort({ active: -1, createdAt: -1 });
+  return checkout && !checkout.demoReference ? checkoutView(await syncPayment(checkout)) : null;
+}
+
+async function expireDemoReservations(actor, doctorId) {
+  await AskDocCheckout.updateMany({
+    active: true, demoReference: { $exists: true }, expiresAt: { $lte: new Date() },
+    $or: [{ owner: actor.owner }, { doctor: doctorId }],
+  }, { $set: { active: false, status: 'expired' } });
 }
 
 export async function startCheckout(actor, { doctorId, symptoms }) {
@@ -187,11 +196,24 @@ export async function startCheckout(actor, { doctorId, symptoms }) {
     throw failure(400, 'ASKDOC_INVALID_SELECTION', 'Choose an available doctor and enter up to 500 characters for symptoms.');
   }
 
+  await expireDemoReservations(actor, doctorId);
   let existing = await AskDocCheckout.findOne({ owner: actor.owner, active: true });
   if (existing) {
+    if (existing.demoReference) throw failure(409, 'ASKDOC_BUSY', 'A demo consultation is being prepared.');
     existing = await syncPayment(await preparePayment(existing));
     if (existing.active) return checkoutView(existing);
   }
+  const details = await consultationDetails(actor, doctorId, symptoms);
+  try {
+    const checkout = await AskDocCheckout.create({ ...details, expiresAt: new Date(Date.now() + 15 * MINUTE) });
+    return checkoutView(await preparePayment(checkout));
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+    throw failure(409, 'ASKDOC_CHECKOUT_CONFLICT', 'Another checkout started. Refresh before trying again.');
+  }
+}
+
+async function consultationDetails(actor, doctorId, symptoms) {
   const doctor = await Doctor.findOne({ _id: doctorId, ...online }).populate('user', 'firstName lastName');
   if (!doctor?.user || doctor.consultationModes?.length && !doctor.consultationModes.includes('Online')) {
     throw failure(409, 'ASKDOC_DOCTOR_UNAVAILABLE', 'This doctor is no longer available. Choose another doctor.');
@@ -213,17 +235,121 @@ export async function startCheckout(actor, { doctorId, symptoms }) {
     throw failure(409, 'ASKDOC_DOCTOR_BUSY', 'This doctor is in a consultation. Choose another doctor.');
   }
 
+  return {
+    owner: actor.owner, patient: actor.patient, guestUser: actor.guestUser, doctor: doctorId,
+    doctorName: `Dr. ${doctor.user.firstName} ${doctor.user.lastName || ''}`.trim(),
+    specialty: doctor.specialization, symptoms: symptoms?.trim() || '', amount,
+  };
+}
+
+function saveConsultation(checkout, meeting, start) {
+  return Appointment.findOneAndUpdate({ _id: checkout._id }, { $setOnInsert: {
+    patient: checkout.patient, guestUser: checkout.guestUser, doctor: checkout.doctor, date: start,
+    timeSlot: start.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
+    status: 'Accepted', mode: 'Online', testName: 'AskDoc consultation', consultationFee: checkout.amount / 100,
+    symptoms: checkout.symptoms, meetingId: meeting.id, meetingLink: meeting.joinUrl,
+    password: meeting.password, provider: 'zoom',
+    ...(checkout.demoReference && { demoPayment: {
+      method: checkout.demoMethod, reference: checkout.demoReference,
+      amount: checkout.amount / 100, completedAt: checkout.createdAt,
+    } }),
+  } }, { upsert: true, new: true });
+}
+
+// Only the request that confirmed the checkout should notify the doctor.
+// SMTP must not delay the patient's response or cause a checkout retry.
+async function notifyAskDocDoctor(user, appointment, demo) {
+  const visit = demo ? 'AskDoc demo consultation' : 'AskDoc consultation';
+  const date = appointment.date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' });
+  const time = appointment.timeSlot + ' IST';
+  const message = `Your ${visit} starts at ${time}. Open your schedule to host it.`;
+  if (user.email) {
+    const body = `Your ${visit} is confirmed for ${date} at ${time} (${VIDEO_MINUTES} minutes). ` +
+      `Please open your doctor schedule now and start Zoom from appointment ${appointment._id}. ` +
+      'The patient will need you to admit them.' + (demo ? ' This is a demo booking. No money was charged.' : '');
+    void sendEmailNotification(user.email, `${visit} at ${time} - please prepare now`, body)
+      .catch(() => logger.warn('AskDoc doctor email failed', { appointmentId: appointment._id }));
+  } else {
+    logger.warn('AskDoc doctor email missing', { appointmentId: appointment._id });
+  }
+  await Notification.create({ recipient: user._id, type: 'Appointment', relatedId: appointment._id, message });
+  sendRealTimeNotification(String(user._id), message);
+}
+
+async function demoView(checkout) {
+  if (!checkout || checkout.startsAt.getTime() + VIDEO_MINUTES * MINUTE <= Date.now()) return null;
+  const view = await checkoutView(checkout);
+  if (!view.appointment?.meetingLink) return null;
+  return { ...view, reference: checkout.demoReference, method: checkout.demoMethod,
+    startsAt: checkout.startsAt.toISOString(), serverTime: new Date().toISOString() };
+}
+
+export async function latestDemoConsultation(actor, id) {
+  if (id && !objectId(id)) return null;
+  const current = await AskDocCheckout.findOne({
+    owner: actor.owner, ...(id && { _id: id }), demoReference: { $exists: true },
+    status: 'confirmed', startsAt: { $gt: new Date(Date.now() - VIDEO_MINUTES * MINUTE) },
+  }).sort({ createdAt: -1 });
+  return demoView(current);
+}
+
+// Preview receipts never enter the paid state or call the Razorpay API.
+export async function startDemoConsultation(actor, { doctorId, symptoms = '', method, reference, expectedFee }) {
+  if (!isAskDocPreview()) throw failure(403, 'ASKDOC_DEMO_DISABLED', 'Demo checkout is disabled.');
+  if (!objectId(doctorId) || typeof symptoms !== 'string' || symptoms.length > 500 ||
+      !['upi', 'card', 'netbanking'].includes(method) || typeof reference !== 'string' ||
+      !/^demo-[a-zA-Z0-9-]{8,80}$/.test(reference) || !Number.isFinite(expectedFee)) {
+    throw failure(400, 'ASKDOC_INVALID_DEMO', 'Check the doctor, fee and demo payment method.');
+  }
+  await AskDocCheckout.init();
+  await expireDemoReservations(actor, doctorId);
+  let checkout = await AskDocCheckout.findOne({ owner: actor.owner, demoReference: reference });
+  if (!checkout) {
+    if (!zoomConfigured()) throw failure(503, 'ZOOM_UNAVAILABLE', 'Zoom is unavailable. No money was charged.');
+    const details = await consultationDetails(actor, doctorId, symptoms);
+    if (details.amount !== Math.round(expectedFee * 100)) {
+      throw failure(409, 'ASKDOC_FEE_CHANGED', 'The fee changed. Go back to review the new fee.');
+    }
+    try {
+      checkout = await AskDocCheckout.create({ ...details, demoReference: reference, demoMethod: method,
+        expiresAt: new Date(Date.now() + 5 * MINUTE) });
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      throw failure(409, 'ASKDOC_BUSY', 'A consultation is already being prepared. Refresh or retry.');
+    }
+  }
+  if (String(checkout.doctor) !== doctorId || checkout.demoMethod !== method || checkout.amount !== Math.round(expectedFee * 100)) {
+    throw failure(409, 'ASKDOC_DEMO_MISMATCH', 'Choose the original consultation or start a new demo.');
+  }
+  if (checkout.status === 'confirmed') return demoView(checkout);
+  const lease = randomUUID();
+  const claimed = await AskDocCheckout.findOneAndUpdate({
+    _id: checkout._id, active: true, status: 'preparing', ...noLease(),
+  }, { $set: { lease, leaseUntil: new Date(Date.now() + LEASE_MS) } }, { new: true });
+  if (!claimed) throw failure(409, 'ASKDOC_BUSY', 'Checkout is busy or expired. Refresh your consultation.');
   try {
-    const checkout = await AskDocCheckout.create({
-      owner: actor.owner, patient: actor.patient, guestUser: actor.guestUser, doctor: doctorId,
-      doctorName: `Dr. ${doctor.user.firstName} ${doctor.user.lastName || ''}`.trim(),
-      specialty: doctor.specialization, symptoms: symptoms?.trim() || '', amount,
-      expiresAt: new Date(Date.now() + 15 * MINUTE),
-    });
-    return checkoutView(await preparePayment(checkout));
+    const doctor = await Doctor.findOne({ _id: doctorId, ...online }).populate('user', '_id email');
+    if (!doctor?.user) throw failure(409, 'ASKDOC_DOCTOR_UNAVAILABLE', 'The doctor is offline. Please choose another doctor.');
+    const startsAt = claimed.startsAt ?? new Date(Date.now() + 2 * MINUTE);
+    let meeting = claimed.meeting;
+    if (!isZoomUrl(meeting?.joinUrl)) {
+      const created = await createZoomMeeting({ startTime: startsAt, durationMinutes: VIDEO_MINUTES });
+      meeting = { id: created.meetingId, joinUrl: created.joinUrl, password: created.password };
+      const write = await AskDocCheckout.updateOne({ _id: claimed._id, lease, active: true }, { $set: { startsAt, meeting } });
+      if (!write.matchedCount) throw failure(409, 'ASKDOC_BUSY', 'Refresh your consultation.');
+    }
+    const appointment = await saveConsultation(claimed, meeting, startsAt);
+    const confirmed = await AskDocCheckout.findOneAndUpdate({ _id: claimed._id, lease, active: true },
+      { $set: { active: false, status: 'confirmed' }, $unset: releaseLease }, { new: true });
+    if (confirmed) {
+      void notifyAskDocDoctor(doctor.user, appointment, true)
+        .catch(() => logger.warn('AskDoc demo notification failed'));
+    }
+    return demoView(confirmed);
   } catch (error) {
-    if (error?.code !== 11000) throw error;
-    throw failure(409, 'ASKDOC_CHECKOUT_CONFLICT', 'Another checkout started. Refresh before trying again.');
+    await AskDocCheckout.updateOne({ _id: claimed._id, lease }, { $unset: releaseLease });
+    if (error instanceof AuthError) throw error;
+    throw failure(503, 'ASKDOC_DEMO_RETRY', 'Could not prepare Zoom. Retry with the same demo payment.');
   }
 }
 
@@ -272,25 +398,16 @@ export async function confirmCheckout(actor, { checkoutId, doctorId }) {
         const write = await AskDocCheckout.updateOne({ _id: checkout._id, lease }, { $set: { meeting } });
         if (!write.matchedCount) return checkoutView(await AskDocCheckout.findById(checkout._id));
       }
-      const now = new Date();
-      appointment = await Appointment.findOneAndUpdate({ _id: checkout._id }, { $setOnInsert: {
-        patient: checkout.patient, guestUser: checkout.guestUser, doctor: checkout.doctor, date: now,
-        timeSlot: now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
-        status: 'Accepted', mode: 'Online', testName: 'AskDoc consultation', consultationFee: checkout.amount / 100,
-        symptoms: checkout.symptoms, meetingId: meeting.id, meetingLink: meeting.joinUrl,
-        password: meeting.password, provider: 'zoom',
-      } }, { upsert: true, new: true });
+      appointment = await saveConsultation(checkout, meeting, new Date());
+    } else {
+      doctor = await Doctor.findById(doctorId).populate('user', '_id email');
     }
 
     const confirmed = await AskDocCheckout.findOneAndUpdate({ _id: checkout._id, lease },
       { $set: { status: 'confirmed', active: false }, $unset: releaseLease }, { new: true });
     if (confirmed && doctor?.user) {
-      const message = 'A paid AskDoc consultation is ready. Open the appointment to start the visit.';
-      await Promise.allSettled([
-        Notification.create({ recipient: doctor.user._id, type: 'Appointment', relatedId: appointment._id, message })
-          .then(() => sendRealTimeNotification(String(doctor.user._id), message)),
-        doctor.user.email ? sendEmailNotification(doctor.user.email, 'AskDoc consultation ready', message) : undefined,
-      ]);
+      void notifyAskDocDoctor(doctor.user, appointment, false)
+        .catch(() => logger.warn('AskDoc notification failed'));
     }
     return checkoutView(confirmed ?? await AskDocCheckout.findById(checkout._id));
   } catch (error) {
