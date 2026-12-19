@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isRekhaDemoPaymentEnabled } from './rekhaDemoConfig.js';
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
 import RekhaPayment from '../models/RekhaPayment.js';
@@ -71,6 +72,18 @@ export const createRekhaPaymentService = ({
     const existing = await paymentModel.findOne({ bookedBy: userId, idempotencyKey }).select(paymentProjection);
     if (existing) {
       if (!existing.booking.equals(booking._id)) throw Object.assign(new Error('Idempotency-Key was used for a different booking.'), { status: 409 });
+      // A local simulated order is deterministic, so an interrupted create can be safely recovered.
+      if (existing.providerEnvironment === 'demo' && isRekhaDemoPaymentEnabled()
+        && environmentFactory() === 'demo' && !existing.providerOrderId
+        && ['order_pending', 'reconciliation_required'].includes(existing.state)
+        && booking.paymentOrderReference === String(existing._id)) {
+        const orderId = 'order_rekha_demo_' + existing.providerReceipt.replace(/^rekha_/, '');
+        await paymentModel.updateOne({ _id: existing._id, state: { $in: ['order_pending', 'reconciliation_required'] } }, {
+          $set: { providerOrderId: orderId, state: 'order_created', orderCreationLeaseUntil: null },
+        });
+        const recovered = await paymentModel.findById(existing._id).select(paymentProjection);
+        return { payment: recovered, order: { id: recovered.providerOrderId, amount: recovered.amountPaise, currency: recovered.currency }, reused: true };
+      }
       if (existing.providerOrderId && existing.captureState !== 'captured') return { payment: existing, order: { id: existing.providerOrderId, amount: existing.amountPaise, currency: existing.currency }, reused: true };
       throw Object.assign(new Error('Payment order is being created or requires reconciliation.'), { status: 409, code: 'PAYMENT_ORDER_RECONCILIATION_REQUIRED' });
     }
@@ -125,7 +138,7 @@ export const createRekhaPaymentService = ({
   const verifyAndProcessPayment = async ({ bookingId, userId, orderId, paymentId, signature }) => {
     await readiness();
     const payment = await paymentModel.findOne({ booking: bookingId, bookedBy: userId, providerOrderId: orderId }).select(paymentProjection);
-    if (!payment) throw Object.assign(new Error('Payment order not found.'), { status: 404 });
+    if (!payment || payment.providerEnvironment === 'demo') throw Object.assign(new Error('Payment order not found.'), { status: 404 });
     if (!paymentSignatureVerifier({ orderId, paymentId, signature })) throw Object.assign(new Error('Payment signature is invalid.'), { status: 400, code: 'PAYMENT_SIGNATURE_INVALID' });
     const provider = providerFactory();
     const remotePayment = await provider.payments.fetch(paymentId);
@@ -161,7 +174,7 @@ export const createRekhaPaymentService = ({
     if (eligible) {
       const assignmentRequestId = String(requestId || `payment:${current._id}`).slice(0, 128);
       const changed = await bookingModel.updateOne({ _id: booking._id, status: 'pending_payment', capacityReservationState: 'held', expiresAt: { $gt: now() }, paymentOrderReference: String(current._id) }, { $set: {
-        status: 'confirmed', assignmentState: 'pending', assignmentOfferCount: 0,
+        status: 'confirmed', isDemoPayment: current.providerEnvironment === 'demo', assignmentState: 'pending', assignmentOfferCount: 0,
         activeAssignmentOffer: null, assignmentNextActionAt: now(), assignmentRequestId,
       } }, { session });
       if (changed.modifiedCount !== 1) throw Object.assign(new Error('Booking confirmation raced with expiry or cancellation.'), { code: 'BOOKING_CONFIRMATION_RACE' });
@@ -261,10 +274,10 @@ export const createRekhaPaymentService = ({
   };
 
   const getPaymentStatus = async ({ bookingId, userId }) => {
-    const booking = await bookingModel.findOne({ _id: bookingId, bookedBy: userId }).select('_id status');
+    const booking = await bookingModel.findOne({ _id: bookingId, bookedBy: userId }).select('_id status isDemoPayment');
     if (!booking) throw Object.assign(new Error('Booking not found.'), { status: 404 });
-    const payments = await paymentModel.find({ booking: booking._id, bookedBy: userId }).select('state captureState amountPaise currency capturedAmountPaise refundedAmountPaise capturedAt createdAt').sort({ attempt: -1 }).lean();
-    return { bookingStatus: booking.status, payments };
+    const payments = await paymentModel.find({ booking: booking._id, bookedBy: userId }).select('state captureState amountPaise currency capturedAmountPaise refundedAmountPaise capturedAt createdAt providerEnvironment').sort({ attempt: -1 }).lean();
+    return { bookingStatus: booking.status, payments, demoPaymentAvailable: isRekhaDemoPaymentEnabled() && payments.every((payment) => payment.providerEnvironment === 'demo'), demoPaid: booking.isDemoPayment === true };
   };
 
   return { createOrder, verifyAndProcessPayment, receiveWebhook, processWebhookEvent, getPaymentStatus, processAuthoritativePayment };

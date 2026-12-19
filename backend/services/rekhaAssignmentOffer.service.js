@@ -1,3 +1,4 @@
+import { isRekhaDemoPaymentEnabled } from './rekhaDemoConfig.js';
 import { emitRekhaEvent } from './rekhaNotification.service.js';
 import { canServeRekhaService } from './rekhaServiceAccess.js';
 import crypto from 'node:crypto';
@@ -79,7 +80,7 @@ export const createRekhaAssignmentOfferService = ({
   }).select('helper date slotStart slotOffsetMinutes durationMinutes visitStatus').session(session || null).lean();
   const freeFor = (helper, booking, visits, at) => {
     const start = bookingStartInstant(booking)?.getTime();
-    if (!Number.isFinite(start) || !Number.isFinite(booking.durationMinutes) || booking.durationMinutes <= 0
+    if ((booking.isDemoPayment && !isRekhaDemoPaymentEnabled()) || !Number.isFinite(start) || !Number.isFinite(booking.durationMinutes) || booking.durationMinutes <= 0
       || start <= at.getTime() || !workingAt(helper, booking)
       || !canServeRekhaService(helper, booking.serviceType)) return false;
     const end = start + booking.durationMinutes * 60000;
@@ -155,7 +156,7 @@ export const createRekhaAssignmentOfferService = ({
   };
 
   const offerNextInSession = async ({ booking, session, requestId, at }) => {
-    if (!booking || booking.status !== 'confirmed' || booking.capacityReservationState !== 'held'
+    if (!booking || (booking.isDemoPayment && !isRekhaDemoPaymentEnabled()) || booking.status !== 'confirmed' || booking.capacityReservationState !== 'held'
       || booking.helper || booking.assignmentState !== 'pending' || booking.activeAssignmentOffer) return { offered: false };
 
     const payment = await capturedPaymentFor(booking._id, session);
@@ -204,7 +205,7 @@ export const createRekhaAssignmentOfferService = ({
   const advanceBooking = async ({ bookingId, requestId, at = now() }) => {
     const result = await transaction(async (session) => {
       let booking = await bookingModel.findById(bookingId).session(session).lean();
-      if (!booking || booking.status !== 'confirmed' || booking.capacityReservationState !== 'held' || booking.helper) return { advanced: false };
+      if (!booking || (booking.isDemoPayment && !isRekhaDemoPaymentEnabled()) || booking.status !== 'confirmed' || booking.capacityReservationState !== 'held' || booking.helper) return { advanced: false };
       const normalizedRequestId = requestIdOrUuid(requestId || booking.assignmentRequestId);
       if (booking.assignmentState === 'pending') {
         if (booking.assignmentNextActionAt && booking.assignmentNextActionAt > at) return { advanced: false, scheduled: true };
@@ -342,7 +343,7 @@ export const createRekhaAssignmentOfferService = ({
     })
       .sort({ offeredAt: 1 }).limit(limit).populate({
         path: 'booking',
-        select: 'hospital manualHospital.name manualHospital.address.city manualHospital.address.state department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState serviceType activeAssignmentOffer helper',
+        select: 'hospital manualHospital.name manualHospital.address.city manualHospital.address.state department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState serviceType bookingMode isDemoPayment activeAssignmentOffer helper',
         populate: { path: 'hospital', select: 'name address timeZone gates' },
       }).lean();
     if (!offers.length) return [];
@@ -373,8 +374,12 @@ export const createRekhaAssignmentOfferService = ({
       department: offer.booking.department,
       date: offer.booking.date,
       slotStart: offer.booking.slotStart,
+      slotOffsetMinutes: offer.booking.slotOffsetMinutes,
       durationCode: offer.booking.durationCode,
       durationMinutes: offer.booking.durationMinutes,
+      serviceType: offer.booking.serviceType,
+      bookingMode: offer.booking.bookingMode,
+      isDemoPayment: offer.booking.isDemoPayment === true,
       status: offer.booking.status,
       visitStatus: offer.booking.visitStatus,
     }));
@@ -385,6 +390,7 @@ export const createRekhaAssignmentOfferService = ({
     const candidates = await bookingModel.find({
       status: 'confirmed', capacityReservationState: 'held', helper: null,
       assignmentState: { $in: ['pending', 'offered'] },
+      ...(!isRekhaDemoPaymentEnabled() && { isDemoPayment: { $ne: true } }),
       $or: [
         { assignmentNextActionAt: { $lte: at } },
         { assignmentNextActionAt: null },

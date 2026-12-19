@@ -514,7 +514,7 @@ export const getMyHelperEarnings = async (req, res) => {
     const helper = await Helper.findOne({ user: req.user._id }).lean();
     if (!helper) return res.status(404).json({ message: 'Helper profile not found.' });
     const [completedBookings, payouts, currentConfig] = await Promise.all([
-      RekhaBooking.find({ helper: helper._id, visitStatus: { $in: ['service_ended', 'completed', 'closed'] } })
+      RekhaBooking.find({ helper: helper._id, isDemoPayment: { $ne: true }, visitStatus: { $in: ['service_ended', 'completed', 'closed'] } })
         .select('date slotStart expectedHours durationMinutes finalBill priceSnapshot completedAt')
         .sort({ completedAt: -1 })
         .limit(100)

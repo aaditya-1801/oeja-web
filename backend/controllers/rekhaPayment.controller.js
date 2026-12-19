@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { isRekhaDemoPaymentEnabled } from '../services/rekhaDemoConfig.js';
+import { completeRekhaDemoPayment } from '../services/rekhaDemoPayment.service.js';
 import { rekhaPaymentService } from '../services/rekhaPayment.service.js';
 import logger from '../utils/logger.js';
 
@@ -11,12 +13,21 @@ const sendError = (res, error) => {
 export const createRekhaPaymentOrder = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Booking not found.' });
+    if (isRekhaDemoPaymentEnabled()) return res.status(409).json({ message: 'Use the development test checkout.' });
     const result = await rekhaPaymentService.createOrder({ bookingId: req.params.bookingId, userId: req.user._id, idempotencyKey: req.get('Idempotency-Key') });
     return res.status(result.reused ? 200 : 201).json({
       payment: { id: result.payment._id, state: result.payment.state, amountPaise: result.payment.amountPaise, currency: result.payment.currency, pricingConfigVersion: result.payment.pricingConfigVersion },
       order: result.order,
       keyId: process.env.RAZORPAY_KEY_ID,
     });
+  } catch (error) { return sendError(res, error); }
+};
+
+export const completeRekhaDemoPaymentRequest = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Booking not found.' });
+    const result = await completeRekhaDemoPayment({ bookingId: req.params.bookingId, userId: req.user._id, idempotencyKey: req.get('Idempotency-Key') });
+    return res.json(result);
   } catch (error) { return sendError(res, error); }
 };
 

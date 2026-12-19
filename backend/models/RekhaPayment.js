@@ -45,7 +45,7 @@ const schema = new mongoose.Schema({
   pricingConfigVersion: { type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true },
   priceComponents: { type: [componentSchema], required: true, immutable: true },
   provider: { type: String, enum: ['razorpay'], required: true, default: 'razorpay', immutable: true },
-  providerEnvironment: { type: String, enum: ['test', 'live'], required: true, immutable: true },
+  providerEnvironment: { type: String, enum: ['test', 'live', 'demo'], required: true, immutable: true },
   providerOrderId: providerReference(128),
   providerPaymentId: providerReference(128),
   providerReceipt: providerReference(40),

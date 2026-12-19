@@ -329,7 +329,7 @@ export const cancelAcceptedJobByWorker = async ({
   const freeWindowMinutes = hc.workerFreeCancelWindowMinutes || 4;
   const withinFreeWindow = minutesSinceAccept <= freeWindowMinutes;
 
-  const penaltyHours = withinFreeWindow ? 0 : (hc.workerLateCancelPenaltyHours || 4);
+  const penaltyHours = withinFreeWindow || booking.isDemoPayment ? 0 : (hc.workerLateCancelPenaltyHours || 4);
   const penaltyPaise = penaltyHours * hc.upToThreeHoursDayPaise; // e.g., 4 × ₹100 = ₹400
 
   booking.helper = null;

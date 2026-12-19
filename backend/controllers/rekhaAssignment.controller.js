@@ -1,3 +1,4 @@
+import { isRekhaDemoPaymentEnabled } from '../services/rekhaDemoConfig.js';
 import mongoose from 'mongoose';
 import Notification from '../models/Notification.js';
 import RekhaBooking from '../models/RekhaBooking.js';
@@ -13,7 +14,7 @@ import { rekhaAssignmentOfferService } from '../services/rekhaAssignmentOffer.se
 import { emitRekhaEvent, notifyRekhaChatReady } from '../services/rekhaNotification.service.js';
 import { assertMeetingCodeConfigured } from '../services/rekhaMeetingCode.service.js';
 
-const bookingProjection = 'hospital manualHospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status helper visitStatus visitStartedAt workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
+const bookingProjection = 'hospital manualHospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status isDemoPayment helper visitStatus visitStartedAt workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
 
 const startInstant = (booking) => {
   if (!Number.isInteger(booking.slotOffsetMinutes)) return null;
@@ -33,6 +34,7 @@ const publicAssignment = (booking) => ({
   expectedHours: booking.expectedHours,
   serviceType: booking.serviceType || 'hospital_visit',
   bookingMode: booking.bookingMode || 'scheduled',
+  isDemoPayment: booking.isDemoPayment === true,
   pickupAddress: booking.pickupAddress || null,
   dropAddress: booking.dropAddress || null,
   preferredTravelMode: booking.preferredTravelMode || '',
@@ -73,7 +75,7 @@ export const listAvailableRekhaAssignments = async (req, res) => {
 
 export const listMyRekhaAssignments = async (req, res) => {
   try {
-    const bookings = await RekhaBooking.find({ helper: req.helper._id, status: 'confirmed' })
+    const bookings = await RekhaBooking.find({ helper: req.helper._id, status: 'confirmed', ...(!isRekhaDemoPaymentEnabled() && { isDemoPayment: { $ne: true } }) })
       .select(bookingProjection).populate('hospital', 'name address timeZone gates').sort({ date: 1, slotStart: 1 }).lean();
     const unread = await Notification.aggregate([
       { $match: { recipient: req.user._id, type: 'RekhaChat', isRead: false, relatedId: { $in: bookings.map(({ _id }) => _id) } } },

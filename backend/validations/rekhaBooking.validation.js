@@ -85,7 +85,13 @@ export const grantFamilyAccessSchema = Joi.object({
   canBook: Joi.boolean().default(false),
   canTrack: Joi.boolean().default(false),
   canView: Joi.boolean().default(false),
-}).custom((value, helpers) => (value.canBook || value.canTrack || value.canView ? value : helpers.error('any.invalid'))).unknown(false);
+}).unknown(false);
+
+export const updateFamilyAccessSchema = Joi.object({
+  canBook: Joi.boolean().required(),
+  canTrack: Joi.boolean().required(),
+  canView: Joi.boolean().required(),
+}).unknown(false);
 
 export const validateDate = (date) => {
   const parsed = new Date(`${date}T00:00:00.000Z`);

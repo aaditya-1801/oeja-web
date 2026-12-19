@@ -112,6 +112,7 @@ const rekhaBookingSchema = new mongoose.Schema({
   capacityReservationState: { type: String, enum: ['reserving', 'held', 'compensating', 'releasing', 'released'], default: 'reserving' },
   reservationFailureCode: { type: String, default: '' },
   helper: { type: mongoose.Schema.Types.ObjectId, ref: 'Helper', default: null },
+  isDemoPayment: { type: Boolean, default: false },
   assignmentState: { type: String, enum: ['not_started', 'pending', 'offered', 'assigned', 'unfulfilled'], default: 'not_started' },
   assignmentOfferCount: { type: Number, min: 0, max: 3, default: 0 },
   activeAssignmentOffer: { type: mongoose.Schema.Types.ObjectId, ref: 'RekhaAssignmentOffer', default: null },
