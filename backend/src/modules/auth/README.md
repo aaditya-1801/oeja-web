@@ -1,8 +1,8 @@
 # Auth and session foundation
 
-This module adds independent phone OTP and staff 2FA routes. It does not replace
-`POST /api/auth/login`, which remains the existing email/password login. Phone
-sessions use a separate namespaced `/api/auth/phone` endpoint and frontend flow.
+This module provides password-based two-factor sign-in for patients and staff,
+password recovery, and session management under /api/auth/phone. The standard
+email and password route remains available at POST /api/auth/login.
 
 ## Configuration and rollout
 
@@ -26,7 +26,7 @@ MongoDB must support transactions (replica set or Atlas; MongoDB 5.0+ for index
 migration compatibility). Startup builds unique phone/canonical-phone, patient
 user, OejaID, and token-hash indexes. It builds a partial unique email index before
 removing the old `email_1` index, retaining uniqueness for actual email values
-while allowing multiple phone-only patients. Roll out with legacy writers
+while preserving historical patients without an email. Roll out with legacy writers
 stopped so they cannot insert unindexed canonical identities during migration.
 No migration or application startup was run against the project's database as
 part of implementation.
@@ -46,8 +46,6 @@ are returned only as the `refreshToken` HTTP-only cookie, scoped to `/api/auth/p
 
 | POST route | Body | Success |
 | --- | --- | --- |
-| `/api/auth/phone/otp/send` | `{ "phone": "+919876543210" }` | Generic success message |
-| `/api/auth/phone/otp/verify` | `{ "phone": "+919876543210", "otp": "123456" }` | `user`, `patient`, `accessToken`, refresh cookie |
 | `/api/auth/phone/staff/login` | `{ "email": "staff@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` |
 | `/api/auth/phone/staff/otp` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
 | `/api/auth/phone/patient/login` | `{ "email": "patient@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` (SMS code sent to the account's mobile; no session yet) |
@@ -66,20 +64,17 @@ failures during a request propagate to the existing Express error handler.
 
 ## Security behavior
 
-- Send does not query accounts: unknown, known and staff phone numbers have
-  identical send behavior. Invalid input and rate-limit failures are exceptions
-  to the generic 200 response, as required by the endpoint contract.
 - OTPs last five minutes. Phone/IP send quotas and the 30-second cooldown are
   committed atomically. Password-verified patient and staff sign-ins share a
-  separate 30-second send quota. Phone-only and password-reset code requests
-  share the hourly send quota. A wrong fifth guess deletes the code and locks the phone
+  separate 30-second send quota. Password-reset requests use the hourly quota.
+  A wrong fifth guess deletes the code and locks the phone
   for 15 minutes. Each freshly sent code starts its own five-attempt counter.
 - HMAC comparison is constant-time in Node. Redis checks the observed hash and
   generation before consuming it or recording a failed attempt. Concurrent
   verification can consume a code only once; stale verifiers cannot delete or
   increment the attempts of a replacement code.
 - Staff challenges bind to a specific user, canonical phone and OTP generation.
-  Admin, Doctor, Partner and Volunteer cannot authenticate through patient OTP.
+  Admin, Doctor, Partner and Volunteer cannot authenticate through patient two-factor sign-in.
   They also cannot use the legacy password login to obtain an authenticated
   session. Staff registration no longer issues pre-2FA tokens. Existing legacy
   staff tokens are rejected by HTTP and socket authentication.
@@ -132,7 +127,7 @@ skipped unless **both** `AUTH_TEST_MONGO_URI` (replica set) and
 database and Redis namespace and cleans up only those generated resources.
 Never point test variables at production. Integration coverage includes OTP
 single use, stale generations, lockout races, phone/IP quotas, staff isolation,
-concurrent provisioning, device caps, rotation and user-wide replay revocation.
+concurrent two-factor sessions, device caps, rotation and user-wide replay revocation.
 
 Implementation references: [Node crypto](https://nodejs.org/api/crypto.html),
 [Redis Lua atomic execution](https://redis.io/docs/latest/develop/programmability/eval-intro/),

@@ -4,8 +4,7 @@ import { canonicalPhone } from '../src/modules/auth/phone.js';
 
 const userSchema = new mongoose.Schema(
   {
-    // Phone-only onboarding is explicitly limited to patients. Existing
-    // password accounts retain all their required profile fields.
+    // Retain the old value when reading existing patient records.
     authMethod: { type: String, enum: ['password', 'phone'], default: 'password' },
     authSessionSerial: { type: Number, default: 0, select: false },
     authPhone: { type: String, select: false },
@@ -70,6 +69,9 @@ userSchema.index({ phone: 1 }, { name: 'auth_phone_unique', unique: true });
 userSchema.index({ authPhone: 1 }, { name: 'auth_phone_identity', unique: true, partialFilterExpression: { authPhone: { $type: 'string' } } });
 
 userSchema.pre('validate', function () {
+  if (this.authMethod === 'phone' && (this.isNew || this.isModified('authMethod'))) {
+    this.invalidate('authMethod', 'New accounts require email and password registration.');
+  }
   if (this.isNew || this.isModified('phone')) this.authPhone = canonicalPhone(this.phone);
 });
 userSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne'], function () {

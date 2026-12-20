@@ -56,8 +56,7 @@ async function harness(t, overrides = {}) {
     redis: { status: 'ready', ping: async () => 'PONG', eval: async () => 1,
       set: async (...args) => calls.push(['set', ...args]), get: async () => null, del: async () => 1 },
     otpStore: { send: async (...args) => calls.push(['send', ...args]), verify: async (...args) => calls.push(['verify', ...args]) },
-    sessions: { patient: async (...args) => { calls.push(['patient', ...args]); return sessionResult; },
-      staff: async () => ({ ...sessionResult, user: { ...user, role: 'Admin' } }), refresh: async () => sessionResult },
+    sessions: { staff: async () => ({ ...sessionResult, user: { ...user, role: 'Admin' } }), refresh: async () => sessionResult },
     dummyPasswordHash: await bcrypt.hash('dummy-password', 4),
     ...overrides,
   };
@@ -88,8 +87,10 @@ test('OejaIDs have exactly 10 characters in the Crockford alphabet', () => {
   for (let i = 0; i < 1000; i++) assert.match(randomOejaId(), /^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{10}$/);
 });
 
-test('phone-only patient validation preserves requirements for all other accounts', async () => {
-  await new User({ phone: user.phone, role: 'Patient', authMethod: 'phone' }).validate();
+test('new phone-only accounts are rejected and existing patient records remain readable', async () => {
+  const legacy = { phone: user.phone, role: 'Patient', authMethod: 'phone' };
+  await assert.rejects(new User(legacy).validate(), /authMethod/);
+  await User.hydrate(legacy).validate();
   await assert.rejects(new User({ phone: user.phone, role: 'Patient' }).validate(), /firstName/);
   await assert.rejects(new User({ phone: user.phone, role: 'Admin', authMethod: 'phone' }).validate(), /password/);
   await assert.rejects(new Patient({ user: user._id, oejaId: 'IIIIIIIIII' }).validate(), /oejaId/);
@@ -102,7 +103,7 @@ test('legacy phone matching requires explicit country configuration and preserve
   const old = process.env.AUTH_LEGACY_PHONE_COUNTRY_CODE;
   process.env.AUTH_LEGACY_PHONE_COUNTRY_CODE = '91';
   t.after(() => { if (old === undefined) delete process.env.AUTH_LEGACY_PHONE_COUNTRY_CODE; else process.env.AUTH_LEGACY_PHONE_COUNTRY_CODE = old; });
-  const patient = new User({ phone: '9876543210', role: 'Patient', authMethod: 'phone' });
+  const patient = new User({ phone: '9876543210', role: 'Patient', firstName: 'Test', lastName: 'Patient', email: 'test@example.test', password: 'test-password' });
   await patient.validate();
   assert.equal(patient.phone, '9876543210');
   assert.equal(patient.authPhone, '+919876543210');
@@ -154,7 +155,7 @@ test('existing patient tokens still work, but legacy staff tokens cannot bypass 
   }
 });
 
-test('phone OTP routes do not replace existing email/password login', async t => {
+test('two-factor routes do not replace existing email/password login', async t => {
   const { post, dependencies } = await harness(t);
   dependencies.redis.status = 'reconnecting';
   const response = await post('/login', { email: 'patient@example.test', password: 'test' });
@@ -179,35 +180,29 @@ test('actual legacy login retains patient tokens and redirects staff to 2FA', as
   }
 });
 
-test('send is generic, has no account lookup, and validates E.164 before delivery', async t => {
-  t.mock.method(User, 'findOne', () => { throw new Error('send must not look up accounts'); });
+test('phone alone cannot request a login code or obtain a patient session', async t => {
   const { post, calls } = await harness(t);
-  assert.equal((await post('/otp/send', { phone: '9876543210' })).status, 400);
-  assert.equal((await post('/otp/send', { phone: { $ne: null } })).status, 400);
-  const response = await post('/otp/send', validBody);
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { success: true, message: 'If valid, OTP sent successfully' });
-  assert.equal(calls.filter(call => call[0] === 'send').length, 1);
+  for (const path of ['/otp/send', '/otp/verify']) {
+    const response = await post(path, validBody);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get('set-cookie'), null);
+  }
+  assert.equal((await post('/patient/login', validBody)).status, 400);
+  assert.equal((await post('/patient/otp', validBody)).status, 400);
+  assert.deepEqual(calls, []);
 });
 
-test('verification issues only a cookie refresh token and a JSON access token', async t => {
-  const { post, calls } = await harness(t);
-  assert.equal((await post('/otp/verify', { ...validBody, otp: 123456 })).status, 400);
-  const response = await post('/otp/verify', validBody);
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.accessToken, sessionResult.accessToken);
-  assert.equal(body.refreshToken, undefined);
-  assert.equal(body.user.password, undefined);
-  const cookie = response.headers.get('set-cookie');
-  assert.match(cookie, /HttpOnly/); assert.match(cookie, /SameSite=Lax/); assert.match(cookie, /Path=\/api\/auth/);
-  assert.deepEqual(calls.map(call => call[0]), ['verify', 'patient']);
-});
+async function requestPatientChallenge(t, post) {
+  const password = 'test-password';
+  const hash = await bcrypt.hash(password, 4);
+  t.mock.method(User, 'findOne', async () => ({ ...user, password: hash }));
+  return post('/patient/login', { email: 'patient@example.test', password });
+}
 
 test('Redis outage blocks new authentication and refresh', async t => {
   const { post, dependencies, calls } = await harness(t);
   dependencies.redis.status = 'reconnecting';
-  for (const path of ['/otp/send', '/otp/verify', '/staff/login', '/staff/otp', '/patient/login', '/patient/otp', '/refresh']) {
+  for (const path of ['/staff/login', '/staff/otp', '/patient/login', '/patient/otp', '/refresh']) {
     assert.equal((await post(path, validBody)).status, 503);
   }
   assert.equal(calls.length, 0);
@@ -216,7 +211,7 @@ test('Redis outage blocks new authentication and refresh', async t => {
 test('unexpected delivery errors reach the Express error handler', async t => {
   const failure = new Error('provider unavailable');
   const { post, errors } = await harness(t, { otpStore: { send: async () => { throw failure; } } });
-  assert.equal((await post('/otp/send', validBody)).status, 500);
+  assert.equal((await requestPatientChallenge(t, post)).status, 500);
   assert.equal(errors[0], failure);
 });
 
@@ -236,7 +231,7 @@ test('refresh requires CSRF header, rejects duplicate cookies and clears replay 
 
 test('lockout is returned with millisecond retryAfter and HTTP seconds', async t => {
   const { post } = await harness(t, { otpStore: { send: async () => { throw new AuthError(429, 'OTP_LOCKED', 'OTP_LOCKED', 900000); } } });
-  const response = await post('/otp/send', validBody);
+  const response = await requestPatientChallenge(t, post);
   assert.equal(response.status, 429);
   assert.equal(response.headers.get('retry-after'), '900');
   assert.equal((await response.json()).retryAfter, 900000);
@@ -331,6 +326,12 @@ test('patient and staff challenges cannot be redeemed at each other\'s routes', 
   };
   const verified = await post('/patient/otp', { challengeToken, otp: '123456' });
   assert.equal(verified.status, 200);
+  const body = await verified.json();
+  assert.equal(body.accessToken, sessionResult.accessToken);
+  assert.equal(body.refreshToken, undefined);
+  assert.equal(body.user.password, undefined);
+  assert.match(verified.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(verified.headers.get('set-cookie'), /SameSite=Lax/);
   assert.equal(issuedFor.has('Patient'), true);
   assert.equal(issuedFor.has('Admin'), false);
 });
@@ -374,7 +375,9 @@ test('production session cookies carry Secure and HTTP-only flags', async t => {
   process.env.APP_ENV = 'production';
   t.after(() => { if (previous === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = previous; });
   const { post } = await harness(t);
-  const response = await post('/otp/verify', validBody);
+  const response = await post('/refresh', {}, {
+    'X-Requested-With': 'XMLHttpRequest', Cookie: 'refreshToken=' + sessionResult.refreshToken,
+  });
   assert.match(response.headers.get('set-cookie'), /; Secure/);
   assert.match(response.headers.get('set-cookie'), /; HttpOnly/);
 });

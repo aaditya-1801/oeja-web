@@ -4,7 +4,6 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import Redis from 'ioredis';
 import User from '../../../../models/User.js';
-import Patient from '../../../../models/Patient.js';
 import { AuthAudit, RefreshToken } from '../models.js';
 import { OtpStore, VERIFY_LUA } from '../otp.store.js';
 import { SessionService } from '../session.service.js';
@@ -96,12 +95,19 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
         await otp.verify(phone, sent.get(phone), 'staff', 'challenge-one');
     });
 
-    await t.test('concurrent provisioning creates one patient and caps active devices at five', async () => {
+    const patientRoles = new Set(['Patient']);
+    const patientAccount = phone => User.create({
+        phone, role: 'Patient', firstName: 'Test', lastName: 'Patient',
+        email: phone.slice(1) + '@example.test', password: 'test-password', status: 'Approved'
+    });
+
+    await t.test('concurrent patient two-factor sessions cap active devices at five', async () => {
         const phone = '+919000000006';
-        const results = await Promise.all(Array.from({ length: 7 }, () => sessions.patient(phone, device)));
+        const patient = await patientAccount(phone);
+        const results = await Promise.all(Array.from({ length: 7 }, () =>
+            sessions.staff(patient._id, phone, device, patientRoles)));
         const userId = results[0].user._id;
         assert.equal(await User.countDocuments({ phone }), 1);
-        assert.equal(await Patient.countDocuments({ user: userId }), 1);
         assert.equal(await RefreshToken.countDocuments({ userId, state: 'active' }), 5);
         assert.equal(await RefreshToken.countDocuments({ userId, state: 'revoked' }), 2);
         for (const token of await RefreshToken.find({ userId }).lean()) {
@@ -121,8 +127,9 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
     });
 
     await t.test('concurrent refresh of one token detects replay and revokes all families', async () => {
-        const first = await sessions.patient('+919000000007', device);
-        await sessions.patient('+919000000007', device);
+        const patient = await patientAccount('+919000000007');
+        const first = await sessions.staff(patient._id, patient.phone, device, patientRoles);
+        await sessions.staff(patient._id, patient.phone, device, patientRoles);
         const results = await Promise.allSettled([sessions.refresh(first.refreshToken), sessions.refresh(first.refreshToken)]);
         assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
         assert.equal(results.filter(result => result.reason?.code === 'TOKEN_REUSED').length, 1);
@@ -137,7 +144,7 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
                 phone, role, firstName: 'Test', lastName: 'Staff',
                 email: `${role.toLowerCase()}@example.test`, password: 'test-password', status: 'Approved'
             });
-            await assert.rejects(sessions.patient(phone, device), error => error.code === 'AUTH_INVALID');
+            await assert.rejects(sessions.staff(user._id, phone, device, patientRoles), error => error.code === 'AUTH_INVALID');
             assert.equal(await RefreshToken.countDocuments({ userId: user._id }), 0);
             const result = await sessions.staff(user._id, phone, device);
             assert.equal(result.user.role, role);
