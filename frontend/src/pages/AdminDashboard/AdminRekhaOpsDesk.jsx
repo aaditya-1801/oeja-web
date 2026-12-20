@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -38,8 +39,8 @@ export default function AdminRekhaOpsDesk() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const loadAll = async () => {
-    setLoading(true);
+  const loadAll = async (background = false) => {
+    if (!background) setLoading(true);
     setError('');
     try {
       const [deskRes, emRes, compRes, claimRes, payRes, priceRes] = await Promise.all([
@@ -57,7 +58,7 @@ export default function AdminRekhaOpsDesk() {
       setPayouts(payRes.data.payouts || []);
       if (priceRes.data?.pricing) {
         setPricingConfig(priceRes.data.pricing);
-        setPricingDraft({
+        if (!background) setPricingDraft({
           nightEndHour: priceRes.data.pricing.hourly?.nightEndHour ?? 6,
           platformFeeBps: priceRes.data.pricing.hourly?.platformFeeBps ?? 1500,
           payoutCycleDays: priceRes.data.pricing.hourly?.payoutCycleDays ?? 30,
@@ -73,7 +74,8 @@ export default function AdminRekhaOpsDesk() {
     }
   };
 
-  useEffect(() => { loadAll(); }, []);
+  const liveRevision = useLiveRevision('rekha helpers emergency capacity');
+  useEffect(() => { loadAll(liveRevision > 0); }, [liveRevision]);
 
   const updateEmergency = async (id, status, heroNominated = false) => {
     setError(''); setNotice('');

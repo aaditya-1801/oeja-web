@@ -388,10 +388,10 @@ describe('frontend security and dependency regressions', () => {
       throw new Error(`Unexpected Helper request: ${config.url}`);
     };
     render(<HelperHome />, { wrapper: ({ children }) => <ProviderWithStore store={makeStore({ role: 'Helper' })}><MemoryRouter>{children}</MemoryRouter></ProviderWithStore> });
-    expect(await screen.findByRole('button', { name: 'Accept offer' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Accept offer' }));
+    expect(await screen.findByRole('button', { name: 'Accept job' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept job' }));
     expect(await screen.findByText(/Assignment accepted/)).toBeTruthy();
-    expect(screen.getByText('My assignments')).toBeTruthy();
+    expect(screen.getByText('My active trips & assignments')).toBeTruthy();
     expect(calls.some((call) => call.method === 'post' && call.url.endsWith('/jobs/booking-1/accept'))).toBe(true);
   });
 
@@ -416,7 +416,7 @@ describe('frontend security and dependency regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
     expect(await screen.findByText(/Offer declined/)).toBeTruthy();
     await waitFor(() => expect(calls.some((call) => call.method === 'post' && call.url.endsWith('/jobs/booking-decline/decline'))).toBe(true));
-    expect(screen.getByText('No active assignment offers right now.')).toBeTruthy();
+    expect(screen.getByText('No active job offers right now.')).toBeTruthy();
   });
 
   it('runs the Helper visit lifecycle in order after entering the Patient-shared code', async () => {
@@ -435,12 +435,12 @@ describe('frontend security and dependency regressions', () => {
     render(<HelperHome />, { wrapper: ({ children }) => <ProviderWithStore store={makeStore({ role: 'Helper' })}><MemoryRouter>{children}</MemoryRouter></ProviderWithStore> });
     const input = await screen.findByLabelText('Meeting code for Demo Hospital');
     fireEvent.change(input, { target: { value: '0427' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify code & check in' }));
-    expect(await screen.findByRole('button', { name: 'Start visit' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Start visit' }));
-    expect(await screen.findByRole('button', { name: 'Complete visit' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Complete visit' }));
-    expect(await screen.findByText('Visit completed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    await screen.findByText('Meeting code verified.');
+    fireEvent.click(screen.getByRole('button', { name: /Met Patient/ }));
+    expect(await screen.findByRole('button', { name: /Service Ended/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Service Ended/ }));
+    expect(await screen.findByText(/Service ended!/i)).toBeTruthy();
     const verifyRequest = calls.find((config) => config.url.endsWith('/meeting-code'));
     expect(JSON.parse(verifyRequest.data)).toEqual({ code: '0427' });
   });
@@ -464,12 +464,12 @@ describe('frontend security and dependency regressions', () => {
     render(<HelperHome />, { wrapper: ({ children }) => <ProviderWithStore store={makeStore({ role: 'Helper' })}><MemoryRouter>{children}</MemoryRouter></ProviderWithStore> });
     const codeInput = await screen.findByLabelText('Meeting code for Demo Hospital');
     fireEvent.change(codeInput, { target: { value: '0427' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify code & check in' }));
-    expect(await screen.findByRole('button', { name: 'Start visit' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Start visit' }));
-    expect(await screen.findByRole('button', { name: 'Complete visit' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Complete visit' }));
-    expect(await screen.findByText('Visit completed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    await screen.findByText('Meeting code verified.');
+    fireEvent.click(screen.getByRole('button', { name: /Met Patient/ }));
+    expect(await screen.findByRole('button', { name: /Service Ended/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Service Ended/ }));
+    expect(await screen.findByText(/Service ended!/i)).toBeTruthy();
     const checkInRequest = calls.find((config) => config.url.endsWith('/meeting-code'));
     expect(JSON.parse(checkInRequest.data)).toEqual({ code: '0427' });
   });

@@ -1,3 +1,4 @@
+import transporter from '../config/emailConfig.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -37,6 +38,7 @@ const appendFields = (form, fields) => {
 };
 
 test('authenticated upload and Doctor/Partner registration routes keep their upload contracts', async (t) => {
+  t.mock.method(transporter, 'sendMail', async () => {});
   const original = {
     jwtSecret: process.env.JWT_SECRET,
     accessSecret: process.env.JWT_ACCESS_SECRET,

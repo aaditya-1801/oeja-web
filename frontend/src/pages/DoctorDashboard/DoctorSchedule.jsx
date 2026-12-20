@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useLiveRevision } from '../../services/useLiveRevision';
+import { useState, useEffect, useRef } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
 import { zoomLink } from '../../utils/zoomLink';
@@ -18,11 +19,14 @@ const DoctorSchedule = () => {
   const [updatingId, setUpdatingId] = useState(null); 
   const [message, setMessage] = useState({ type: '', text: '' });
 
+  const dirty = useRef(false);
+  const liveRevision = useLiveRevision('appointments askdoc doctors');
   useEffect(() => {
+    let active = true;
     const fetchAppointments = async () => {
       try {
         const response = await api.get('/appointments/doctor-schedule');
-        setAppointments(response.data || []);
+        if (active) setAppointments(response.data || []);
       } catch {
         console.error("Failed to fetch appointments");
       } finally {
@@ -33,6 +37,7 @@ const DoctorSchedule = () => {
     const fetchAvailability = async () => {
       try {
         const response = await api.get('/doctors/schedule');
+        if (!active || dirty.current) return;
         if (response.data.availability?.length > 0) {
           setAvailability(response.data.availability);
         }
@@ -45,8 +50,9 @@ const DoctorSchedule = () => {
     };
 
     fetchAppointments();
-    fetchAvailability();
-  }, []);
+    if (!dirty.current) fetchAvailability();
+    return () => { active = false; };
+  }, [liveRevision]);
 
   const handleStatusUpdate = async (appointmentId, newStatus) => {
     setUpdatingId(appointmentId);
@@ -79,12 +85,14 @@ const DoctorSchedule = () => {
   const handleToggleDay = (index) => {
     const newAvail = [...availability];
     newAvail[index].isAvailable = !newAvail[index].isAvailable;
+    dirty.current = true;
     setAvailability(newAvail);
   };
 
   const handleTimeChange = (index, field, value) => {
     const newAvail = [...availability];
     newAvail[index][field] = value;
+    dirty.current = true;
     setAvailability(newAvail);
   };
 
@@ -93,6 +101,7 @@ const DoctorSchedule = () => {
     setSaving(true);
     try {
       await api.put('/doctors/schedule', { availability, slotDuration });
+      dirty.current = false;
       setMessage({ type: 'success', text: 'Weekly availability updated!' });
       setTimeout(() => setMessage({ type: '', text: '' }), 3000);
     } catch {
@@ -261,7 +270,7 @@ const DoctorSchedule = () => {
                     <h3 className="text-sm font-black text-[#07112e] mb-4 uppercase tracking-[0.18em]">Appointment Slot Length</h3>
                     <div className="flex flex-wrap gap-3">
                       {[15, 30, 45, 60].map(mins => (
-                        <button key={mins} type="button" onClick={() => setSlotDuration(mins)} className={`px-6 py-2 border font-bold text-sm transition-all ${slotDuration === mins ? 'border-[#0047ab] bg-[#e8f2ff] text-[#0047ab]' : 'border-[#dce8f5] bg-white text-[#49617f]'}`} style={{ borderRadius: 6 }}>{mins} Mins</button>
+                        <button key={mins} type="button" onClick={() => { dirty.current = true; setSlotDuration(mins); }} className={`px-6 py-2 border font-bold text-sm transition-all ${slotDuration === mins ? 'border-[#0047ab] bg-[#e8f2ff] text-[#0047ab]' : 'border-[#dce8f5] bg-white text-[#49617f]'}`} style={{ borderRadius: 6 }}>{mins} Mins</button>
                       ))}
                     </div>
                   </div>

@@ -19,6 +19,7 @@ import { startAppointmentConfirmationWorker } from './services/appointmentConfir
 import { startVolunteerPushWorker } from './services/volunteerPush.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
+import { watchLiveChanges } from './sockets/liveChanges.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
@@ -218,6 +219,7 @@ const httpServer = http.createServer(app);
 
 // Initialize Socket.io (sk1)
 const io = initSocket(httpServer);
+const stopLiveUpdates = watchLiveChanges(io);
 
 const PORT = process.env.PORT || 5000;
 
@@ -244,6 +246,7 @@ httpServer.listen(PORT, () => {
 // Capture stop events (SIGINT = Ctrl+C, SIGTERM = Stop-Oeja.ps1 kill)
 const gracefulShutdown = (signal) => {
   logger.info(`Server stopping`, { signal, port: PORT });
+  void stopLiveUpdates();
   clearInterval(confirmationTimer);
   volunteerPushWorker.stop();
   httpServer.close(() => {

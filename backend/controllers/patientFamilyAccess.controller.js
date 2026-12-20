@@ -1,3 +1,4 @@
+import { notifyRemoved } from '../sockets/index.js';
 import mongoose from 'mongoose';
 import Patient from '../models/Patient.js';
 import PatientFamilyAccess from '../models/PatientFamilyAccess.js';
@@ -95,7 +96,10 @@ export const revokePatientFamilyAccess = async (req, res) => {
     const access = await PatientFamilyAccess.findOneAndUpdate({ _id: req.params.accessId, patient: patient._id, revokedAt: null }, { $set: { revokedAt: new Date(), canBook: false, canTrack: false, canView: false } }, { new: true });
     if (access) return res.json({ message: 'Family access revoked.' });
     const invitation = await PatientFamilyInvite.deleteOne({ _id: req.params.accessId, patient: patient._id });
-    if (invitation.deletedCount) return res.json({ message: 'Family invitation removed.' });
+    if (invitation.deletedCount) {
+      notifyRemoved('PatientFamilyInvite', { ownerUser: req.user._id, patient: patient._id });
+      return res.json({ message: 'Family invitation removed.' });
+    }
     return res.status(404).json({ message: 'Family member not found.' });
   } catch (error) {
     logger.error('revokePatientFamilyAccess failed', { ownerId: req.user?._id, error });

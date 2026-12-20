@@ -1,3 +1,4 @@
+import { notifyRegistration, registrationStatus, reviewPendingMessage, reviewRejectedMessage } from '../services/registrationReview.service.js';
 import User from '../models/User.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
@@ -82,15 +83,12 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail });
 
     if (user && (await user.matchPassword(password))) {
+      if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
+      const status = await registrationStatus(user);
+      if (status === 'Rejected') return res.status(403).json({ code: 'APPLICATION_REJECTED', message: reviewRejectedMessage });
+      if (status !== 'Approved') return res.status(403).json({ code: 'APPLICATION_PENDING', message: reviewPendingMessage });
       if (STAFF_ROLES.has(user.role)) {
         return res.status(403).json({ code: 'STAFF_2FA_REQUIRED', message: 'Use /api/auth/phone/staff/login to complete two-factor authentication' });
-      }
-      if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
-      if (user.status === 'Rejected') {
-        return res.status(403).json({ message: 'Account rejected. Contact support.' });
-      }
-      if (user.status === 'Pending') {
-        return res.status(403).json({ message: 'Account pending approval.' });
       }
       res.json({
         _id: user._id,
@@ -208,8 +206,9 @@ export const registerDoctor = async (req, res) => {
       return res.status(400).json({ message: 'Failed to create doctor profile' });
     }
 
+    void notifyRegistration(user, 'Pending');
     res.status(201).json({
-      message: 'Doctor registration submitted successfully.',
+      message: reviewPendingMessage,
       _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, requiresStaffLogin: true,
     });
   } catch (error) {

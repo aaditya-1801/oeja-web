@@ -7,7 +7,6 @@ import RoleRoute from "./RoleRoute";
 import Login from "../pages/Auth/Login";
 import Register from "../pages/Auth/Register";
 import DoctorRegister from "../pages/Auth/DoctorRegister";
-import PartnerRegister from "../pages/Auth/PartnerRegister";
 import HelperRegister from "../pages/Auth/HelperRegister";
 import AskDocPage from "../pages/AskDoc/AskDocPage";
 
@@ -80,7 +79,7 @@ const AppRoutes = () => {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
-      <Route path="/register-partner" element={<PartnerRegister />} />
+      <Route path="/register-partner" element={<Navigate to="/register" replace />} />
       <Route path="/register-helper" element={<HelperRegister />} />
       <Route path="/askdoc" element={<AskDocPage />} />
 

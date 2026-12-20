@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
@@ -27,19 +28,22 @@ const BookAppointment = () => {
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
+  const liveRevision = useLiveRevision('doctors', { doctorId: selectedDoctorId });
   useEffect(() => {
+    let active = true;
     const fetchDoctors = async () => {
       try {
         const res = await api.get('/doctors');
-        setDoctors(res.data);
+        if (active) setDoctors(res.data);
       } catch {
-        setMessage({ type: 'error', text: 'Failed to load doctors.' });
+        if (active) setMessage({ type: 'error', text: 'Failed to load doctors.' });
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchDoctors();
-  }, []);
+    return () => { active = false; };
+  }, [liveRevision]);
 
   // Find the full doctor object based on the selected ID
   const selectedDoctor = doctors.find(doc => doc._id === selectedDoctorId);
@@ -49,13 +53,13 @@ const BookAppointment = () => {
     const request = new AbortController();
     api.get(`/doctors/${selectedDoctorId}/availability`, { signal: request.signal, params: { mode: selectedMode || undefined } })
       .then(({ data }) => {
-        if (!request.signal.aborted) setAvailability(data);
+        if (!request.signal.aborted) { setAvailability(data); setAvailabilityError(''); }
       })
       .catch(() => {
         if (!request.signal.aborted) setAvailabilityError('Could not load availability.');
       });
     return () => request.abort();
-  }, [selectedDoctorId, selectedMode, refresh]);
+  }, [selectedDoctorId, selectedMode, refresh, liveRevision]);
 
   const resetAvailability = () => {
     setAvailability(null);
@@ -79,7 +83,7 @@ const BookAppointment = () => {
   const mode = modes.length === 1 ? modes[0] : selectedMode;
   const day = availability?.days.find((item) => item.date === selectedDate);
   const timeSlots = day?.slots ?? [];
-  const canBook = !booking && !!price && modes.includes(mode) &&
+  const canBook = !!selectedDoctor && !booking && !!price && modes.includes(mode) &&
     timeSlots.includes(selectedTime) && !day.bookedSlots.includes(selectedTime);
 
   const handleSubmit = async (e) => {
@@ -181,7 +185,7 @@ const BookAppointment = () => {
                     <option value="">Choose a specialist...</option>
                     {doctors.map(doc => (
                       <option key={doc._id} value={doc._id}>
-                        Dr. {doc.user?.firstName} {doc.user?.lastName} - {doc.specialization}
+                        Dr. {doc.user?.firstName} {doc.user?.lastName} - {doc.specialization} {doc.consultationModes?.includes('Online') && (doc.isOnline ? '(Online now)' : '(Offline now)')}
                       </option>
                     ))}
                   </select>
@@ -204,6 +208,7 @@ const BookAppointment = () => {
                     <div className="flex-1">
                       <h3 className="text-lg font-bold text-[#07112e]">
                         Dr. {selectedDoctor.user?.firstName} {selectedDoctor.user?.lastName}
+                        {selectedDoctor.consultationModes?.includes('Online') && <span className="block text-sm font-medium" aria-live="polite">{selectedDoctor.isOnline ? 'Online now on AskDoc' : 'Offline now. Check the schedule for future appointments.'}</span>}
                       </h3>
                       
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-y-2 gap-x-4 mt-3">

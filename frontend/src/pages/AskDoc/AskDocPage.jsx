@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ClipboardPlus } from 'lucide-react';
@@ -67,25 +68,29 @@ const AskDocPage = () => {
     otpRefs.current[0]?.focus();
   }, [currentStep]);
 
+  const liveRevision = useLiveRevision('doctors', { guestToken: token, enabled: currentStep === 4 && !!token });
   useEffect(() => {
-    if (currentStep !== 4 || !token || doctorsFetchedRef.current) return;
+    if (currentStep !== 4 || !token) return;
+    let active = true;
 
     const loadDoctors = async () => {
-      setLoading((prev) => ({ ...prev, doctors: true }));
+      if (!doctorsFetchedRef.current) setLoading((prev) => ({ ...prev, doctors: true }));
       setError('');
       try {
         const response = await getAvailableAskDocDoctors(token);
+        if (!active) return;
         setDoctors(response?.doctors || []);
         doctorsFetchedRef.current = true;
       } catch (apiError) {
-        setError(extractError(apiError, 'Failed to fetch available doctors.'));
+        if (active) setError(extractError(apiError, 'Failed to fetch available doctors.'));
       } finally {
-        setLoading((prev) => ({ ...prev, doctors: false }));
+        if (active) setLoading((prev) => ({ ...prev, doctors: false }));
       }
     };
 
     loadDoctors();
-  }, [currentStep, token]);
+    return () => { active = false; };
+  }, [currentStep, token, liveRevision]);
 
   const updateFormField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
@@ -108,6 +109,7 @@ const MyPatients = () => {
   const [selectedPatientName, setSelectedPatientName] = useState('');
   const [requestingId, setRequestingId] = useState(null);
 
+  const liveRevision = useLiveRevision('records appointments askdoc');
   useEffect(() => {
     const fetchPatients = async () => {
       try {
@@ -120,7 +122,7 @@ const MyPatients = () => {
       }
     };
     fetchPatients();
-  }, []);
+  }, [liveRevision]);
 
   const openMedicalRecords = (id) => {
     setSelectedPatientId(id);

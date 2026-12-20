@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -66,6 +67,7 @@ const DoctorHome = () => {
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
+  const liveRevision = useLiveRevision('appointments askdoc doctors records scan');
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
@@ -107,7 +109,7 @@ const DoctorHome = () => {
     };
 
     fetchDashboardData();
-  }, []);
+  }, [liveRevision]);
 
   const handleToggleOnlineStatus = async () => {
     setStatusMessage('');

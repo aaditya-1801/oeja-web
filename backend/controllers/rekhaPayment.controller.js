@@ -26,7 +26,7 @@ export const createRekhaPaymentOrder = async (req, res) => {
 export const completeRekhaDemoPaymentRequest = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.bookingId)) return res.status(404).json({ message: 'Booking not found.' });
-    const result = await completeRekhaDemoPayment({ bookingId: req.params.bookingId, userId: req.user._id, idempotencyKey: req.get('Idempotency-Key') });
+    const result = await completeRekhaDemoPayment({ method: req.body?.method, bookingId: req.params.bookingId, userId: req.user._id, idempotencyKey: req.get('Idempotency-Key') });
     return res.json(result);
   } catch (error) { return sendError(res, error); }
 };

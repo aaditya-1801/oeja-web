@@ -57,7 +57,7 @@ export const createRekhaPaymentService = ({
   webhookSignatureVerifier = verifyRazorpayWebhookSignature,
   now = () => new Date(),
 } = {}) => {
-  const createOrder = async ({ bookingId, userId, idempotencyKey }) => {
+  const createOrder = async ({ bookingId, userId, idempotencyKey, demoMethod }) => {
     if (!safeIdempotencyKey(idempotencyKey)) throw Object.assign(new Error('A valid Idempotency-Key header is required.'), { status: 400 });
     await readiness();
     const booking = await bookingModel.findOne({ _id: bookingId, bookedBy: userId }).select('+paymentOrderReference');
@@ -97,6 +97,7 @@ export const createRekhaPaymentService = ({
         booking: booking._id, bookedBy: userId, attempt, idempotencyKey, amountPaise, currency: 'INR',
         pricingConfigVersion: snap.pricingConfigVersion,
         priceComponents: snap.components.map(({ code, amountPaise: componentAmount }) => ({ code, amountPaise: componentAmount })),
+        ...(environment === 'demo' && { demoMethod }),
         provider: 'razorpay', providerEnvironment: environment, providerReceipt: receipt, state: 'order_pending', captureState: 'pending',
         orderCreationLeaseUntil: new Date(now().getTime() + orderCreationLeaseMs()),
       });
@@ -276,7 +277,7 @@ export const createRekhaPaymentService = ({
   const getPaymentStatus = async ({ bookingId, userId }) => {
     const booking = await bookingModel.findOne({ _id: bookingId, bookedBy: userId }).select('_id status isDemoPayment');
     if (!booking) throw Object.assign(new Error('Booking not found.'), { status: 404 });
-    const payments = await paymentModel.find({ booking: booking._id, bookedBy: userId }).select('state captureState amountPaise currency capturedAmountPaise refundedAmountPaise capturedAt createdAt providerEnvironment').sort({ attempt: -1 }).lean();
+    const payments = await paymentModel.find({ booking: booking._id, bookedBy: userId }).select('state captureState amountPaise currency capturedAmountPaise refundedAmountPaise capturedAt createdAt providerEnvironment demoMethod').sort({ attempt: -1 }).lean();
     return { bookingStatus: booking.status, payments, demoPaymentAvailable: isRekhaDemoPaymentEnabled() && payments.every((payment) => payment.providerEnvironment === 'demo'), demoPaid: booking.isDemoPayment === true };
   };
 

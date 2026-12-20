@@ -105,7 +105,7 @@ export const getAllDoctors = async (req, res) => {
     });
     // Patients only get public profile fields: never registration documents (licence / ID proofs) or the doctor's contact details.
     if (isPatient) {
-      query = query.select('specialization designation clinicName clinicAddress clinicLatitude clinicLongitude workingLocation qualifications experienceYears consultationFee clinicConsultationFee bio averageRating totalReviews consultationModes')
+      query = query.select('specialization designation clinicName clinicAddress clinicLatitude clinicLongitude workingLocation qualifications experienceYears consultationFee clinicConsultationFee bio averageRating totalReviews consultationModes isOnline')
         .populate('user', 'firstName lastName');
     } else {
       query = query.populate('user', 'firstName lastName email phone');
@@ -276,6 +276,7 @@ export const toggleOnlineStatus = async (req, res) => {
 
     doctor.isOnline = isOnline;
     await doctor.save();
+    notifyBookingDoctors();
 
     res.status(200).json({
       message:  `You are now ${isOnline ? 'online' : 'offline'}`,

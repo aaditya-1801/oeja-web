@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -32,10 +33,11 @@ const ScanReportPage = () => {
   const [error, setError] = useState('');
   const [activeLang, setActiveLang] = useState('both');
 
+  const liveRevision = useLiveRevision('scan');
   useEffect(() => {
     fetchReport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, liveRevision]);
 
   const fetchReport = async () => {
     try {

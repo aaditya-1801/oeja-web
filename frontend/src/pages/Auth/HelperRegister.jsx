@@ -1,9 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
+import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Loader2, ShieldCheck } from 'lucide-react';
 import Footer from '../../components/common/Footer';
-import { setCredentials } from '../../store/slices/authSlice';
 import { registerHelper } from '../../services/helper.service';
 
 const HelperRegister = () => {
@@ -25,8 +23,7 @@ const HelperRegister = () => {
   const [policeDocument, setPoliceDocument] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
-  const dispatch = useDispatch();
+  const [submitted, setSubmitted] = useState(false);
 
   const handleChange = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   const toggleService = (code) => {
@@ -49,16 +46,31 @@ const HelperRegister = () => {
 
     setLoading(true);
     try {
-      const { data } = await registerHelper(payload);
-      dispatch(setCredentials({ user: data.user, token: data.token, refreshToken: data.refreshToken }));
-      localStorage.setItem('token', data.token);
-      navigate('/rekha/helper');
+      await registerHelper(payload);
+      setForm({});
+      setKycDocument(null);
+      setPoliceDocument(null);
+      setSubmitted(true);
     } catch (submitError) {
       setError(submitError.response?.data?.message || 'Unable to submit your Helper application.');
     } finally {
       setLoading(false);
     }
   };
+
+  if (submitted) return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
+      <section role="status" className="max-w-md rounded-3xl bg-white p-8 text-center shadow-lg">
+        <ShieldCheck className="mx-auto mb-5 text-emerald-600" size={44} />
+        <h1 className="text-2xl font-bold text-slate-900">Application submitted</h1>
+        <p className="my-5 leading-7 text-slate-600">
+          An admin is reviewing your Rekha Helper application. We will email you the decision.
+          You can sign in only after approval.
+        </p>
+        <Link to="/" className="font-bold text-blue-700">Return to home</Link>
+      </section>
+    </main>
+  );
 
   const inputClass = 'w-full rounded-xl border border-[#d4e2ef] bg-[#f4f8fd] px-4 py-3 text-sm text-[#07112e] outline-none focus:border-[#0047ab]';
   const fileClass = 'block w-full rounded-xl border border-dashed border-[#b9cde2] bg-[#f8fbff] px-4 py-4 text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-[#e8f2ff] file:px-3 file:py-2 file:font-semibold file:text-[#0047ab]';

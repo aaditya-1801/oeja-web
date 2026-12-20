@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Award, CheckCircle2, ExternalLink, Loader2, ShieldCheck, XCircle } from 'lucide-react';
 import Sidebar from '../../components/common/Sidebar';
@@ -37,12 +38,13 @@ const AdminHelperReview = () => {
     setSelected((current) => current ? list.find((helper) => helper.id === current.id) || null : null);
   }, [statusTab]);
 
+  const liveRevision = useLiveRevision('helpers account');
   useEffect(() => {
-    setLoading(true);
+    if (!liveRevision) setLoading(true);
     refresh(statusTab)
       .catch((loadError) => setError(loadError.response?.data?.message || 'Unable to load Helper applications.'))
       .finally(() => setLoading(false));
-  }, [statusTab, refresh]);
+  }, [statusTab, refresh, liveRevision]);
 
   const selectHelper = (helper) => {
     setSelected(helper);

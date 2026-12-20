@@ -1,3 +1,4 @@
+import { notifyRemoved } from '../sockets/index.js';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import AdmZip from 'adm-zip';
@@ -625,6 +626,7 @@ export const deleteRecord = async (req, res) => {
       patient: patient._id,
     });
 
+    notifyRemoved('MedicalRecord', record);
     return res.status(200).json({ message: 'Vault record deleted successfully.' });
   } catch (error) {
     logger.error('Vault deleteRecord failed', {

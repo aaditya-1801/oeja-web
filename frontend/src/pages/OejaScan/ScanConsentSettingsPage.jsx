@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, AlertCircle, Shield, Trash2, Loader2 } from 'lucide-react';
@@ -13,9 +14,10 @@ const ScanConsentSettingsPage = () => {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
+  const liveRevision = useLiveRevision('scan records');
   useEffect(() => {
     loadConsents();
-  }, []);
+  }, [liveRevision]);
 
   const loadConsents = async () => {
     try {

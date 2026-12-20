@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
@@ -16,13 +17,14 @@ const AdminDoctorVerification = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const liveRevision = useLiveRevision('doctors account');
   useEffect(() => {
     fetchPendingDoctors();
-  }, []);
+  }, [liveRevision]);
 
   const fetchPendingDoctors = async () => {
     try {
-      setLoading(true);
+      if (!liveRevision) setLoading(true);
       const res = await api.get('/admin/pending-doctors');
       setPendingDoctors(res.data);
       setError('');

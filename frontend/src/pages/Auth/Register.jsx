@@ -79,7 +79,8 @@ const Register = () => {
           cursor: pointer;
           transition: all .2s;
         }
-        .reg-role-btn:hover { border-color: #0047ab; color: #0047ab; background: #edf4ff; }
+        .reg-role-btn:disabled { cursor: not-allowed; border-style: dashed; }
+        .reg-role-btn:enabled:hover { border-color: #0047ab; color: #0047ab; background: #edf4ff; }
         .reg-role-btn.active { border-color: #0047ab; background: #edf4ff; color: #0047ab; box-shadow: 0 4px 16px rgba(0,71,171,.12); }
         .reg-submit {
           width: 100%;
@@ -167,16 +168,17 @@ const Register = () => {
                     {roleOptions.map((opt) => (
                       <button
                         key={opt.id}
+                        disabled={opt.id === 'Partner'}
                         type="button"
                         className={`reg-role-btn${role === opt.id ? ' active' : ''}`}
                         onClick={() => {
                           if (opt.id === 'Doctor') navigate('/register-doctor');
-                          else if (opt.id === 'Partner') navigate('/register-partner');
                           else setRole(opt.id);
                         }}
                       >
                         {opt.icon}
                         {opt.label}
+                        {opt.id === 'Partner' && <small>Coming soon</small>}
                       </button>
                     ))}
                   </div>

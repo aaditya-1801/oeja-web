@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -92,6 +93,7 @@ export default function RekhaBookingPage() {
   const durations = hospital?.bookingConfig?.visitDurations || [];
   const isHourlyMode = duration === 'hourly';
 
+  const liveRevision = useLiveRevision('capacity helpers family');
   useEffect(() => {
     let active = true;
     Promise.allSettled([getBookablePatients(), getPatientFamilyAccess(), getPublicRekhaPricing()])
@@ -99,7 +101,7 @@ export default function RekhaBookingPage() {
         if (!active) return;
         const bookablePatients = patientResult.value?.data.patients || [];
         setPatients(bookablePatients);
-        setPatientId(bookablePatients[0]?._id || '');
+        setPatientId(previous => bookablePatients.some(item => item._id === previous) ? previous : bookablePatients[0]?._id || '');
         setFamilyAccess(accessResult.value?.data.access || []);
         setPricing(pricingResult.value?.data.pricing || null);
         if (patientResult.status === 'rejected' || accessResult.status === 'rejected' || pricingResult.status === 'rejected') {
@@ -107,7 +109,7 @@ export default function RekhaBookingPage() {
         }
       });
     return () => { active = false; };
-  }, []);
+  }, [liveRevision]);
 
   useEffect(() => {
     if (isManualHospital) return;
@@ -121,7 +123,7 @@ export default function RekhaBookingPage() {
       });
     const timer = setTimeout(loadHospitals, search ? 250 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [search, hospitalRetry, isManualHospital]);
+  }, [search, hospitalRetry, isManualHospital, liveRevision]);
 
   useEffect(() => {
     if (typeof discoverRekhaWorkers !== 'function') return;
@@ -130,7 +132,7 @@ export default function RekhaBookingPage() {
       .then(({ data }) => { if (active) setWorkers(data.workers || []); })
       .catch(() => { if (active) setWorkers([]); });
     return () => { active = false; };
-  }, [serviceType]);
+  }, [serviceType, liveRevision]);
 
   useEffect(() => {
     if (!isHourlyMode || typeof estimateRekhaPricing !== 'function') { setHourlyEstimate(null); return; }
@@ -144,17 +146,26 @@ export default function RekhaBookingPage() {
       .then(({ data }) => { if (active) setHourlyEstimate(data.estimate || null); })
       .catch(() => { if (active) setHourlyEstimate(null); });
     return () => { active = false; };
-  }, [isHourlyMode, date, slotTime, expectedHours, serviceType]);
+  }, [isHourlyMode, date, slotTime, expectedHours, serviceType, liveRevision]);
+
+  // Clear a selection only when the request parameters change. Live updates keep valid slots.
+  useEffect(() => {
+    setSelectedSlot(null);
+    setSlots([]);
+  }, [isHourlyMode, hospitalId, department, duration, date]);
 
   useEffect(() => {
     if (isHourlyMode || !hospitalId || !department || !duration || !date) { setSlots([]); return; }
     let active = true;
-    setSelectedSlot(null);
     getRekhaSlots({ hospitalId, department, duration, date })
-      .then(({ data }) => { if (active) setSlots(data.slots || []); })
-      .catch((requestError) => { if (active) { setSlots([]); setError(requestError.response?.data?.message || 'Could not load available times.'); } });
+      .then(({ data }) => { if (active) {
+        const available = data.slots || [];
+        setSlots(available);
+        setSelectedSlot(previous => available.find(slot => slot.slotId === previous?.slotId && slot.remainingCapacity > 0) || null);
+      } })
+      .catch((requestError) => { if (active) { setSlots([]); setSelectedSlot(null); setError(requestError.response?.data?.message || 'Could not load available times.'); } });
     return () => { active = false; };
-  }, [isHourlyMode, hospitalId, department, duration, date]);
+  }, [isHourlyMode, hospitalId, department, duration, date, liveRevision]);
 
   const selectHospital = (value) => {
     const selectedHospital = hospitalOptions.find((item) => item._id === value) || null;

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -26,6 +27,7 @@ const PatientHome = () => {
   const [loading, setLoading] = useState(true);
   const [liveEmergencyText, setLiveEmergencyText] = useState('');
 
+  const liveRevision = useLiveRevision('appointments askdoc emergency');
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
@@ -56,7 +58,7 @@ const PatientHome = () => {
     };
 
     fetchDashboardData();
-  }, []);
+  }, [liveRevision]);
 
   useEffect(() => {
     if (!user?._id) return undefined;

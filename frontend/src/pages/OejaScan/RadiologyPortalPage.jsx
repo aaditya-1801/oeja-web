@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -57,10 +58,11 @@ const RadiologyPortalPage = () => {
   const [comparisonNote, setComparisonNote] = useState('');
   const [submittingComparison, setSubmittingComparison] = useState(false);
 
+  const liveRevision = useLiveRevision('scan');
   useEffect(() => {
     loadWorklist();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [liveRevision]);
 
   const loadWorklist = async () => {
     try {

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const services = vi.hoisted(() => ({
   getRekhaHospitals: vi.fn(), getBookablePatients: vi.fn(), getPatientFamilyAccess: vi.fn(), getPublicRekhaPricing: vi.fn(),
   getRekhaSlots: vi.fn(), createRekhaBooking: vi.fn(), getRekhaBooking: vi.fn(), getRekhaPaymentStatus: vi.fn(),
-  createRekhaPaymentOrder: vi.fn(), verifyRekhaPayment: vi.fn(), getMyRekhaBookings: vi.fn(), cancelRekhaBooking: vi.fn(),
+  completeRekhaDemoPayment: vi.fn(), createRekhaPaymentOrder: vi.fn(), verifyRekhaPayment: vi.fn(), getMyRekhaBookings: vi.fn(), cancelRekhaBooking: vi.fn(),
   discoverRekhaWorkers: vi.fn(), getRekhaBookingTimeline: vi.fn(), estimateRekhaPricing: vi.fn(),
 }));
 const checkout = vi.hoisted(() => ({ loadRazorpaySdk: vi.fn(), openRazorpayCheckout: vi.fn() }));
@@ -53,6 +53,36 @@ describe('OejaRekha family booking and checkout', () => {
     services.getMyRekhaBookings.mockResolvedValue({ data: { bookings: [] } });
     checkout.loadRazorpaySdk.mockResolvedValue(true);
     checkout.openRazorpayCheckout.mockResolvedValue({ razorpay_order_id: 'order-1', razorpay_payment_id: 'pay-1', razorpay_signature: 'signed-callback' });
+  });
+
+  it('does not show a success popup without a captured demo payment', async () => {
+    services.getRekhaPaymentStatus.mockResolvedValue({ data: { bookingStatus: 'pending_payment', payments: [], demoPaymentAvailable: true } });
+    services.completeRekhaDemoPayment.mockResolvedValue({ data: { bookingStatus: 'confirmed', demoPaid: true, payments: [] } });
+    renderFlow('/patient/rekha/bookings/booking-1');
+    fireEvent.click(await screen.findByLabelText('UPI'));
+    fireEvent.click(screen.getByRole('button', { name: /Pay .* in demo/ }));
+    expect(await screen.findByText(/Your booking was not confirmed/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('uses the server demo checkout without opening real Razorpay and shows the offer status', async () => {
+    services.getRekhaPaymentStatus.mockResolvedValue({ data: { bookingStatus: 'pending_payment', payments: [], demoPaymentAvailable: true } });
+    services.completeRekhaDemoPayment.mockResolvedValue({ data: {
+      bookingStatus: 'confirmed', demoPaid: true, payments: [{ state: 'captured', captureState: 'captured', amountPaise: 14900, capturedAmountPaise: 14900 }],
+    } });
+    services.getRekhaBooking.mockResolvedValueOnce({ data: { booking: pendingBooking } })
+      .mockResolvedValue({ data: { booking: { ...pendingBooking, status: 'confirmed', assignmentState: 'offered' } } });
+    renderFlow('/patient/rekha/bookings/booking-1');
+    fireEvent.click(await screen.findByLabelText('Net banking'));
+    fireEvent.click(screen.getByRole('button', { name: /Pay .* in demo/ }));
+    const popup = await screen.findByRole('dialog', { name: 'Demo payment successful' });
+    expect(popup.textContent).toContain('149.00 simulated. No money was charged.');
+    fireEvent.click(screen.getByRole('button', { name: 'View booking' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText(/available to eligible online Rekha helpers/)).toBeTruthy();
+    expect(services.completeRekhaDemoPayment).toHaveBeenCalledWith('booking-1', expect.any(String), 'netbanking');
+    expect(services.createRekhaPaymentOrder).not.toHaveBeenCalled();
+    expect(checkout.openRazorpayCheckout).not.toHaveBeenCalled();
   });
 
   it('creates a server-priced booking, opens checkout with the order amount, and confirms only from backend status', async () => {

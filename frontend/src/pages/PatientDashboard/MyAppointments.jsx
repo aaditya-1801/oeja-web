@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { zoomLink } from '../../utils/zoomLink';
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
@@ -9,6 +10,7 @@ const MyAppointments = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const liveRevision = useLiveRevision('appointments askdoc');
   useEffect(() => {
     let mounted = true;
     let loading = false;
@@ -40,7 +42,7 @@ const MyAppointments = () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, []);
+  }, [liveRevision]);
 
   // Helper function for status badges, aligned to the shared brand palette.
   // "Scheduled" and "Accepted" previously used the same blue at two opacities

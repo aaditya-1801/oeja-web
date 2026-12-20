@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -62,11 +63,11 @@ const HelperHome = () => {
   const [visitActionId, setVisitActionId] = useState('');
   const [profileForm, setProfileForm] = useState({ locality: '', city: '', languages: '', skills: '', eShramId: '', pmJayStatus: 'not_enrolled', trainingCompleted: false });
 
-  const loadAll = async () => {
+  const loadAll = async (background = false) => {
     const { data } = await getMyHelperProfile();
     const h = data.helper;
     setHelper(h);
-    setProfileForm({
+    if (!background) setProfileForm({
       locality: h.locality || '',
       city: h.city || '',
       languages: (h.languages || []).join(', '),
@@ -87,11 +88,12 @@ const HelperHome = () => {
     }
   };
 
+  const liveRevision = useLiveRevision('rekha helpers');
   useEffect(() => {
-    loadAll()
+    loadAll(liveRevision > 0)
       .catch((profileError) => setError(profileError.response?.data?.message || 'Unable to load your Helper application.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [liveRevision]);
 
   useEffect(() => {
     if (helper?.verificationStatus !== 'Approved') return undefined;
@@ -137,10 +139,10 @@ const HelperHome = () => {
     } catch (err) { setError(err.response?.data?.message || 'Could not save profile.'); }
   };
 
-  const acceptJob = async (bookingId) => {
+  const acceptJob = async (bookingId, offerId) => {
     setAcceptingId(bookingId); setMessage(''); setError('');
     try {
-      await acceptRekhaAssignment(bookingId);
+      await acceptRekhaAssignment(bookingId, offerId);
       const [available, mine] = await Promise.all([getAvailableRekhaAssignments(), getMyRekhaAssignments()]);
       setJobs(available.data.assignments || []);
       setAssignments(mine.data.assignments || []);
@@ -150,10 +152,10 @@ const HelperHome = () => {
     } finally { setAcceptingId(''); }
   };
 
-  const declineJob = async (bookingId) => {
+  const declineJob = async (bookingId, offerId) => {
     setDecliningId(bookingId); setMessage(''); setError('');
     try {
-      await declineRekhaAssignment(bookingId);
+      await declineRekhaAssignment(bookingId, offerId);
       const { data } = await getAvailableRekhaAssignments();
       setJobs(data.assignments || []);
       setMessage('Offer declined.');
@@ -303,14 +305,15 @@ const HelperHome = () => {
                         {jobs.map((job) => (
                           <li key={job._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f8fbff] p-4">
                             <div>
+                              {job.isDemoPayment && <span className="font-bold text-blue-800">Demo visit</span>}
                               <p className="font-semibold">{job.hospital?.name || 'Rekha Service'} · {job.department}</p>
                               {job.hospital?.address?.city && <p className="text-sm text-slate-600">{[job.hospital.address.city, job.hospital.address.state].filter(Boolean).join(', ')}</p>}
                               <p className="mt-1 text-sm text-slate-600">{job.date} at {job.slotStart} · {job.durationCode?.replace('_', ' ')}</p>
                               <p className="mt-1 text-xs text-amber-800">Offer {job.sequence} of 3 · expires {new Date(job.expiresAt).toLocaleTimeString()}</p>
                             </div>
                             <div className="flex gap-2">
-                              <button type="button" disabled={Boolean(acceptingId || decliningId)} onClick={() => acceptJob(job._id)} className="rounded-lg bg-[#0047ab] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{acceptingId === job._id ? 'Accepting…' : 'Accept job'}</button>
-                              <button type="button" disabled={Boolean(acceptingId || decliningId)} onClick={() => declineJob(job._id)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50">Decline</button>
+                              <button type="button" disabled={Boolean(acceptingId || decliningId)} onClick={() => acceptJob(job._id, job.offerId)} className="rounded-lg bg-[#0047ab] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{acceptingId === job._id ? 'Accepting…' : 'Accept job'}</button>
+                              <button type="button" disabled={Boolean(acceptingId || decliningId)} onClick={() => declineJob(job._id, job.offerId)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50">Decline</button>
                             </div>
                           </li>
                         ))}

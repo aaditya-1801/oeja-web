@@ -615,9 +615,9 @@ const makePaymentService = ({ status = 'captured', entryModel = LedgerEntry, onO
   return createRekhaPaymentService({ providerFactory, environmentFactory: () => 'test', readiness: async () => true, paymentSignatureVerifier: () => true, webhookSignatureVerifier: () => true, entryModel });
 };
 
-const makePayableBooking = async ({ status = 'pending_payment', expiresAt = new Date(Date.now() + 10 * 60_000) } = {}) => RekhaBooking.create({
+const makePayableBooking = async ({ status = 'pending_payment', slotStart = '09:00', expiresAt = new Date(Date.now() + 10 * 60_000) } = {}) => RekhaBooking.create({
   patient: ownerPatient._id, bookedBy: ownerUser._id, hospital: hospital._id, department: 'Cardiology',
-  date: hospitalDateOffset(1), slotStart: '09:00', durationCode: 'half_day', durationMinutes: 30,
+  date: hospitalDateOffset(1), slotStart, durationCode: 'half_day', durationMinutes: 30,
   status, expiresAt, capacityReservationState: 'held', reservedSlotKeys: [],
   priceSnapshot: { pricingConfigVersion: 1, components: [{ code: 'REKHA_HALF', amountPaise: 14900 }], totalAmountPaise: 14900, currency: 'INR', refundPolicyVersion: 1 },
 });
@@ -716,7 +716,7 @@ const makeOfferHelper = async ({ verificationStatus = 'Approved', isActive = tru
   const reference = new mongoose.Types.ObjectId().toString();
   const user = await User.create({
     firstName: 'Offer', lastName: reference.slice(-6), email: `offer-${reference}@example.test`,
-    password: 'IntegrationPass123!', phone: `900000${String(testPhoneSequence++).padStart(4, '0')}`, role: 'Helper', isActive,
+    password: 'IntegrationPass123!', phone: `900000${String(testPhoneSequence++).padStart(4, '0')}`, role: 'Helper', status: verificationStatus, isActive,
   });
   const helper = await Helper.create({ user: user._id, verificationStatus, isOnline });
   return { helper, user };
@@ -1136,7 +1136,7 @@ test('real MongoDB rejects operational edits during active bookings and atomical
 });
 
 test('real MongoDB atomically assigns, verifies the Patient-only code, audits visit steps, and enforces lifecycle order', async () => {
-  const helperUser = await User.create({ firstName: 'Visit', lastName: 'Helper', email: 'visit-helper-it@example.test', password: 'IntegrationPass123!', phone: '9000000010', role: 'Helper' });
+  const helperUser = await User.create({ firstName: 'Visit', lastName: 'Helper', email: 'visit-helper-it@example.test', password: 'IntegrationPass123!', phone: '9000000010', role: 'Helper', status: 'Approved' });
   const helper = await Helper.create({ user: helperUser._id, verificationStatus: 'Approved' });
   const booking = await RekhaBooking.create({
     patient: ownerPatient._id, bookedBy: ownerUser._id, hospital: hospital._id, department: 'Cardiology',
@@ -1391,4 +1391,88 @@ test('real MongoDB transaction rollback leaves the operation reserved for recove
   assert.equal(recovered.completed, true);
   assert.equal(calls.create.length, 1);
   assert.equal(await LedgerJournal.countDocuments({ sourceType: 'refund', sourceId: String(operation._id) }), 1);
+});
+
+test('Rekha demo checkout broadcasts one paid offer only to eligible online Helpers', async t => {
+  const env = ['NODE_ENV', 'APP_ENV', 'REKHA_DEMO_PAYMENTS'];
+  for (const key of env) {
+    const old = process.env[key];
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  process.env.NODE_ENV = 'development';
+  process.env.APP_ENV = 'development';
+  process.env.REKHA_DEMO_PAYMENTS = 'true';
+  const booking = await makePayableBooking();
+  const [first, second, offline, unapproved] = await Promise.all([
+    makeOfferHelper(), makeOfferHelper(), makeOfferHelper({ isOnline: false }), makeOfferHelper({ verificationStatus: 'Pending' }),
+  ]);
+  const endpoint = baseUrl + '/bookings/' + booking._id;
+  const pay = (token = ownerToken, method = 'card') => fetch(endpoint + '/demo-payment', {
+    method: 'POST', body: JSON.stringify({ method, amount: 1 }),
+    headers: { authorization: 'Bearer ' + token, 'Idempotency-Key': 'demo-' + booking._id, 'Content-Type': 'application/json' },
+  });
+  const jobs = async ({ user }) => {
+    const token = jwt.sign({ id: String(user._id), role: 'Helper' }, process.env.JWT_SECRET);
+    const res = await fetch(helperBaseUrl + '/jobs', { headers: { authorization: 'Bearer ' + token } });
+    assert.equal(res.status, 200);
+    return (await res.json()).assignments.filter(job => job._id === String(booking._id));
+  };
+  process.env.APP_ENV = 'production';
+  assert.equal((await pay()).status, 404);
+  process.env.APP_ENV = 'development';
+  assert.equal((await pay(familyToken)).status, 404);
+  assert.equal((await pay(ownerToken, 'cash')).status, 400);
+  assert.equal(await RekhaPayment.countDocuments({ booking: booking._id }), 0);
+  assert.deepEqual(await jobs(first), []);
+  const result = await pay();
+  const status = await result.json();
+  assert.equal(result.status, 200, JSON.stringify(status));
+  assert.equal(status.demoPaid, true);
+  assert.equal(status.payments[0].demoMethod, 'card');
+  assert.equal(status.bookingStatus, 'confirmed');
+  assert.equal(status.payments[0].capturedAmountPaise, booking.priceSnapshot.totalAmountPaise);
+  assert.equal((await pay()).status, 200);
+  assert.equal(await RekhaPayment.countDocuments({ booking: booking._id }), 1);
+  const offers = await RekhaAssignmentOffer.find({ booking: booking._id }).lean();
+  assert.equal(offers.length, 1);
+  const ids = offers[0].eligibleHelpers.map(String);
+  assert.ok(ids.includes(String(first.helper._id)) && ids.includes(String(second.helper._id)));
+  assert.ok(!ids.includes(String(offline.helper._id)) && !ids.includes(String(unapproved.helper._id)));
+  const [visible] = await jobs(first);
+  assert.equal(visible.isDemoPayment, true);
+  assert.equal(visible.offerId, String(offers[0]._id));
+  assert.equal((await jobs(second)).length, 1);
+  assert.equal(visible.patient, undefined);
+  assert.equal(visible.meetingCode, undefined);
+  const accept = async ({ user }) => {
+    const token = jwt.sign({ id: String(user._id), role: 'Helper' }, process.env.JWT_SECRET);
+    const response = await fetch(helperBaseUrl + '/jobs/' + booking._id + '/accept', {
+      method: 'POST', body: JSON.stringify({ offerId: visible.offerId }),
+      headers: { authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    });
+    return response.status;
+  };
+  assert.equal(await accept(first), 200);
+  assert.deepEqual(await jobs(second), []);
+  assert.equal(await accept(second), 409);
+  const assigned = await RekhaBooking.findById(booking._id);
+  assert.equal(String(assigned.helper), String(first.helper._id));
+  assert.equal(assigned.assignmentState, 'assigned');
+
+  // A visit outside every default shift stays queued without another payment.
+  const early = await makePayableBooking({ slotStart: '05:30' });
+  const payment = await fetch(baseUrl + '/bookings/' + early._id + '/demo-payment', {
+    method: 'POST', headers: { authorization: 'Bearer ' + ownerToken, 'Idempotency-Key': 'demo-' + early._id },
+  });
+  assert.equal(payment.status, 200);
+  const queued = await RekhaBooking.findById(early._id);
+  assert.equal(queued.assignmentState, 'pending');
+  assert.ok(queued.assignmentNextActionAt);
+  assert.equal(await RekhaAssignmentOffer.countDocuments({ booking: early._id }), 0);
+  await Helper.updateOne({ _id: offline.helper._id }, { $set: { isOnline: true, 'workingHours.start': '05:00' } });
+  const worker = createRekhaAssignmentOfferService();
+  const retried = await worker.advanceBooking({ bookingId: early._id, at: queued.assignmentNextActionAt });
+  assert.equal(retried.offered, true);
+  assert.deepEqual(retried.eligibleHelpers.map(String), [String(offline.helper._id)]);
+  assert.equal(await RekhaPayment.countDocuments({ booking: early._id }), 1);
 });

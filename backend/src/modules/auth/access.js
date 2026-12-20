@@ -1,3 +1,4 @@
+import { registrationStatus } from '../../../services/registrationReview.service.js';
 import jwt from 'jsonwebtoken';
 import User from '../../../models/User.js';
 import GuestUser from '../../../models/GuestUser.js';
@@ -17,7 +18,7 @@ export async function attachActorFromToken(token) {
   const id = modern ? decoded.sub : decoded.id;
   if (typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id)) throw new AuthError(401, 'AUTH_INVALID', 'Invalid subject');
   const user = await User.findById(id).select('-password');
-  if (!user || !user.isActive || user.status !== 'Approved' ||
+  if (!user || !user.isActive || (await registrationStatus(user)) !== 'Approved' ||
       (modern && user.role !== decoded.role) ||
       (STAFF_ROLES.has(user.role) && (!modern || decoded.mfa !== true))) {
     throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');

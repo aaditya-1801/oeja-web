@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
@@ -14,6 +15,7 @@ const PatientRecords = () => {
   const [accessRequests, setAccessRequests] = useState([]);
   const [respondingId, setRespondingId] = useState(null);
 
+  const liveRevision = useLiveRevision('records family');
   useEffect(() => {
     const fetchMyRecords = async () => {
       try {
@@ -39,7 +41,7 @@ const PatientRecords = () => {
 
     fetchMyRecords();
     fetchAccessRequests();
-  }, []);
+  }, [liveRevision]);
 
   const handleRespond = async (requestId, status) => {
     setRespondingId(requestId);

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import {
@@ -184,9 +185,10 @@ export default function PatientVault() {
     }
   }, [loadRecordsAndTrends, searchQuery, selectedPatientId, sourceFilter, typeFilter]);
 
+  const liveRevision = useLiveRevision('records family');
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+  }, [loadAll, liveRevision]);
 
   const flash = (msg) => {
     setError('');

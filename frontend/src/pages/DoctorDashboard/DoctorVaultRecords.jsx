@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
@@ -13,6 +14,7 @@ export default function DoctorVaultRecords() {
   const [openingId, setOpeningId] = useState('');
   const [error, setError] = useState('');
 
+  const liveRevision = useLiveRevision('records');
   useEffect(() => {
     let mounted = true;
     getDoctorPatientVaultRecords(patientId)
@@ -28,7 +30,7 @@ export default function DoctorVaultRecords() {
     return () => {
       mounted = false;
     };
-  }, [patientId]);
+  }, [patientId, liveRevision]);
 
   const handleOpenRecord = async (recordId, inline = false) => {
     try {

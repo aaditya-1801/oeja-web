@@ -1,3 +1,4 @@
+import transporter from '../config/emailConfig.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import AdminAuditEvent from '../models/AdminAuditEvent.js';
@@ -22,11 +23,12 @@ const makeHelper = (verificationStatus = 'Approved') => ({
   reviewedBy: adminId,
   reviewedAt: new Date(),
   rejectionReason: '',
-  user: { role: 'Helper' },
+  user: { _id: '507f1f77bcf86cd799439222', role: 'Helper', email: 'applicant@example.test' },
   createdAt: new Date(),
 });
 
-test('successful approval and rejection write actor, helper, action and correlation ID after the state change', async () => {
+test('successful approval and rejection write actor, helper, action and correlation ID after the state change', async (t) => {
+  const mail = t.mock.method(transporter, 'sendMail', async () => {});
   const order = [];
   const events = [];
   const helper = makeHelper();
@@ -37,6 +39,8 @@ test('successful approval and rejection write actor, helper, action and correlat
   };
   const handlers = createAdminHelperHandlers({
     HelperModel,
+    UserModel: { updateOne: async () => ({ matchedCount: 1 }) },
+    transaction: callback => callback({}),
     auditWriter: async (event) => { order.push('audit'); events.push(event); },
     requestIdFor: (req) => req.headers['x-request-id'],
     loggerImpl: { info() {}, error() {} },
@@ -55,6 +59,8 @@ test('successful approval and rejection write actor, helper, action and correlat
     const res = makeResponse();
     await handler(req, res);
     assert.equal(res.statusCode, 200);
+    assert.equal(mail.mock.callCount(), events.length);
+    assert.match(mail.mock.calls.at(-1).arguments[0].subject, action === 'HELPER_APPROVED' ? /approved/ : /rejected/);
     assert.deepEqual(order.slice(-2), ['state-change', 'audit']);
     assert.deepEqual(events.at(-1), {
       adminActorId: adminId,
@@ -68,6 +74,7 @@ test('successful approval and rejection write actor, helper, action and correlat
 test('failed approval or rejection does not create an audit event', async () => {
   const events = [];
   const handlers = createAdminHelperHandlers({
+    transaction: callback => callback({}),
     HelperModel: { findOneAndUpdate: () => ({ populate: async () => null }) },
     auditWriter: async (event) => events.push(event),
     loggerImpl: { info() {}, error() {} },

@@ -1,3 +1,4 @@
+import { joinLiveRooms, notifyDirectory, publishChange } from './liveChanges.js';
 import { Server } from 'socket.io';
 import { attachActorFromToken, isAuthenticationError } from '../src/modules/auth/access.js';
 import { assertConversation } from '../services/rekhaChat.service.js';
@@ -56,6 +57,7 @@ export const initSocket = (server) => {
   });
 
   io.on('connection', (socket) => {
+    joinLiveRooms(socket);
     logger.info('Socket connected', { socketId: socket.id, authenticated: !!socket.authenticatedUserId });
 
     // Only a patient browsing appointments needs these invalidations.
@@ -126,8 +128,17 @@ export const initSocket = (server) => {
 };
 
 // Never send patient, appointment or profile data over the booking channel.
-export const notifyBookingDoctors = () => io?.to('booking:doctors').emit('booking.doctors-changed');
+export const notifyBookingDoctors = () => {
+  notifyDirectory(io);
+  io?.to('booking:doctors').emit('booking.doctors-changed');
+};
 export const notifyBookingSlots = (doctorId) => io?.to('booking:slots:' + doctorId).emit('booking.slots-changed');
+
+// Hard deletes have no post-image in the stream. Route using the authorized pre-delete record.
+export const notifyRemoved = (model, row) => {
+  if (io) void publishChange(io, model, row, row._id).catch(error =>
+    logger.warn('Delete invalidation failed', { errorName: error.name }));
+};
 
 export const getIO = () => {
   if (!io) {

@@ -128,11 +128,11 @@ const DoctorRegister = () => {
               </div>
               <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: '2.2rem', fontWeight: 600, color: '#07112e', margin: '0 0 12px' }}>Registration Submitted!</h2>
               <p style={{ fontSize: '.9rem', fontWeight: 300, color: '#536274', lineHeight: 1.8, marginBottom: 28 }}>
-                Thank you for registering with OejaSwasthSetu. Your application and documents are under admin verification. You'll receive an email once approved.
+                An admin is reviewing your doctor application. We will email you the decision. You can sign in only after approval.
               </p>
               <div style={{ background: '#f4f8fd', border: '1px solid #d4e2ef', borderRadius: 12, padding: '16px 20px', marginBottom: 28, textAlign: 'left' }}>
                 <p style={{ fontSize: '.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#0047ab', marginBottom: 10 }}>What happens next?</p>
-                {['Admin reviews your credentials', 'Documents are verified', 'You receive approval email', 'Access your dashboard immediately'].map((t, i) => (
+                {['Admin reviews your credentials', 'Documents are verified', 'We email you the decision', 'Sign in after approval'].map((t, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                     <CheckCircle2 size={14} color="#0d9488" />
                     <span style={{ fontSize: '.82rem', color: '#536274' }}>{t}</span>

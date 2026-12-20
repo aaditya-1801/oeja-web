@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import Helper from '../models/Helper.js';
 import jwt from 'jsonwebtoken';
 import { createRefreshAccessTokenHandler } from '../controllers/authSession.controller.js';
 
@@ -38,9 +39,15 @@ test('the stateless refresh token can be reused until expiry; no rotation or rep
   assert.equal(replay.body.token, 'fresh-access-token');
 });
 
-test('an active Helper account can refresh without changing its Helper role or approval profile', async () => {
+test('legacy Helper refresh also requires an approved profile', async (t) => {
+  let verificationStatus = 'Pending';
+  t.mock.method(Helper, 'findOne', () => ({ select: async () => ({ verificationStatus }) }));
   const refreshToken = jwt.sign({ id: 'helper-id', role: 'user' }, secret, { expiresIn: '1h' });
   const helper = { _id: 'helper-id', role: 'Helper', status: 'Approved', isActive: true };
+  assert.equal((await runHandler({ refreshToken, user: helper })).status, 403);
+  verificationStatus = 'Rejected';
+  assert.equal((await runHandler({ refreshToken, user: helper })).status, 403);
+  verificationStatus = 'Approved';
   const result = await runHandler({ refreshToken, user: helper });
   assert.equal(result.status, 200);
   assert.equal(result.lookupCount, 1);
