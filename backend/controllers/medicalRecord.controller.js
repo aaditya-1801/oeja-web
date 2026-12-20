@@ -7,6 +7,9 @@ import AuditLog from "../models/AuditLog.js";
 import Notification from "../models/Notification.js";
 import Appointment from "../models/Appointment.js";
 import logger from "../utils/logger.js";
+import mongoose from "mongoose";
+import { documentFilename, sendStoredMedicalDocument } from "../utils/recordDocument.js";
+import { canUserViewPatientVault } from "../services/patientFamilyAccess.service.js";
 
 /** A doctor may ask for record access only with a live or past (not rejected/cancelled) appointment. */
 export const ACCESS_ELIGIBLE_APPOINTMENT_STATUSES = ["Scheduled", "Accepted", "Completed"];
@@ -59,12 +62,14 @@ export const getPatientRecords = async (req, res) => {
     const { patientId } = req.params;
 
     if (req.user.role === "Patient") {
-      const patient = await Patient.findOne({ user: req.user._id });
-      if (!patient || patient._id.toString() !== patientId) {
+      if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: "Invalid patient ID." });
+      const own = await Patient.findOne({ user: req.user._id });
+      const allowed = own && (String(own._id) === patientId || await canUserViewPatientVault({ userId: req.user._id, targetPatientId: patientId }));
+      if (!allowed) {
         return res
           .status(403)
           .json({
-            message: "Forbidden: You can only access your own records.",
+            message: "Forbidden: You need permission to view the selected patient records.",
           });
       }
     } else if (req.user.role === "Doctor") {
@@ -151,6 +156,9 @@ export const uploadMedicalRecord = async (req, res) => {
     const newRecord = await MedicalRecord.create({
       patient: patient._id,
       fileUrl,
+      originalFilename: documentFilename(req.file.originalname, req.file.mimetype),
+      mimeType: req.file.mimetype,
+      fileSize: req.file.size,
       recordType: "Uploaded Document",
       diagnosis: "Uploaded Report",
     });
@@ -174,6 +182,28 @@ export const uploadMedicalRecord = async (req, res) => {
       error,
     });
     res.status(500).json({ message: clientMessage(error) });
+  }
+};
+
+// Authenticated preview for legacy Cloudinary uploads owned by the patient.
+export const previewMedicalRecord = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid record ID.' });
+    }
+    const patient = await Patient.findOne({ user: req.user._id }).select('_id');
+    if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
+    const patientId = req.query?.patientId || String(patient._id);
+    if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: 'Invalid patient ID.' });
+    if (String(patientId) !== String(patient._id) && !await canUserViewPatientVault({ userId: req.user._id, targetPatientId: patientId })) {
+      return res.status(403).json({ message: 'You do not have permission to view the selected patient records.' });
+    }
+    const record = await MedicalRecord.findOne({ _id: req.params.id, patient: String(patientId) === String(patient._id) ? patient._id : patientId });
+    if (!record?.fileUrl || record.fileKey) return res.status(404).json({ message: 'Medical document not found.' });
+    return await sendStoredMedicalDocument(res, record);
+  } catch (error) {
+    logger.error('Medical record preview failed', { errorName: error.name, recordId: req.params.id });
+    return res.status(502).json({ message: 'Unable to retrieve the uploaded document.' });
   }
 };
 

@@ -110,6 +110,8 @@ const medicalRecordSchema = new mongoose.Schema(
       default: '',
     },
 
+    originalFilename: { type: String, trim: true, maxlength: 180, default: '' },
+
     mimeType: {
       type: String,
       default: '',

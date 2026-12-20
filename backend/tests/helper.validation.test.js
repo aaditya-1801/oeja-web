@@ -36,7 +36,7 @@ test('Helper registration rejects invalid email, weak password, and malformed ph
   assert.ok(error.details.length >= 3);
 });
 
-test('shared registration cannot self-select Helper or replace Volunteer registration', () => {
+test('shared registration rejects Helper, retired Volunteer and privileged roles', () => {
   const { error } = registerSchema.validate({
     firstName: 'Riya',
     lastName: 'Shah',
@@ -47,9 +47,9 @@ test('shared registration cannot self-select Helper or replace Volunteer registr
   });
 
   assert.ok(error);
-  assert.match(error.message, /Patient or Volunteer/);
+  assert.match(error.message, /Role must be Patient/);
 
-  for (const role of ['Admin', 'Doctor', 'Partner']) {
+  for (const role of ['Admin', 'Doctor', 'Partner', 'Volunteer']) {
     const escalation = registerSchema.validate({
       firstName: 'Riya', lastName: 'Shah', email: 'riya@example.com',
       password: 'strong-pass-123', phone: '9876543210', role,

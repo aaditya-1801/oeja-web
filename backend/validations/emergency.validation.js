@@ -16,24 +16,6 @@ export const createEmergencySchema = Joi.object({
   idempotencyKey: Joi.string().trim().min(8).max(120).required(),
 });
 
-export const volunteerAvailabilitySchema = Joi.object({
-  isAvailable: Joi.boolean().required(),
-});
-
-export const volunteerPreferenceSchema = Joi.object({
-  smsEnabled: Joi.boolean().required(),
-  emailEnabled: Joi.boolean().required(),
-  inAppEnabled: Joi.boolean().required(),
-});
-
-export const volunteerLocationSchema = Joi.object({
-  type: Joi.string().valid('Point').required(),
-  coordinates: Joi.array().ordered(
-    Joi.number().min(-180).max(180).required(),
-    Joi.number().min(-90).max(90).required()
-  ).length(2).required(),
-});
-
 export const volunteerRespondSchema = Joi.object({
   action: Joi.string().valid('acknowledge', 'accept', 'decline', 'close').required(),
 });

@@ -20,10 +20,10 @@ export const getVaultPaymentMode = () => {
   const configured = (process.env.VAULT_PAYMENT_MODE || '').trim().toLowerCase();
   if (configured === 'mock') return 'mock';
   if (configured === 'razorpay') return 'razorpay';
-  if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+  if (/^rzp_(test|live)_[a-zA-Z0-9]+$/.test(process.env.RAZORPAY_KEY_ID || '') && process.env.RAZORPAY_KEY_SECRET) {
     return 'razorpay';
   }
-  return 'mock';
+  return process.env.NODE_ENV === 'production' ? 'razorpay' : 'mock';
 };
 
 const getRazorpayClient = () => {
@@ -202,7 +202,7 @@ export const verifyAndActivateFamilyPlan = async ({
   }
 
   const paymentMode = getVaultPaymentMode();
-  if (paymentMode === 'razorpay' && !String(razorpayOrderId || '').startsWith('vault_mock_order_')) {
+  if (paymentMode === 'razorpay') {
     if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
       const err = new Error('razorpayOrderId, razorpayPaymentId, and razorpaySignature are required.');
       err.status = 400;

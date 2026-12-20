@@ -3,7 +3,6 @@ import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
-import Volunteer from '../models/Volunteer.js';
 import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
 import { validatePartnerRegistration } from '../validations/partner.validation.js';
@@ -21,6 +20,7 @@ const clientMessage = (err) =>
 export const registerUser = async (req, res) => {
   try {
     const { firstName, lastName, email, password, role, phone, ...roleData } = req.body;
+    if (role !== 'Patient') return res.status(400).json({ message: 'Register as a Patient or use the dedicated Rekha Helper registration.' });
     const normalizedEmail = email ? email.toLowerCase().trim() : '';
 
     const userExists = await User.findOne({ email: normalizedEmail });
@@ -45,16 +45,7 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    if (role === 'Volunteer') {
-      await Volunteer.create({
-        user: user._id,
-        contact: {
-          phone: phone || '',
-          email,
-        },
-        skillTags: Array.isArray(roleData.skillTags) ? roleData.skillTags : [],
-      });
-    }
+
 
     res.status(201).json({
       _id: user._id,

@@ -2,6 +2,10 @@ import mongoose from "mongoose";
 import Patient from "../models/Patient.js";
 import Doctor from "../models/Doctor.js";
 import MedicalRecord from "../models/MedicalRecord.js";
+import Appointment from "../models/Appointment.js";
+import Prescription from "../models/Prescription.js";
+import { ACCESS_ELIGIBLE_APPOINTMENT_STATUSES } from "./medicalRecord.controller.js";
+import { sendStoredMedicalDocument } from "../utils/recordDocument.js";
 import AccessGrant from "../models/AccessGrant.js";
 import AuditLog from "../models/AuditLog.js";
 import Notification from "../models/Notification.js";
@@ -58,6 +62,9 @@ export const createVaultAccessRequest = async (req, res) => {
     if (!patient) {
       return res.status(404).json({ message: "Patient not found." });
     }
+
+    const appointment = await Appointment.exists({ doctor: doctor._id, patient: patient._id, status: { $in: ACCESS_ELIGIBLE_APPOINTMENT_STATUSES } });
+    if (!appointment) return res.status(403).json({ message: "Vault access can only be requested for a patient with an eligible consultation." });
 
     const existing = await AccessGrant.findOne({
       doctor: doctor._id,
@@ -526,5 +533,86 @@ export const getPatientVaultAuditLogs = async (req, res) => {
       error,
     });
     return res.status(500).json({ message: "Unable to load Vault audit logs." });
+  }
+};
+
+// Mobile consultation access is always bound to one exact patient and one doctor.
+const scopedMedicalRecords = (patientId, scope) => {
+  const legacyTypes = [];
+  if (scope.includes('Prescription')) legacyTypes.push('Prescription');
+  if (scope.includes('Report')) legacyTypes.push('Uploaded Document', 'Visit Note');
+  if (scope.includes('Lab')) legacyTypes.push('Lab Result');
+  return { patient: patientId, $or: [
+    { type: { $in: scope } },
+    { type: null, recordType: { $in: legacyTypes } },
+  ] };
+};
+
+export const getDoctorVaultAccessStatus = async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: 'Invalid patient ID.' });
+    const doctor = await getDoctor(req.user._id);
+    if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+    const active = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId)).lean();
+    if (active) return res.json({ status: 'active', scope: active.scope, expiresAt: active.expiresAt });
+    const appointment = await Appointment.exists({ doctor: doctor._id, patient: patientId, status: { $in: ACCESS_ELIGIBLE_APPOINTMENT_STATUSES } });
+    if (!appointment) return res.status(403).json({ message: 'No eligible consultation for this patient.' });
+    const pending = await AccessGrant.findOne({ doctor: doctor._id, patient: patientId, status: 'pending' }).lean();
+    if (pending) return res.json({ status: 'pending', scope: pending.scope, requestedDays: pending.requestedDays });
+    const previous = await AccessGrant.findOne({ doctor: doctor._id, patient: patientId }).sort({ updatedAt: -1 }).lean();
+    return res.json({ status: previous?.status === 'active' ? 'expired' : previous?.status || 'none' });
+  } catch (error) {
+    logger.error('Doctor Vault access status failed', { errorName: error.name });
+    return res.status(500).json({ message: 'Unable to load Vault permission.' });
+  }
+};
+
+export const getDoctorMedicalHistory = async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: 'Invalid patient ID.' });
+    const doctor = await getDoctor(req.user._id);
+    if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+    const grant = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId));
+    if (!grant) return res.status(403).json({ message: 'No active Vault access grant.' });
+    const records = await MedicalRecord.find(scopedMedicalRecords(patientId, grant.scope))
+      .select('_id title type recordType source originalFilename mimeType fileSize fileKey fileUrl diagnosis condition notes doctorNotes medications createdAt')
+      .sort({ createdAt: -1 }).lean();
+    let prescriptions = [];
+    if (grant.scope.includes('Prescription')) {
+      const patient = await Patient.findById(patientId).select('user').lean();
+      if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
+      // Older prescriptions can reference the same patient's User ID instead of Patient ID.
+      const prescriptionPatientIds = [patientId, ...(patient.user ? [patient.user] : [])];
+      prescriptions = await Prescription.find({ patient: { $in: prescriptionPatientIds } })
+        .select('_id diagnosis medicines advice followUpDate createdAt').sort({ createdAt: -1 }).lean();
+    }
+    await recordVaultAudit({ req, action: 'VAULT_LIST_VIEWED_BY_DOCTOR', targetPatient: patientId,
+      details: 'Doctor viewed approved medical history.', metadata: { grantId: grant._id, scope: grant.scope } });
+    // The client needs only the presence of a file, not a cloud location or a storage key.
+    return res.json({ records: records.map(({ fileKey, fileUrl, ...record }) => ({ ...record, hasDocument: Boolean(fileKey || fileUrl) })), prescriptions });
+  } catch (error) {
+    logger.error('Doctor medical history failed', { errorName: error.name });
+    return res.status(500).json({ message: 'Unable to load approved medical history.' });
+  }
+};
+
+export const previewDoctorMedicalRecord = async (req, res) => {
+  try {
+    const { patientId, recordId } = req.params;
+    if (!mongoose.isValidObjectId(patientId) || !mongoose.isValidObjectId(recordId)) return res.status(400).json({ message: 'Invalid patient or record ID.' });
+    const doctor = await getDoctor(req.user._id);
+    if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+    const grant = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId));
+    if (!grant) return res.status(403).json({ message: 'No active Vault access grant.' });
+    const record = await MedicalRecord.findOne({ _id: recordId, ...scopedMedicalRecords(patientId, grant.scope) }).lean();
+    if (!record || (!record.fileKey && !record.fileUrl)) return res.status(404).json({ message: 'Document not found within the approved scope.' });
+    await recordVaultAudit({ req, action: 'RECORD_READ', targetPatient: patientId, recordId,
+      details: 'Doctor opened an approved medical document.', metadata: { grantId: grant._id } });
+    return await sendStoredMedicalDocument(res, record);
+  } catch (error) {
+    logger.error('Doctor medical document preview failed', { errorName: error.name });
+    return res.status(500).json({ message: 'Unable to retrieve the medical document.' });
   }
 };

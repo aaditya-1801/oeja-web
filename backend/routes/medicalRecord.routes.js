@@ -3,6 +3,7 @@ import {
   createMedicalRecord, 
   getPatientRecords,
   uploadMedicalRecord,
+  previewMedicalRecord,
   requestAccess,
   respondToAccessRequest,
   getAccessRequests,
@@ -22,6 +23,8 @@ router.get('/patient/:patientId', protect, authorizeRoles('Doctor', 'Patient', '
 
 // Patient uploads a record
 router.post('/upload', protect, authorizeRoles('Patient'), upload.single('file'), cleanupUploadedFilesOnFailure, uploadMedicalRecord, handleMulterError);
+
+router.get('/:id/content', protect, authorizeRoles('Patient'), previewMedicalRecord);
 
 // Doctor requests access to patient records
 router.post('/request-access', protect, authorizeRoles('Doctor'), requestAccess);

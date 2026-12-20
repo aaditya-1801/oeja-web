@@ -1,4 +1,6 @@
 import Prescription from '../models/Prescription.js';
+import mongoose from 'mongoose';
+import AccessGrant from '../models/AccessGrant.js';
 import Appointment from '../models/Appointment.js';
 import Doctor from '../models/Doctor.js';
 import Patient from '../models/Patient.js';
@@ -174,8 +176,15 @@ export const getPatientPrescriptions = async (req, res) => {
       filter = {
         patient: { $in: [req.user._id, ...(patientDoc ? [patientDoc._id] : [])] },
       };
+    } else if (req.user.role === 'Doctor') {
+      const doctor = await Doctor.findOne({ user: req.user._id }).select('_id');
+      if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+      const targetId = req.query.patientId;
+      if (targetId && !mongoose.isValidObjectId(targetId)) return res.status(400).json({ message: 'Invalid patient ID.' });
+      const grant = targetId && await AccessGrant.exists({ doctor: doctor._id, patient: targetId, status: 'active', expiresAt: { $gt: new Date() }, revokedAt: null, scope: 'Prescription' });
+      filter = grant ? { patient: targetId } : { doctor: doctor._id, ...(targetId ? { patient: targetId } : {}) };
     } else {
-      const targetId = req.query.patientId || req.body.patientId;
+      const targetId = req.query.patientId || req.body?.patientId;
       filter = targetId ? { patient: targetId } : {};
     }
 

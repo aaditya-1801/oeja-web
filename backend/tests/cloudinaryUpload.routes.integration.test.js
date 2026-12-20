@@ -87,9 +87,9 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
       },
       final(done) {
         const bytes = Buffer.concat(chunks);
-        const extension = options.resource_type === 'raw' ? 'pdf' : 'png';
+        const extension = options.resource_type === 'raw' ? '' : '.png';
         setImmediate(() => callback(null, {
-          secure_url: `https://res.cloudinary.com/test/${options.folder}/${options.public_id}.${extension}`,
+          secure_url: `https://res.cloudinary.com/test/${options.folder}/${options.public_id}${extension}`,
           bytes: bytes.length,
           public_id: options.public_id,
         }));
@@ -169,6 +169,10 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   const medicalRecordBody = await medicalRecordUpload.json();
   assert.match(medicalRecordBody.record.fileUrl, /^https:\/\/res\.cloudinary\.com\//);
   assert.equal(cloudinaryCalls.length, 2);
+  assert.match(medicalRecordBody.record.fileUrl, /\.pdf$/i);
+  assert.equal(medicalRecordBody.record.originalFilename, 'patient-record.pdf');
+  assert.equal(medicalRecordBody.record.mimeType, 'application/pdf');
+  assert.match(cloudinaryCalls[1].public_id, /^[0-9a-f-]{36}\.pdf$/i);
 
   const invalidDoctorForm = new FormData();
   invalidDoctorForm.append('medicalLicense', new Blob([pdf], { type: 'application/pdf' }), 'medical-license.pdf');
@@ -212,6 +216,6 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   assert.match(savedPartners[0].registrationDocuments.medicalRegistrationCert.url, /^https:\/\/res\.cloudinary\.com\//);
 
   assert.equal(cloudinaryCalls.length, 10);
-  assert.ok(cloudinaryCalls.every((options) => /^[0-9a-f-]{36}$/i.test(options.public_id)));
+  assert.ok(cloudinaryCalls.filter((_, index) => index !== 1).every((options) => /^[0-9a-f-]{36}$/i.test(options.public_id)));
   assert.ok(cloudinaryCalls.every((options) => options.overwrite === false && options.use_filename === false));
 });

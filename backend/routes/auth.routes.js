@@ -22,7 +22,7 @@ router.post('/login', authRateLimit, validateRequest(loginSchema), loginUser);
 router.post('/refresh', authRateLimit, refreshAccessToken);
 
 // Rekha Helpers have a separate registration path and profile model. Do not
-// add Helper to the shared self-selected Patient/Volunteer registration form.
+// add Helper to the shared Patient registration form.
 router.post(
   '/register-helper',
   authRateLimit,

@@ -8,6 +8,7 @@ import Prescription from '../models/Prescription.js';
 import FamilySubscription from '../models/FamilySubscription.js';
 import storage from '../adapters/storage/index.js';
 import logger from '../utils/logger.js';
+import { documentFilename, sendRecordDocument } from '../utils/recordDocument.js';
 import {
   ABDM_FHIR_MAP,
   VAULT_ALLOWED_MIME_TYPES,
@@ -139,7 +140,7 @@ export const handleLocalObjectGet = async (req, res) => {
     const disposition = payload.inline ? 'inline' : 'attachment';
     const safeName = String(payload.filename || 'vault-record')
       .replace(/[^a-zA-Z0-9._-]/g, '_')
-      .slice(0, 120);
+      .slice(0, 180);
 
     res.setHeader('Content-Type', contentType || 'application/octet-stream');
     res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
@@ -166,7 +167,7 @@ export const createUploadUrl = async (req, res) => {
       });
     }
 
-    const { contentType, fileSize } = req.body;
+    const { contentType, fileSize, filename } = req.body;
     if (!VAULT_ALLOWED_MIME_TYPES[contentType]) {
       return res.status(400).json({
         message: 'Only PDF, JPEG and PNG files are allowed.',
@@ -189,7 +190,9 @@ export const createUploadUrl = async (req, res) => {
       return res.status(404).json({ message: 'Patient profile not found.' });
     }
 
-    const fileKey = `patients/${patient._id}/upload/${randomUUID()}.${VAULT_ALLOWED_MIME_TYPES[contentType]}`;
+    const originalFilename = filename ? documentFilename(filename, contentType) : '';
+    const extension = originalFilename.split('.').pop() || VAULT_ALLOWED_MIME_TYPES[contentType];
+    const fileKey = `patients/${patient._id}/upload/${randomUUID()}.${extension}`;
     const intentExpiresAt = new Date(Date.now() + VAULT_UPLOAD_INTENT_TTL_MS);
 
     uploadIntent = await UploadIntent.create({
@@ -197,6 +200,7 @@ export const createUploadUrl = async (req, res) => {
       createdBy: req.user._id,
       fileKey,
       contentType,
+      originalFilename,
       status: 'pending',
       expiresAt: intentExpiresAt,
     });
@@ -339,6 +343,7 @@ export const createRecord = async (req, res) => {
         : [],
       fileKey: intent.fileKey,
       mimeType: intent.contentType,
+      originalFilename: intent.originalFilename,
       fileSize: buffer.length,
       fileHash,
       storageBackend: storage.backendName,
@@ -470,7 +475,7 @@ export const getPatientRecords = async (req, res) => {
 
     const records = await MedicalRecord.find(filter)
       .select(
-        '_id title notes type source mimeType fileSize tags ocrStatus ocrError ocrProcessedAt extractedValues abhaSync createdAt updatedAt'
+        '_id title notes type source originalFilename mimeType fileSize tags ocrStatus ocrError ocrProcessedAt extractedValues abhaSync createdAt updatedAt'
       )
       .sort({ createdAt: -1 })
       .lean();
@@ -501,7 +506,7 @@ export const getPatientRecords = async (req, res) => {
   }
 };
 
-export const downloadRecord = async (req, res) => {
+const readRecordDocument = async (req, res, preview = false) => {
   try {
     if (req.user?.role !== 'Patient') {
       return res.status(403).json({
@@ -531,15 +536,12 @@ export const downloadRecord = async (req, res) => {
       return res.status(404).json({ message: 'Vault record not found.' });
     }
 
-    const inline = req.query.inline === 'true';
-    const downloadUrl = await storage.getUrl(
+    const inline = preview || req.query.inline === 'true';
+    const filename = documentFilename(record.originalFilename || record.title || `${record.type}-${record._id}`, record.mimeType);
+    const downloadUrl = preview ? null : await storage.getUrl(
       record.fileKey,
       VAULT_SIGNED_URL_TTL_SECONDS,
-      {
-        inline,
-        filename: record.title || `${record.type}-${record._id}`,
-        contentType: record.mimeType || undefined,
-      }
+      { inline, filename, contentType: record.mimeType || undefined }
     );
 
     await recordVaultAudit({
@@ -553,6 +555,11 @@ export const downloadRecord = async (req, res) => {
         : `Patient generated 5-min link for ${record.type} record.`,
       metadata: { inline, expiresIn: VAULT_SIGNED_URL_TTL_SECONDS },
     });
+
+    if (preview) {
+      const { buffer } = await storage.getObjectBuffer(record.fileKey);
+      return sendRecordDocument(res, buffer, filename);
+    }
 
     return res.status(200).json({
       message: 'Download URL generated successfully.',
@@ -568,6 +575,9 @@ export const downloadRecord = async (req, res) => {
     return res.status(500).json({ message: 'Unable to generate download URL.' });
   }
 };
+
+export const downloadRecord = (req, res) => readRecordDocument(req, res);
+export const previewRecord = (req, res) => readRecordDocument(req, res, true);
 
 export const deleteRecord = async (req, res) => {
   try {
