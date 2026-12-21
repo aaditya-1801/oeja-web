@@ -71,6 +71,7 @@ const helperSchema = new mongoose.Schema({
     linkedHospitals: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Hospital' }],
   },
   workingHours: {
+    restrictRequests: { type: Boolean, default: undefined },
     start: { type: String, default: '07:00' },
     end: { type: String, default: '21:00' },
     daysOfWeek: { type: [Number], default: () => [0, 1, 2, 3, 4, 5, 6] },

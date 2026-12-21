@@ -184,7 +184,9 @@ export const createAdminHelperHandlers = ({
       const updates = {};
       if (value.approvedServices) {
         updates.approvedServices = value.approvedServices;
+        updates.requestedServices = value.approvedServices;
         updates.approvedServicesExplicit = true;
+        if (!value.approvedServices.length) updates.isOnline = false;
       }
       if (value.trainingCompleted !== undefined) {
         updates.trainingCompleted = value.trainingCompleted;

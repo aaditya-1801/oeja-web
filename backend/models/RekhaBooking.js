@@ -117,6 +117,7 @@ const rekhaBookingSchema = new mongoose.Schema({
   assignmentOfferCount: { type: Number, min: 0, max: 3, default: 0 },
   activeAssignmentOffer: { type: mongoose.Schema.Types.ObjectId, ref: 'RekhaAssignmentOffer', default: null },
   assignmentNextActionAt: { type: Date, default: null },
+  instantAssignmentDeadline: { type: Date, default: null },
   assignmentRequestId: { type: String, maxlength: 128, default: '' },
 
   // ── Live Visit Lifecycle, Travel Log, Timer & Insurance ───────────────────
@@ -130,6 +131,7 @@ const rekhaBookingSchema = new mongoose.Schema({
   checkedInAt: { type: Date, default: null },
   visitStartedAt: { type: Date, default: null },
   completedAt: { type: Date, default: null },
+  dropConfirmedAt: { type: Date, default: null },
   travelLog: {
     mode: { type: String, enum: [...REKHA_TRAVEL_MODES, ''], default: '' },
     vehicleNumber: { type: String, trim: true, maxlength: 40, default: '' },

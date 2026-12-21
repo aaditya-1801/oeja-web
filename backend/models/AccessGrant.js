@@ -32,10 +32,14 @@ const accessGrantSchema = new mongoose.Schema(
 
     requestedDays: {
       type: Number,
-      required: true,
       min: 1,
       max: 365,
     },
+
+    requestedHours: { type: Number, min: 1, max: 8760 },
+    approvedHours: { type: Number, min: 1, max: 8760 },
+    recordIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'MedicalRecord' }],
+    prescriptionIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Prescription' }],
 
     reason: {
       type: String,

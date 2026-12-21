@@ -10,7 +10,7 @@ import { createMeetingCode, decryptMeetingCode, encryptMeetingCode, hashMeetingC
 import { withMongoTransaction } from './ledger.service.js';
 import { activateTripCover, deactivateTripCover } from './rekhaInsurance.service.js';
 import { calculateFinalTripBill, getCurrentPricingConfig, getEffectiveHourlyConfig } from './rekhaPricing.service.js';
-import { emitRekhaEvent, notifyRekhaMilestone } from './rekhaNotification.service.js';
+import { emitRekhaEvent, notifyRekhaMilestone, recipientUser } from './rekhaNotification.service.js';
 import { REKHA_TRAVEL_MODES } from '../constants/rekha.js';
 
 export const MAX_MEETING_CODE_ATTEMPTS = 5;
@@ -136,6 +136,7 @@ export const transitionVisit = async ({
     const changed = await BookingModel.updateOne({
       _id: bookingId, helper: helperId, status: 'confirmed', visitStatus: expectedStatus,
       ...(targetStatus === 'in_progress' ? { meetingCodeVerifiedAt: { $ne: null } } : {}),
+      ...(targetStatus === 'completed' ? { serviceType: { $in: ['park_walk', 'approved_addon'] } } : {}),
     }, { $set: { visitStatus: targetStatus, [TRANSITION_TIMESTAMP[targetStatus]]: occurredAt } }, { session });
     if (changed.modifiedCount !== 1) throw conflict(`Visit cannot transition to ${targetStatus.replaceAll('_', ' ')} from its current state.`);
     await appendVisitStep({ bookingId, step: targetStatus, actorUserId, requestId: normalizedRequestId(requestId), occurredAt, VisitStepModel, session });
@@ -163,6 +164,8 @@ export const advanceBlueprintVisitStatus = async ({
   travelMode = '',
   vehicleNumber = '',
   note = '',
+  dropConfirmed = false,
+  dropLocation = '',
   requestId = null,
   now = () => new Date(),
 }) => {
@@ -171,31 +174,57 @@ export const advanceBlueprintVisitStatus = async ({
     throw Object.assign(new Error(`Unsupported visit status: ${targetStatus}`), { code: 'INVALID_VISIT_TRANSITION' });
   }
 
-  const booking = await RekhaBooking.findOne({ _id: bookingId, helper: helperId, status: 'confirmed' });
+  const booking = await RekhaBooking.findOne({ _id: bookingId, helper: helperId, status: 'confirmed' }).select('+meetingCodeVerifiedAt');
   if (!booking) throw conflict('Active assigned booking not found for this worker.');
-  if (!allowedPrevious.includes(booking.visitStatus)) {
+  if (booking.tripTimer?.endedAt || booking.completedAt) throw conflict('This visit has already ended.');
+  const service = booking.serviceType || 'hospital_visit';
+  const stage = booking.visitStatus;
+  const walking = ['park_walk', 'approved_addon'].includes(service);
+  const collecting = service === 'report_pickup';
+  const invalidServiceStep = (walking && !['on_the_way', 'met_patient', 'service_ended'].includes(targetStatus))
+    || (collecting && (targetStatus === 'in_queue'
+      || (targetStatus === 'leaving' && !['at_hospital', 'test_done'].includes(stage))
+      || (targetStatus === 'at_hospital' && !['met_patient', 'in_progress'].includes(stage))));
+  if (invalidServiceStep || (!allowedPrevious.includes(stage) && !(walking && targetStatus === 'service_ended' && stage === 'in_queue'))) {
     throw conflict(`Cannot move from "${booking.visitStatus}" to "${targetStatus}".`);
   }
 
+  const dropRequired = !['park_walk', 'approved_addon'].includes(booking.serviceType);
+  const destination = String(booking.dropAddress?.text || '').trim() || (typeof dropLocation === 'string' ? dropLocation.trim() : '');
+  if (targetStatus === 'met_patient' && (booking.visitStatus !== 'checked_in' || !booking.meetingCodeVerifiedAt)) {
+    throw conflict('Verify the meeting code before starting the visit.');
+  }
+  if (targetStatus === 'service_ended' && dropRequired && (booking.visitStatus !== 'leaving' || dropConfirmed !== true || !destination || destination.length > 300)) {
+    throw conflict('Confirm safe arrival at the agreed drop location before completing this visit.');
+  }
+  if (targetStatus === 'service_ended' && !booking.tripTimer?.startedAt && !booking.visitStartedAt) {
+    throw conflict('Start the visit before completing it.');
+  }
   const occurredAt = now();
   const updates = { visitStatus: targetStatus };
+  if (targetStatus === 'service_ended' && dropRequired) {
+    updates.dropConfirmedAt = occurredAt;
+    if (!booking.dropAddress?.text?.trim()) updates['dropAddress.text'] = destination;
+  }
   if (gps && Number.isFinite(gps.lat) && Number.isFinite(gps.lng)) {
     updates['tripTimer.lastKnownGps'] = { lat: gps.lat, lng: gps.lng, updatedAt: occurredAt };
   }
 
   // Blueprint Slide 3 & 8: Met patient -> log travel mode & vehicle #, start live timer, turn Insurance COVER ON
   if (targetStatus === 'met_patient') {
-    const resolvedTravelMode = travelMode || booking.preferredTravelMode || 'cab';
-    if (!REKHA_TRAVEL_MODES.includes(resolvedTravelMode)) {
-      throw Object.assign(new Error('Valid travel mode (cab, auto, ambulance, own_vehicle) is required.'), { code: 'INVALID_TRAVEL_MODE' });
+    const resolvedTravelMode = walking ? '' : travelMode || booking.preferredTravelMode || (collecting ? '' : 'cab');
+    if (resolvedTravelMode) {
+      if (!REKHA_TRAVEL_MODES.includes(resolvedTravelMode)) {
+        throw Object.assign(new Error('Valid travel mode (cab, auto, ambulance, own_vehicle) is required.'), { code: 'INVALID_TRAVEL_MODE' });
+      }
+      updates.travelLog = {
+        mode: resolvedTravelMode,
+        vehicleNumber: String(vehicleNumber || '').trim().toUpperCase(),
+        paidDirectlyByFamily: true,
+        loggedAt: occurredAt,
+        loggedBy: actorUserId,
+      };
     }
-    updates.travelLog = {
-      mode: resolvedTravelMode,
-      vehicleNumber: String(vehicleNumber || '').trim().toUpperCase(),
-      paidDirectlyByFamily: true,
-      loggedAt: occurredAt,
-      loggedBy: actorUserId,
-    };
     updates['tripTimer.startedAt'] = booking.tripTimer?.startedAt || occurredAt;
     updates.visitStartedAt = booking.visitStartedAt || occurredAt;
     updates.checkedInAt = booking.checkedInAt || occurredAt;
@@ -235,18 +264,21 @@ export const advanceBlueprintVisitStatus = async ({
       ...bill,
     };
 
-    await Helper.updateOne(
-      { _id: helperId },
-      { $inc: { completedTripsCount: 1 }, $set: { activeShiftBooking: null } },
-    ).catch(() => {});
   }
 
-  const updated = await RekhaBooking.findByIdAndUpdate(
-    booking._id,
+  const updated = await RekhaBooking.findOneAndUpdate(
+    { _id: booking._id, helper: helperId, status: 'confirmed', visitStatus: booking.visitStatus, 'tripTimer.endedAt': null, completedAt: null },
     { $set: updates },
     { new: true },
   ).select('+meetingCodeVerifiedAt').lean();
+  if (!updated) throw conflict('Visit status changed. Refresh and try again.');
+  if (targetStatus === 'service_ended') {
+    await Helper.updateOne({ _id: helperId }, { $inc: { completedTripsCount: 1 }, $set: { activeShiftBooking: null } }).catch(() => {});
+  }
 
+  // A report pickup can confirm collection and begin delivery in one action.
+  // Older clients submit "leaving" directly from the collection location.
+  const collectionAndDeparture = collecting && stage === 'at_hospital' && targetStatus === 'leaving';
   await recordVisitStepDirect({
     bookingId: booking._id,
     step: targetStatus,
@@ -255,12 +287,13 @@ export const advanceBlueprintVisitStatus = async ({
     requestId: normalizedRequestId(requestId),
     occurredAt,
     gps,
-    note,
+    note: collectionAndDeparture && !note ? 'Reports collected and delivery started.' : note,
   });
 
   await notifyRekhaMilestone({
     booking: updated,
     step: targetStatus,
+    actorUserId,
     gps,
     extra: {
       insurance: updated.insurance,
@@ -289,7 +322,7 @@ export const updateWorkerTripLocation = async ({ bookingId, helperId, lat, lng }
 
   emitRekhaEvent({
     bookingId: String(booking._id),
-    userIds: [booking.bookedBy],
+    userIds: [booking.bookedBy, await recipientUser(booking)],
     event: 'rekha:location_update',
     payload: { bookingId: String(booking._id), lat, lng, updatedAt: updatedAt.toISOString() },
     notifyOps: true,
@@ -365,7 +398,7 @@ export const cancelAcceptedJobByWorker = async ({
 
   emitRekhaEvent({
     bookingId: String(booking._id),
-    userIds: [booking.bookedBy],
+    userIds: [booking.bookedBy, await recipientUser(booking), actorUserId],
     event: 'rekha:worker_cancelled',
     payload: {
       bookingId: String(booking._id),

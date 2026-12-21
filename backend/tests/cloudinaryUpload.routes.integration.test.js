@@ -156,7 +156,7 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
     headers: { authorization: `Bearer ${token}` },
     body: formWithFile('file', 'volunteer-record.pdf'),
   });
-  assert.equal(volunteerRecordUpload.status, 403);
+  assert.equal(volunteerRecordUpload.status, 404);
   assert.equal(cloudinaryCalls.length, 1, 'medical record role authorization must run before storage');
 
   const patientId = '507f1f77bcf86cd799439102';
@@ -167,14 +167,8 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
     headers: { authorization: `Bearer ${patientToken}` },
     body: formWithFile('file', 'patient-record.pdf'),
   });
-  assert.equal(medicalRecordUpload.status, 201);
-  const medicalRecordBody = await medicalRecordUpload.json();
-  assert.match(medicalRecordBody.record.fileUrl, /^https:\/\/res\.cloudinary\.com\//);
-  assert.equal(cloudinaryCalls.length, 2);
-  assert.match(medicalRecordBody.record.fileUrl, /\.pdf$/i);
-  assert.equal(medicalRecordBody.record.originalFilename, 'patient-record.pdf');
-  assert.equal(medicalRecordBody.record.mimeType, 'application/pdf');
-  assert.match(cloudinaryCalls[1].public_id, /^[0-9a-f-]{36}\.pdf$/i);
+  assert.equal(medicalRecordUpload.status, 404);
+  assert.equal(cloudinaryCalls.length, 1, 'The retired medical-record upload must not reach storage');
 
   const invalidDoctorForm = new FormData();
   invalidDoctorForm.append('medicalLicense', new Blob([pdf], { type: 'application/pdf' }), 'medical-license.pdf');
@@ -217,7 +211,7 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   assert.match(savedPartners[0].registrationDocuments.governmentIdProof.url, /^https:\/\/res\.cloudinary\.com\//);
   assert.match(savedPartners[0].registrationDocuments.medicalRegistrationCert.url, /^https:\/\/res\.cloudinary\.com\//);
 
-  assert.equal(cloudinaryCalls.length, 10);
-  assert.ok(cloudinaryCalls.filter((_, index) => index !== 1).every((options) => /^[0-9a-f-]{36}$/i.test(options.public_id)));
+  assert.equal(cloudinaryCalls.length, 9);
+  assert.ok(cloudinaryCalls.every((options) => /^[0-9a-f-]{36}$/i.test(options.public_id)));
   assert.ok(cloudinaryCalls.every((options) => options.overwrite === false && options.use_filename === false));
 });

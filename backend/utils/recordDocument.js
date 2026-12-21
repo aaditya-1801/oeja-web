@@ -6,7 +6,7 @@ import { verifyMagicBytes } from './vaultFileSecurity.js';
 export const documentFilename = (name, mimeType) => {
   const extension = VAULT_ALLOWED_MIME_TYPES[mimeType];
   const clean = String(name || 'health-record').split(/[\\/]/).pop()
-    .replace(/[^\p{L}\p{N} ._-]/gu, '_').trim() || 'health-record';
+    .replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '_').trim() || 'health-record';
   if (!extension) return clean.slice(0, 120);
   const suffix = clean.match(/\.([a-z0-9]+)$/i);
   const matches = suffix && (suffix[1].toLowerCase() === extension ||

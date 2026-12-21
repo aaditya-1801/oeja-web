@@ -3,12 +3,13 @@ import Doctor from "../models/Doctor.js";
 import Patient from "../models/Patient.js";
 import MedicalRecordAccess from "../models/MedicalRecordAccess.js";
 import AccessGrant from "../models/AccessGrant.js";
+import { activeGrantFilter, scopedMedicalRecords } from "../utils/vaultAccessScope.js";
 import AuditLog from "../models/AuditLog.js";
 import Notification from "../models/Notification.js";
 import Appointment from "../models/Appointment.js";
 import logger from "../utils/logger.js";
 import mongoose from "mongoose";
-import { documentFilename, sendStoredMedicalDocument } from "../utils/recordDocument.js";
+import { sendStoredMedicalDocument } from "../utils/recordDocument.js";
 import { canUserViewPatientVault } from "../services/patientFamilyAccess.service.js";
 
 /** A doctor may ask for record access only with a live or past (not rejected/cancelled) appointment. */
@@ -79,13 +80,7 @@ export const getPatientRecords = async (req, res) => {
           .status(403)
           .json({ message: "Forbidden: Doctor profile not found." });
       }
-      const accessGrant = await AccessGrant.findOne({
-        doctor: doctor._id,
-        patient: patientId,
-        status: "active",
-        expiresAt: { $gt: new Date() },
-        revokedAt: null,
-      });
+      const accessGrant = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId));
       if (!accessGrant) {
         return res
           .status(403)
@@ -94,8 +89,7 @@ export const getPatientRecords = async (req, res) => {
           });
       }
       const scopedRecords = await MedicalRecord.find({
-        patient: patientId,
-        type: { $in: accessGrant.scope },
+        ...scopedMedicalRecords(patientId, accessGrant.scope, accessGrant.recordIds),
         fileKey: { $exists: true, $ne: "" },
       }).sort({ createdAt: -1 });
       for (const record of scopedRecords) {
@@ -121,63 +115,6 @@ export const getPatientRecords = async (req, res) => {
   } catch (error) {
     logger.error("getPatientRecords failed", {
       patientId: req.params.patientId,
-      userId: req.user?._id,
-      error,
-    });
-    res.status(500).json({ message: clientMessage(error) });
-  }
-};
-
-// @desc    Patient uploads a medical record
-// @route   POST /api/medical-records/upload
-// @access  Private (Patient only)
-export const uploadMedicalRecord = async (req, res) => {
-  try {
-    // Debug-only logs removed from production. Use logger.debug which is
-    // a no-op in production to avoid leaking file metadata and config values.
-    logger.debug("Medical record upload received", {
-      hasFile: !!req.file,
-      cloudinaryName: process.env.CLOUDINARY_CLOUD_NAME ? "(set)" : "(missing)",
-    });
-
-    if (!req.file) {
-      return res.status(400).json({ message: "No file uploaded" });
-    }
-
-    const patient = await Patient.findOne({ user: req.user._id });
-    if (!patient) {
-      return res.status(404).json({ message: "Patient profile not found" });
-    }
-
-    const fileUrl = req.file.path.startsWith("http")
-      ? req.file.path
-      : `${req.protocol}://${req.get("host")}/${req.file.path.replace(/\\/g, "/")}`;
-
-    const newRecord = await MedicalRecord.create({
-      patient: patient._id,
-      fileUrl,
-      originalFilename: documentFilename(req.file.originalname, req.file.mimetype),
-      mimeType: req.file.mimetype,
-      fileSize: req.file.size,
-      recordType: "Uploaded Document",
-      diagnosis: "Uploaded Report",
-    });
-
-    // Log the upload
-    await AuditLog.create({
-      action: "PATIENT_UPLOADED_RECORD",
-      performedBy: req.user._id,
-      targetPatient: patient._id,
-      recordId: newRecord._id,
-      details: "Patient uploaded a medical record",
-    });
-
-    res.status(201).json({
-      message: "File uploaded & saved",
-      record: newRecord,
-    });
-  } catch (error) {
-    logger.error("uploadMedicalRecord failed", {
       userId: req.user?._id,
       error,
     });
@@ -286,71 +223,13 @@ export const requestAccess = async (req, res) => {
 // @route   PUT /api/medical-records/respond-access/:requestId
 // @access  Private (Patient only)
 export const respondToAccessRequest = async (req, res) => {
-  try {
-    const { requestId } = req.params;
-    const { status } = req.body; // 'Approved' or 'Rejected'
-
-    if (!["Approved", "Rejected"].includes(status)) {
-      return res
-        .status(400)
-        .json({ message: "Status must be Approved or Rejected" });
-    }
-
-    const accessRequest = await MedicalRecordAccess.findById(
-      requestId,
-    ).populate({
-      path: "doctor",
-      populate: { path: "user", select: "firstName lastName" },
-    });
-
-    if (!accessRequest) {
-      return res.status(404).json({ message: "Access request not found" });
-    }
-
-    // Ownership check: ensure the logged-in patient owns this access request
-    const patient = await Patient.findOne({ user: req.user._id });
-    if (
-      !patient ||
-      accessRequest.patient.toString() !== patient._id.toString()
-    ) {
-      return res
-        .status(403)
-        .json({
-          message:
-            "Forbidden: You can only respond to your own access requests.",
-        });
-    }
-
-    // Update status
-    accessRequest.status = status;
-    accessRequest.respondedAt = new Date();
-    await accessRequest.save();
-
-    // Notify the doctor
-    await Notification.create({
-      recipient: accessRequest.doctor.user._id,
-      message: `Your request to access patient records has been ${status}.`,
-      type: "RecordAccessResponse",
-      relatedId: accessRequest._id,
-    });
-
-    // Log the action
-    await AuditLog.create({
-      action: `PATIENT_${status.toUpperCase()}_ACCESS`,
-      performedBy: req.user._id,
-      targetPatient: accessRequest.patient,
-      details: `Patient ${status.toLowerCase()} doctor's access request`,
-    });
-
-    res.json({ message: `Access request ${status}`, accessRequest });
-  } catch (error) {
-    logger.error("respondToAccessRequest failed", {
-      userId: req.user?._id,
-      requestId: req.params.requestId,
-      error,
-    });
-    res.status(500).json({ message: clientMessage(error) });
-  }
+  const { status } = req.body;
+  if (!['Approved', 'Rejected'].includes(status)) return res.status(400).json({ message: 'Status must be Approved or Rejected' });
+  // The old route uses the same patient-owned selection and expiry validation.
+  const { respondVaultAccessRequest } = await import('./vaultAccess.controller.js');
+  req.params.id = req.params.requestId;
+  req.body.decision = status === 'Approved' ? 'approve' : 'deny';
+  return respondVaultAccessRequest(req, res);
 };
 
 // @desc    Get all pending access requests for a patient
@@ -390,13 +269,7 @@ export const getApprovedPatientRecords = async (req, res) => {
     }
 
     // Access is governed by the new scoped, expiring AccessGrant model.
-    const accessGrant = await AccessGrant.findOne({
-      doctor: doctor._id,
-      patient: patientId,
-      status: "active",
-      expiresAt: { $gt: new Date() },
-      revokedAt: null,
-    });
+    const accessGrant = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId));
     if (!accessGrant) {
       return res
         .status(403)
@@ -404,8 +277,7 @@ export const getApprovedPatientRecords = async (req, res) => {
     }
 
     const records = await MedicalRecord.find({
-      patient: patientId,
-      type: { $in: accessGrant.scope },
+      ...scopedMedicalRecords(patientId, accessGrant.scope, accessGrant.recordIds),
       fileKey: { $exists: true, $ne: "" },
     }).sort({ createdAt: -1 });
 

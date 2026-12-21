@@ -177,6 +177,7 @@ export const createRekhaPaymentService = ({
       const changed = await bookingModel.updateOne({ _id: booking._id, status: 'pending_payment', capacityReservationState: 'held', expiresAt: { $gt: now() }, paymentOrderReference: String(current._id) }, { $set: {
         status: 'confirmed', isDemoPayment: current.providerEnvironment === 'demo', assignmentState: 'pending', assignmentOfferCount: 0,
         activeAssignmentOffer: null, assignmentNextActionAt: now(), assignmentRequestId,
+        ...(booking.bookingMode === 'instant' ? { instantAssignmentDeadline: new Date(now().getTime() + 9 * 60_000) } : {}),
       } }, { session });
       if (changed.modifiedCount !== 1) throw Object.assign(new Error('Booking confirmation raced with expiry or cancellation.'), { code: 'BOOKING_CONFIRMATION_RACE' });
     } else {

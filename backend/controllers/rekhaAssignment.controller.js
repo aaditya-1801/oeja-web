@@ -11,10 +11,10 @@ import {
   verifyCodeAndCheckIn,
 } from '../services/rekhaVisit.service.js';
 import { rekhaAssignmentOfferService } from '../services/rekhaAssignmentOffer.service.js';
-import { emitRekhaEvent, notifyRekhaChatReady } from '../services/rekhaNotification.service.js';
+import { notifyRekhaMilestone } from '../services/rekhaNotification.service.js';
 import { assertMeetingCodeConfigured } from '../services/rekhaMeetingCode.service.js';
 
-const bookingProjection = 'hospital manualHospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status isDemoPayment helper visitStatus visitStartedAt workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
+const bookingProjection = 'hospital manualHospital department date slotStart slotOffsetMinutes durationCode durationMinutes expectedHours serviceType bookingMode pickupAddress dropAddress preferredTravelMode patientSnapshot status isDemoPayment helper visitStatus visitStartedAt completedAt dropConfirmedAt workerAcceptedAt travelLog tripTimer insurance finalBill hasActiveEmergency shiftCount';
 
 const startInstant = (booking) => {
   if (!Number.isInteger(booking.slotOffsetMinutes)) return null;
@@ -40,7 +40,7 @@ const publicAssignment = (booking) => ({
   preferredTravelMode: booking.preferredTravelMode || '',
   patientSnapshot: booking.patientSnapshot || null,
   status: booking.status,
-  visitStatus: booking.visitStatus || (booking.helper ? 'assigned' : 'unassigned'),
+  visitStatus: booking.tripTimer?.endedAt || booking.completedAt ? 'completed' : booking.visitStatus || (booking.helper ? 'assigned' : 'unassigned'),
   visitStartedAt: booking.visitStartedAt || null,
   workerAcceptedAt: booking.workerAcceptedAt || null,
   travelLog: booking.travelLog || null,
@@ -97,7 +97,7 @@ export const acceptRekhaAssignment = async (req, res) => {
     const booking = await RekhaBooking.findById(req.params.bookingId).select(bookingProjection).populate('hospital', 'name address timeZone gates').lean();
     if (!booking) return res.status(409).json({ message: 'Assignment is no longer available.' });
     const startsAt = startInstant(booking);
-    if (!startsAt || startsAt <= new Date()) return res.status(409).json({ message: 'This visit has already started or its time could not be verified.' });
+    if (!startsAt || (booking.bookingMode !== 'instant' && startsAt <= new Date())) return res.status(409).json({ message: 'This visit has already started or its time could not be verified.' });
     await rekhaAssignmentOfferService.acceptOffer({ offerId: req.body?.offerId, bookingId: booking._id, helperId: req.helper._id, actorUserId: req.user._id, requestId: req.get?.('x-request-id') });
     const assigned = await RekhaBooking.findOne({ _id: booking._id, helper: req.helper._id }).select(bookingProjection).populate('hospital', 'name address timeZone gates').lean();
     if (!assigned) return res.status(409).json({ message: 'Assignment is no longer available.' });
@@ -144,6 +144,8 @@ export const verifyRekhaMeetingCode = async (req, res) => {
   try {
     const result = await verifyCodeAndCheckIn({ bookingId: req.params.bookingId, helperId: req.helper._id, actorUserId: req.user._id, code, requestId: req.get?.('x-request-id') });
     if (!result.verified) return res.status(result.locked ? 429 : 400).json({ message: result.locked ? 'Meeting-code attempts are locked. Contact operations.' : 'The meeting code is incorrect.', attemptsRemaining: result.attemptsRemaining });
+    const booking = await RekhaBooking.findById(req.params.bookingId).select('bookedBy patient helper serviceType patientSnapshot').lean().catch(() => null);
+    if (booking) await notifyRekhaMilestone({ booking, step: 'checked_in', actorUserId: req.user._id });
     return res.json({ visitStatus: result.visitStatus, checkedInAt: result.checkedInAt });
   } catch (error) {
     if (error.code === 'INVALID_VISIT_TRANSITION') return res.status(400).json({ message: error.message });
@@ -166,6 +168,8 @@ export const transitionRekhaVisit = async (req, res) => {
         travelMode: req.body?.travelMode || '',
         vehicleNumber: req.body?.vehicleNumber || '',
         note: req.body?.note || '',
+        dropConfirmed: req.body?.dropConfirmed === true,
+        dropLocation: req.body?.dropLocation || '',
         requestId: req.get?.('x-request-id'),
       });
       return res.json({ visitStatus: updated.visitStatus, booking: publicAssignment(updated) });
@@ -178,11 +182,7 @@ export const transitionRekhaVisit = async (req, res) => {
     const result = await transitionVisit({ bookingId: req.params.bookingId, helperId: req.helper._id, actorUserId: req.user._id, targetStatus, requestId: req.get?.('x-request-id') });
     const booking = await RekhaBooking.findById(req.params.bookingId).select('+meetingCodeVerifiedAt').lean().catch(() => null);
     if (booking) {
-      emitRekhaEvent({
-        bookingId: String(booking._id), userIds: [booking.bookedBy, req.user._id],
-        event: 'rekha:status_update', payload: { bookingId: String(booking._id), step: targetStatus },
-      });
-      if (targetStatus === 'in_progress') await notifyRekhaChatReady(booking);
+      await notifyRekhaMilestone({ booking, step: targetStatus, actorUserId: req.user._id });
     }
     return res.json(result);
   } catch (error) { return failureResponse(res, error); }

@@ -1,7 +1,11 @@
-import { effectiveApprovedServices } from '../services/rekhaServiceAccess.js';
+import { effectiveApprovedServices, helperServiceFilter, presentWorkingHours } from '../services/rekhaServiceAccess.js';
 import Helper from '../models/Helper.js';
 import User from '../models/User.js';
 import logger from '../utils/logger.js';
+import { emitRekhaEvent } from '../services/rekhaNotification.service.js';
+import { getIO } from '../sockets/index.js';
+import { publishChange } from '../sockets/liveChanges.js';
+import { rekhaAssignmentOfferService } from '../services/rekhaAssignmentOffer.service.js';
 
 /**
  * Public worker profile card shown to families before booking.
@@ -19,7 +23,7 @@ export const toPublicWorkerCard = (helper) => ({
   skills: helper.skills || [],
   bio: helper.bio || '',
   approvedServices: effectiveApprovedServices(helper),
-  workingHours: helper.workingHours || { start: '07:00', end: '21:00', daysOfWeek: [0, 1, 2, 3, 4, 5, 6] },
+  workingHours: presentWorkingHours(helper.workingHours),
   isOnline: Boolean(helper.isOnline),
   ratingAvg: helper.ratingAvg || 0,
   ratingCount: helper.ratingCount || 0,
@@ -57,12 +61,12 @@ export const getMyHelperProfile = async (req, res) => {
         languages: helper.languages,
         skills: helper.skills,
         bio: helper.bio,
-        requestedServices: helper.requestedServices,
+        requestedServices: helper.verificationStatus === 'Approved' ? effectiveApprovedServices(helper) : helper.requestedServices,
         approvedServices: helper.verificationStatus === 'Approved' ? effectiveApprovedServices(helper) : [],
         trainingCompleted: helper.trainingCompleted,
         trainingCompletedAt: helper.trainingCompletedAt,
         serviceArea: helper.serviceArea,
-        workingHours: helper.workingHours,
+        workingHours: presentWorkingHours(helper.workingHours),
         isOnline: helper.isOnline,
         ratingAvg: helper.ratingAvg,
         ratingCount: helper.ratingCount,
@@ -80,6 +84,29 @@ export const getMyHelperProfile = async (req, res) => {
   }
 };
 
+const serviceSelectionUpdates = (services) => ({
+  requestedServices: [...new Set(services)],
+  approvedServices: [...new Set(services)],
+  approvedServicesExplicit: true,
+  ...(services.length === 0 ? { isOnline: false } : {}),
+});
+
+const refreshHelperOffers = async (helper) => {
+  if (helper.isOnline) {
+    try {
+      await rekhaAssignmentOfferService.wakeWaitingOffers({ services: effectiveApprovedServices(helper) });
+    } catch (error) {
+      logger.warn('Unable to wake pending Rekha requests; assignment worker will retry', { errorName: error.name });
+    }
+  }
+  emitRekhaEvent({ userIds: [helper.user], event: 'rekha:offers_changed', payload: {}, notifyOps: false });
+  try {
+    await publishChange(getIO(), 'Helper', helper, helper._id, ['approvedServices', 'isOnline']);
+  } catch {
+    // REST and the durable assignment worker remain available without sockets.
+  }
+};
+
 export const updateMyHelperProfile = async (req, res) => {
   try {
     const allowed = [
@@ -94,16 +121,62 @@ export const updateMyHelperProfile = async (req, res) => {
       updates.trainingCompleted = true;
       updates.trainingCompletedAt = new Date();
     }
-    const helper = await Helper.findOneAndUpdate(
-      { user: req.user._id },
-      { $set: updates },
-      { new: true, runValidators: true },
-    ).select('-documents.objectKey +privateAddress');
-    if (!helper) return res.status(404).json({ message: 'Helper profile not found.' });
+    let helper;
+    if (updates.requestedServices !== undefined) {
+      // Older mobile builds submit service choices with their profile form.
+      // Apply the same verified-account service selection semantics atomically.
+      helper = await Helper.findOneAndUpdate(
+        { user: req.user._id, verificationStatus: 'Approved' },
+        { $set: { ...updates, ...serviceSelectionUpdates(updates.requestedServices) }, $inc: { __v: 1 } },
+        { new: true, runValidators: true },
+      ).select('-documents.objectKey +privateAddress');
+      if (!helper) {
+        helper = await Helper.findOneAndUpdate(
+          { user: req.user._id, verificationStatus: { $ne: 'Approved' } },
+          { $set: updates },
+          { new: true, runValidators: true },
+        ).select('-documents.objectKey +privateAddress');
+      }
+    } else {
+      helper = await Helper.findOneAndUpdate(
+        { user: req.user._id },
+        { $set: updates },
+        { new: true, runValidators: true },
+      ).select('-documents.objectKey +privateAddress');
+    }
+    if (!helper) return res.status(404).json({ message: 'Helper profile not found or verification changed.' });
+    if (helper.verificationStatus === 'Approved' && (updates.requestedServices !== undefined || updates.workingHours !== undefined)) {
+      await refreshHelperOffers(helper);
+    }
     return res.json({ helper });
   } catch (error) {
     logger.error('updateMyHelperProfile failed', { userId: req.user?._id, error });
     return res.status(500).json({ message: 'Unable to update Helper profile.' });
+  }
+};
+
+// Once the account is verified, the helper can choose the non-medical services
+// they offer. This writes only their own service list and availability.
+export const updateMyHelperServices = async (req, res) => {
+  try {
+    const services = req.body.services;
+    const updates = serviceSelectionUpdates(services);
+    const helper = await Helper.findOneAndUpdate(
+      { _id: req.helper._id, user: req.user._id, verificationStatus: 'Approved' },
+      { $set: updates, $inc: { __v: 1 } },
+      { new: true, runValidators: true },
+    ).select('user verificationStatus requestedServices approvedServices approvedServicesExplicit isOnline');
+    if (!helper) return res.status(403).json({ message: 'Approved Helper verification is required for this action.' });
+
+    await refreshHelperOffers(helper);
+    return res.json({
+      requestedServices: helper.requestedServices,
+      approvedServices: effectiveApprovedServices(helper),
+      isOnline: helper.isOnline,
+    });
+  } catch (error) {
+    logger.error('updateMyHelperServices failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: 'Unable to update offered services.' });
   }
 };
 
@@ -116,6 +189,9 @@ export const toggleMyHelperAvailability = async (req, res) => {
     if (isOnline && helper.verificationStatus !== 'Approved') {
       return res.status(403).json({ message: 'Complete Admin verification before going online.' });
     }
+    if (isOnline && !effectiveApprovedServices(helper).length) {
+      return res.status(409).json({ message: 'Choose at least one service in your profile before going online.' });
+    }
     if (isOnline && helper.breakUntil && helper.breakUntil > new Date()) {
       return res.status(409).json({
         message: `Mandatory 5-hour rest break active until ${helper.breakUntil.toISOString()}.`,
@@ -127,9 +203,16 @@ export const toggleMyHelperAvailability = async (req, res) => {
       updates.currentLocation = { lat: req.body.lat, lng: req.body.lng, updatedAt: new Date() };
     }
     const filter = { _id: helper._id };
-    if (isOnline) Object.assign(filter, { verificationStatus: 'Approved', $or: [{ breakUntil: null }, { breakUntil: { $lte: new Date() } }] });
+    if (isOnline) Object.assign(filter, {
+      verificationStatus: 'Approved',
+      $and: [
+        { $or: [{ breakUntil: null }, { breakUntil: { $lte: new Date() } }] },
+        { $or: [{ 'approvedServices.0': { $exists: true } }, { approvedServicesExplicit: { $ne: true } }] },
+      ],
+    });
     const updated = await Helper.findOneAndUpdate(filter, { $set: updates, $inc: { __v: 1 } }, { new: true, runValidators: true });
     if (!updated) return res.status(409).json({ message: 'Your availability changed. Refresh and try again.' });
+    await refreshHelperOffers(updated);
     return res.json({ isOnline: updated.isOnline, currentLocation: updated.currentLocation });
   } catch (error) {
     logger.error('toggleMyHelperAvailability failed', { userId: req.user?._id, error });
@@ -161,10 +244,7 @@ export const discoverAvailableRekhaWorkers = async (req, res) => {
       filter.isOnline = true;
     }
     if (serviceType) {
-      filter.$and = [{ $or: [
-        { approvedServices: serviceType },
-        ...(serviceType === 'hospital_visit' ? [{ approvedServicesExplicit: { $ne: true }, $or: [{ approvedServices: { $size: 0 } }, { approvedServices: { $exists: false } }] }] : []),
-      ] }];
+      filter.$and = [helperServiceFilter(serviceType)];
     }
     if (gender && ['Male', 'Female', 'Other'].includes(gender)) filter.gender = gender;
     if (locality) filter.locality = new RegExp(locality.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');

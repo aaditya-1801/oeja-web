@@ -28,6 +28,7 @@ const errorMessage = (error) => process.env.NODE_ENV === 'production' ? 'Interna
 const publicBooking = (booking) => {
   const result = booking?.toObject ? booking.toObject() : { ...booking };
   if (!result.hospital && result.manualHospital) result.hospital = result.manualHospital;
+  if ((result.tripTimer?.endedAt || result.completedAt) && !['service_ended', 'completed', 'closed'].includes(result.visitStatus)) result.visitStatus = 'completed';
   for (const key of [
     'idempotencyKey', 'requestFingerprint', 'reservationLeaseUntil', 'reservedSlotKeys',
     'capacityReservationState', 'reservationFailureCode', 'meetingCode', 'meetingCodeHash',
@@ -154,7 +155,7 @@ export const createRekhaBooking = async (req, res) => {
       patientId: req.body.patientId,
       hospitalId: req.body.hospitalId || null,
       ...(req.body.manualHospital && { manualHospital: req.body.manualHospital }),
-      department: req.body.department || 'General OPD',
+      department: serviceType === 'park_walk' ? 'Park walk' : serviceType === 'report_pickup' ? 'Report collection' : req.body.department || 'General OPD',
       date: req.body.date,
       slotStart: req.body.slotStart,
       offsetMinutes: req.body.offsetMinutes ?? null,
@@ -222,7 +223,7 @@ export const createRekhaBooking = async (req, res) => {
         bookedBy: req.user._id,
         hospital: hospital?._id || null,
         manualHospital: req.body.manualHospital,
-        department: req.body.department || 'General OPD',
+        department: serviceType === 'park_walk' ? 'Park walk' : serviceType === 'report_pickup' ? 'Report collection' : req.body.department || 'General OPD',
         date: req.body.date,
         slotStart: req.body.slotStart,
         slotOffsetMinutes: offsetMinutes,
@@ -380,7 +381,7 @@ const bookerReceipt = (booking) => ({
   priceSnapshot: booking.priceSnapshot,
   isDemoPayment: booking.isDemoPayment === true,
   createdAt: booking.createdAt,
-  visitStatus: ['service_ended', 'completed', 'closed'].includes(booking.visitStatus) ? 'completed' : undefined,
+  visitStatus: ['service_ended', 'completed', 'closed'].includes(booking.visitStatus) || booking.tripTimer?.endedAt || booking.completedAt ? 'completed' : undefined,
   limitedAccess: true,
 });
 
@@ -394,7 +395,9 @@ export const listMyRekhaBookings = async (req, res) => {
       .populate({ path: 'selectedHelper', select: '-documents -privateAddress', populate: { path: 'user', select: 'firstName lastName gender' } })
       .sort({ createdAt: -1 }).lean();
     const tracked = new Set(canTrackPatientIds.map(String));
-    const own = bookings.filter((item) => tracked.has(String(item.patient)) && String(item.bookedBy) === String(req.user._id));
+    const ownPatient = await Patient.findOne({ user: req.user._id }).select('_id').lean();
+    const canChat = (item) => String(item.bookedBy) === String(req.user._id) || (ownPatient && String(item.patient) === String(ownPatient._id));
+    const own = bookings.filter((item) => tracked.has(String(item.patient)) && canChat(item));
     const unread = await Notification.aggregate([
       { $match: { recipient: req.user._id, type: 'RekhaChat', isRead: false, relatedId: { $in: own.map(({ _id }) => _id) } } },
       { $group: { _id: '$relatedId', count: { $sum: 1 } } },
@@ -402,7 +405,8 @@ export const listMyRekhaBookings = async (req, res) => {
     const byBooking = new Map(unread.map(({ _id, count }) => [String(_id), count]));
     res.json({ bookings: bookings.map((item) => !tracked.has(String(item.patient)) ? bookerReceipt(item) : ({
       ...publicBooking(item),
-      chatMode: String(item.bookedBy) === String(req.user._id) ? rekhaChatMode(item) : 'waiting',
+      chatAccess: Boolean(canChat(item)),
+      chatMode: canChat(item) ? rekhaChatMode(item) : 'waiting',
       chatUnreadCount: byBooking.get(String(item._id)) || 0,
     })) });
   } catch (error) { logger.error('listMyRekhaBookings failed', { userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
@@ -420,9 +424,12 @@ export const getMyRekhaBooking = async (req, res) => {
       .lean();
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
     if (!canTrackPatientIds.map(String).includes(String(booking.patient))) return res.json({ booking: bookerReceipt(booking) });
+    const ownPatient = await Patient.findOne({ user: req.user._id }).select('_id').lean();
+    const canChat = String(booking.bookedBy) === String(req.user._id) || (ownPatient && String(booking.patient) === String(ownPatient._id));
     res.json({ booking: {
       ...publicBooking(booking),
-      chatMode: String(booking.bookedBy) === String(req.user._id) ? rekhaChatMode(booking) : 'waiting',
+      chatAccess: Boolean(canChat),
+      chatMode: canChat ? rekhaChatMode(booking) : 'waiting',
     } });
   } catch (error) { logger.error('getMyRekhaBooking failed', { bookingId: req.params.bookingId, userId: req.user?._id, error }); res.status(500).json({ message: errorMessage(error) }); }
 };

@@ -64,22 +64,26 @@ const failure = (status, message) => Object.assign(new Error(message), { status 
 const objectId = (value) => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
 const activeVisit = ['met_patient', 'in_progress', 'at_hospital', 'in_queue', 'test_done', 'leaving'];
 const endedVisit = ['service_ended', 'completed', 'closed'];
+const hasEnded = (booking) => endedVisit.includes(booking.visitStatus) || Boolean(booking.tripTimer?.endedAt || booking.completedAt);
 const hasStarted = (booking) => Boolean(
-  booking.visitStartedAt && (booking.meetingCodeVerifiedAt || endedVisit.includes(booking.visitStatus) || booking.status === 'cancelled')
+  (booking.visitStartedAt || booking.tripTimer?.startedAt) && (booking.meetingCodeVerifiedAt || hasEnded(booking) || booking.status === 'cancelled')
 );
 export const rekhaChatMode = (booking) => {
   if (!hasStarted(booking)) return 'waiting';
-  return booking.helper && booking.status === 'confirmed' && activeVisit.includes(booking.visitStatus) ? 'active' : 'read_only';
+  return booking.helper && booking.status === 'confirmed' && !hasEnded(booking) && activeVisit.includes(booking.visitStatus) ? 'active' : 'read_only';
 };
 
-// Timeline and support retain their existing family access. The conversation has its own participant policy.
+// Tracking permission alone does not grant conversation access. The booker,
+// actual recipient and current assigned helper are conversation participants.
+const patientChatUsers = (booking) => [...new Set([booking.bookedBy, booking.patient?.user].filter(Boolean).map(String))];
+const canManagePayments = (booking, user) => user.role === 'Admin' || (user.role === 'Patient' && String(booking.bookedBy) === String(user._id));
 export const assertConversation = async ({ bookingId, user, session }) => {
   if (!objectId(bookingId)) throw failure(404, 'Booking not found.');
   const booking = await RekhaBooking.findById(bookingId).session(session || null)
-    .select('+meetingCodeVerifiedAt').populate({ path: 'helper', select: 'user' }).lean();
+    .select('+meetingCodeVerifiedAt').populate({ path: 'helper', select: 'user' }).populate({ path: 'patient', select: 'user' }).lean();
   if (!booking) throw failure(404, 'Booking not found.');
   const id = String(user._id);
-  if (user.role === 'Admin' || (user.role === 'Patient' && String(booking.bookedBy) === id)
+  if (user.role === 'Admin' || (user.role === 'Patient' && patientChatUsers(booking).includes(id))
       || (user.role === 'Helper' && String(booking.helper?.user) === id)) {
     return booking;
   }
@@ -99,12 +103,16 @@ const publicMessage = (message, booking) => {
 const notificationsFor = (booking, user) => ({ recipient: user._id, type: 'RekhaChat', relatedId: booking._id });
 const safeText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
+// Existing notifications use the message ID for the primary recipient. A
+// second participant gets a stable, distinct notification ID.
+const extraNotificationId = (messageId, userId) => digest(`rekha-chat:${messageId}:${userId}`).slice(0, 24);
+const notificationIds = (messageIds, userId) => messageIds.flatMap((id) => [String(id), extraNotificationId(id, userId)]);
 
 export const listBookingChatMessages = async ({ bookingId, user, before }) => {
   const booking = await assertConversation({ bookingId, user });
   const mode = rekhaChatMode(booking);
   if (mode === 'waiting' && user.role !== 'Admin') {
-    return { mode, visitStatus: booking.visitStatus, messages: [], unreadCount: 0, unreadMessageIds: [], pendingQrCount: 0, nextCursor: null };
+    return { mode, serviceType: booking.serviceType, visitStatus: booking.visitStatus, canManagePayments: canManagePayments(booking, user), messages: [], unreadCount: 0, unreadMessageIds: [], pendingQrCount: 0, nextCursor: null };
   }
   const query = { booking: booking._id };
   if (before !== undefined) {
@@ -123,11 +131,13 @@ export const listBookingChatMessages = async ({ bookingId, user, before }) => {
   ]);
   const batch = records.slice(0, 50);
   const unread = await Notification.find({
-    ...notificationsFor(booking, user), isRead: false, _id: { $in: batch.map((record) => record._id) },
+    ...notificationsFor(booking, user), isRead: false, _id: { $in: notificationIds(batch.map((record) => record._id), user._id) },
   }).select('_id').lean();
+  const unreadNotificationIds = new Set(unread.map(({ _id }) => String(_id)));
   return {
-    mode, visitStatus: booking.visitStatus, unreadCount, pendingQrCount,
-    unreadMessageIds: unread.map(({ _id }) => String(_id)),
+    mode, serviceType: booking.serviceType, visitStatus: booking.visitStatus, unreadCount, pendingQrCount,
+    canManagePayments: canManagePayments(booking, user),
+    unreadMessageIds: batch.filter((message) => notificationIds([message._id], user._id).some((id) => unreadNotificationIds.has(id))).map((message) => String(message._id)),
     messages: batch.reverse().map((message) => publicMessage(message, booking)),
     nextCursor: records.length > 50 ? String(batch[0]._id) : null,
   };
@@ -139,15 +149,15 @@ export const markBookingChatRead = async ({ bookingId, user, messageIds }) => {
     throw failure(400, 'Select up to 50 valid messages.');
   }
   await Notification.updateMany({
-    ...notificationsFor(booking, user), _id: { $in: messageIds }, isRead: false,
+    ...notificationsFor(booking, user), _id: { $in: notificationIds(messageIds, user._id) }, isRead: false,
   }, { $set: { isRead: true } });
 };
 
-const publish = (booking, event, message, recipient) => {
+const publish = (booking, event, message, recipients = []) => {
   const bookingId = String(booking._id);
   // Chat payloads are fetched over HTTP after a fresh participant check.
-  emitRekhaEvent({ userIds: [booking.bookedBy, booking.helper?.user], event, payload: { bookingId } });
-  if (recipient) emitRekhaEvent({ userIds: [recipient], event: 'notification', payload: {}, notifyOps: false });
+  emitRekhaEvent({ userIds: [...patientChatUsers(booking), booking.helper?.user], event, payload: { bookingId } });
+  if (recipients.length) emitRekhaEvent({ userIds: recipients, event: 'notification', payload: {}, notifyOps: false });
   return publicMessage(message, booking);
 };
 
@@ -252,17 +262,19 @@ export const sendBookingChatMessage = async ({
       messageType, text: body, attachmentKey, attachmentName, attachmentMimeType, requestFingerprint,
       ...(resolvedQr ? { qrPayment: { ...resolvedQr, imageKey } } : {}),
     }], { session });
-    const recipient = user.role === 'Helper' ? booking.bookedBy : booking.helper?.user;
-    if (recipient && String(recipient) !== String(user._id)) {
-      await Notification.create([{
-        _id: created._id, recipient, relatedId: booking._id, type: 'RekhaChat',
+    const primary = user.role === 'Helper' ? booking.bookedBy : booking.helper?.user;
+    const recipients = [...new Set([primary, ...patientChatUsers(booking)].filter(Boolean).map(String))].filter((id) => id !== String(user._id));
+    if (recipients.length) {
+      await Notification.create(recipients.map((recipient, index) => ({
+        _id: index === 0 ? created._id : extraNotificationId(created._id, recipient),
+        recipient, relatedId: booking._id, type: 'RekhaChat',
         message: resolvedQr ? 'New Rekha payment request' : 'New Rekha booking message',
-      }], { session });
+      })), { session });
     }
-    return { booking, message: created.toObject(), recipient };
+    return { booking, message: created.toObject(), recipients };
   });
   return result.booking
-    ? publish(result.booking, 'rekha:chat_message', result.message, result.recipient)
+    ? publish(result.booking, 'rekha:chat_message', result.message, result.recipients)
     : publicMessage(result.message, preflight);
 };
 
@@ -272,7 +284,7 @@ export const respondToQrPaymentRequest = async ({
   const preflight = await assertConversation({ bookingId, user });
   if (!objectId(messageId)) throw failure(404, 'Payment request not found.');
   const attaching = action === 'attach_receipt';
-  if (attaching ? user.role !== 'Helper' : !['Patient', 'Admin'].includes(user.role)) {
+  if (attaching ? user.role !== 'Helper' : !canManagePayments(preflight, user)) {
     throw failure(403, 'You cannot perform this payment request action.');
   }
   if (attaching && !receipt) throw failure(400, 'Choose a receipt file.');
@@ -284,6 +296,7 @@ export const respondToQrPaymentRequest = async ({
   const receiptKey = attaching ? await storeAttachment(receipt, preflight._id, messageId) : undefined;
   const result = await mongoose.connection.transaction(async (session) => {
     const booking = await lockActiveBooking({ bookingId, user }, session);
+    if (!attaching && !canManagePayments(booking, user)) throw failure(403, 'You cannot perform this payment request action.');
     const message = await RekhaChatMessage.findOne(selector).session(session);
     if (!message?.qrPayment) throw failure(404, 'Payment request not found.');
     if (attaching) {

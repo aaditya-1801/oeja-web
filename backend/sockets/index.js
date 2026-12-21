@@ -58,6 +58,7 @@ export const initSocket = (server) => {
 
   io.on('connection', (socket) => {
     joinLiveRooms(socket);
+    if (socket.authenticatedUserId) socket.join(socket.authenticatedUserId);
     logger.info('Socket connected', { socketId: socket.id, authenticated: !!socket.authenticatedUserId });
 
     // Only a patient browsing appointments needs these invalidations.

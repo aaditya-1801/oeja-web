@@ -77,6 +77,15 @@ export const createRekhaBookingSchema = Joi.object({
   } else if (!booking.hospitalId && (booking.serviceType === 'hospital_visit' || (booking.duration !== 'hourly' && booking.expectedHours == null))) {
     return helpers.message({ custom: 'Choose a hospital or enter its name and address.' });
   }
+  if (booking.serviceType === 'report_pickup') {
+    if (!booking.hospitalId && !booking.manualHospital) return helpers.message({ custom: 'Choose the hospital or lab where reports will be collected.' });
+    if (!booking.dropAddress?.text) return helpers.message({ custom: 'Enter the report delivery address.' });
+  }
+  if (booking.serviceType === 'park_walk') {
+    if (!booking.pickupAddress?.text) return helpers.message({ custom: 'Enter the park or meeting address.' });
+    if (booking.hospitalId) return helpers.message({ custom: 'Choose a park or meeting address for the walk.' });
+  }
+  if (booking.serviceType !== 'hospital_visit' && booking.duration !== 'hourly') return helpers.message({ custom: 'This service is booked by the hour.' });
   return booking;
 });
 

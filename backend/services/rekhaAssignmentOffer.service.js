@@ -1,6 +1,6 @@
 import { isRekhaDemoPaymentEnabled } from './rekhaDemoConfig.js';
-import { emitRekhaEvent } from './rekhaNotification.service.js';
-import { canServeRekhaService } from './rekhaServiceAccess.js';
+import { emitRekhaEvent, notifyRekhaMilestone } from './rekhaNotification.service.js';
+import { canServeRekhaService, usesWorkingHoursLimit } from './rekhaServiceAccess.js';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import Helper from '../models/Helper.js';
@@ -27,6 +27,14 @@ const bookingStartInstant = (booking) => {
   const [year, month, day] = booking.date.split('-').map(Number);
   const [hour, minute] = booking.slotStart.split(':').map(Number);
   return new Date(Date.UTC(year, month - 1, day, hour, minute) - booking.slotOffsetMinutes * 60_000);
+};
+
+const assignmentDeadline = (booking) => {
+  if (booking.bookingMode === 'instant') {
+    const deadline = new Date(booking.instantAssignmentDeadline || booking.expiresAt || 0);
+    return Number.isFinite(deadline.getTime()) ? deadline : null;
+  }
+  return bookingStartInstant(booking);
 };
 
 export const createRekhaAssignmentOfferService = ({
@@ -60,7 +68,7 @@ export const createRekhaAssignmentOfferService = ({
   });
   const workingAt = (helper, booking) => {
     const hours = helper.workingHours;
-    if (!hours) return true;
+    if (!usesWorkingHoursLimit(hours)) return true;
     const { start: shiftStart = '07:00', end: shiftEnd = '21:00', daysOfWeek = [0, 1, 2, 3, 4, 5, 6] } = hours;
     const day = new Date(booking.date + 'T00:00:00Z').getUTCDay();
     const minutes = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
@@ -77,23 +85,24 @@ export const createRekhaAssignmentOfferService = ({
   const activeVisits = (helperIds, session) => bookingModel.find({
     helper: { $in: helperIds }, status: 'confirmed',
     visitStatus: { $nin: ['service_ended', 'completed', 'closed'] },
-  }).select('helper date slotStart slotOffsetMinutes durationMinutes visitStatus').session(session || null).lean();
+  }).select('helper date slotStart slotOffsetMinutes durationMinutes visitStatus bookingMode workerAcceptedAt').session(session || null).lean();
   const freeFor = (helper, booking, visits, at) => {
-    const start = bookingStartInstant(booking)?.getTime();
+    const scheduledStart = bookingStartInstant(booking)?.getTime();
+    const start = booking.bookingMode === 'instant' ? Math.max(scheduledStart, at.getTime()) : scheduledStart;
     if ((booking.isDemoPayment && !isRekhaDemoPaymentEnabled()) || !Number.isFinite(start) || !Number.isFinite(booking.durationMinutes) || booking.durationMinutes <= 0
-      || start <= at.getTime() || !workingAt(helper, booking)
+      || !(assignmentDeadline(booking) > at) || !workingAt(helper, booking)
       || !canServeRekhaService(helper, booking.serviceType)) return false;
     const end = start + booking.durationMinutes * 60000;
     return !visits.some((visit) => {
       if (!sameId(visit.helper, helper._id)) return false;
       if (visit.visitStatus !== 'assigned') return true;
-      const otherStart = bookingStartInstant(visit)?.getTime();
+      const otherStart = visit.bookingMode === 'instant' && visit.workerAcceptedAt ? new Date(visit.workerAcceptedAt).getTime() : bookingStartInstant(visit)?.getTime();
       return !Number.isFinite(otherStart) || (otherStart < end && otherStart + visit.durationMinutes * 60000 > start);
     });
   };
   const activeHelperIds = async (excludedIds, booking, session, at) => {
     const helpers = await helperModel.find({ ...dutyFilter(at), _id: { $nin: excludedIds } })
-      .select('_id user approvedServices approvedServicesExplicit workingHours').sort({ createdAt: 1, _id: 1 }).session(session).lean();
+      .select('_id user verificationStatus requestedServices approvedServices approvedServicesExplicit workingHours').sort({ createdAt: 1, _id: 1 }).session(session).lean();
     if (!helpers.length) return [];
     const activeUsers = await userModel.find({
       _id: { $in: helpers.map(({ user }) => user) }, role: 'Helper', status: 'Approved', isActive: { $ne: false },
@@ -116,7 +125,7 @@ export const createRekhaAssignmentOfferService = ({
   const queueForRetry = async (booking, session, at) => bookingModel.updateOne({
     _id: booking._id, status: 'confirmed', capacityReservationState: 'held', helper: null,
     assignmentState: 'pending', activeAssignmentOffer: null,
-  }, { $set: { assignmentNextActionAt: new Date(Math.min(bookingStartInstant(booking)?.getTime() || Infinity, at.getTime() + NO_HELPER_RETRY_MS)) } }, { session });
+  }, { $set: { assignmentNextActionAt: new Date(Math.min(assignmentDeadline(booking)?.getTime() || Infinity, at.getTime() + NO_HELPER_RETRY_MS)) } }, { session });
 
   const exhaustBooking = async ({ booking, payment, session, requestId, at }) => {
     const changed = await bookingModel.updateOne({
@@ -166,7 +175,7 @@ export const createRekhaAssignmentOfferService = ({
     }
 
     const previousOffers = await offerModel.find({ booking: booking._id }).select('helper eligibleHelpers declinedHelpers sequence state').session(session).lean();
-    const start = bookingStartInstant(booking);
+    const start = assignmentDeadline(booking);
     if (previousOffers.length >= MAX_REKHA_ASSIGNMENT_OFFERS || !start || start <= at) {
       return exhaustBooking({ booking, payment, session, requestId, at });
     }
@@ -262,7 +271,7 @@ export const createRekhaAssignmentOfferService = ({
       const helper = await assertHelperEligible(helperId, session, acceptedAt);
       const payment = await capturedPaymentFor(booking._id, session);
       if (!payment) throw assignmentConflict('The booking has no authoritative captured payment.');
-      const startsAt = bookingStartInstant(booking);
+      const startsAt = assignmentDeadline(booking);
       if (!startsAt || startsAt <= acceptedAt) throw assignmentConflict('This visit has already started or its time could not be verified.');
       const offer = await offerModel.findOne({
         _id: booking.activeAssignmentOffer, booking: booking._id, ...forHelper(helperId),
@@ -285,12 +294,12 @@ export const createRekhaAssignmentOfferService = ({
         _id: booking._id, helper: helperId, status: 'confirmed', assignmentState: 'offered', activeAssignmentOffer: offer._id,
       }, { $set: { assignmentState: 'assigned', workerAcceptedAt: acceptedAt, activeAssignmentOffer: null, assignmentNextActionAt: null } }, { session });
       if (assigned.modifiedCount !== 1) throw assignmentConflict('Booking assignment state could not be finalized.');
-      return { alreadyAssigned: false, offerId: offer._id, eligibleHelpers: recipients(offer), bookedBy: booking.bookedBy };
+      return { alreadyAssigned: false, offerId: offer._id, eligibleHelpers: recipients(offer), bookedBy: booking.bookedBy, patient: booking.patient, serviceType: booking.serviceType };
     });
     await notifyOffersChanged(result.eligibleHelpers);
-    if (result.bookedBy) emitRekhaEvent({
-      bookingId: String(bookingId), userIds: [result.bookedBy], event: 'rekha:status_update',
-      payload: { bookingId: String(bookingId), step: 'assigned' },
+    if (result.bookedBy) await notifyRekhaMilestone({
+      booking: { _id: bookingId, bookedBy: result.bookedBy, patient: result.patient, serviceType: result.serviceType },
+      step: 'assigned', actorUserId,
     });
     return result;
   };
@@ -333,7 +342,7 @@ export const createRekhaAssignmentOfferService = ({
 
   const listActiveOffers = async ({ helperId, at = now(), limit = 50 }) => {
     const helper = await helperModel.findOne({ _id: helperId, ...dutyFilter(at) })
-      .select('approvedServices approvedServicesExplicit workingHours').lean();
+      .select('_id verificationStatus requestedServices approvedServices approvedServicesExplicit workingHours').lean();
     if (!helper) return [];
     // An eligible Helper who comes online mid-window can join the same broadcast.
     const offers = await offerModel.find({
@@ -343,7 +352,7 @@ export const createRekhaAssignmentOfferService = ({
     })
       .sort({ offeredAt: 1 }).limit(limit).populate({
         path: 'booking',
-        select: 'hospital manualHospital.name manualHospital.address.city manualHospital.address.state department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState serviceType bookingMode isDemoPayment activeAssignmentOffer helper',
+        select: 'hospital manualHospital.name manualHospital.address.city manualHospital.address.state department date slotStart slotOffsetMinutes durationCode durationMinutes status capacityReservationState assignmentState serviceType bookingMode isDemoPayment instantAssignmentDeadline expiresAt activeAssignmentOffer helper',
         populate: { path: 'hospital', select: 'name address timeZone gates' },
       }).lean();
     if (!offers.length) return [];
@@ -385,6 +394,18 @@ export const createRekhaAssignmentOfferService = ({
     }));
   };
 
+  const wakeWaitingOffers = async ({ services, at = now() }) => {
+    if (!services?.length) return;
+    await bookingModel.updateMany({
+      status: 'confirmed', capacityReservationState: 'held', helper: null,
+      assignmentState: 'pending', activeAssignmentOffer: null,
+      ...(services.includes('hospital_visit')
+        ? { $or: [{ serviceType: { $in: services } }, { serviceType: { $exists: false } }] }
+        : { serviceType: { $in: services } }),
+      assignmentNextActionAt: { $gt: at },
+    }, { $set: { assignmentNextActionAt: at } });
+  };
+
   const processDueOffers = async ({ at = now(), limit = 100 } = {}) => {
     await readiness();
     const candidates = await bookingModel.find({
@@ -411,7 +432,7 @@ export const createRekhaAssignmentOfferService = ({
     return advanced;
   };
 
-  return { acceptOffer, advanceBooking, declineOffer, listActiveOffers, processDueOffers };
+  return { acceptOffer, advanceBooking, declineOffer, listActiveOffers, processDueOffers, wakeWaitingOffers };
 };
 
 export const rekhaAssignmentOfferService = createRekhaAssignmentOfferService();

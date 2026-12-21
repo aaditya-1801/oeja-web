@@ -38,9 +38,15 @@ export const helperProfileUpdateSchema = Joi.object({
     linkedHospitals: Joi.array().items(Joi.string().hex().length(24)).max(20),
   }),
   workingHours: Joi.object({
+    restrictRequests: Joi.boolean(),
     start: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/),
     end: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/),
     daysOfWeek: Joi.array().items(Joi.number().integer().min(0).max(6)).max(7),
+  }).custom((hours, helpers) => {
+    if (hours.restrictRequests === true && (!hours.start || !hours.end || hours.start === hours.end || !hours.daysOfWeek?.length)) {
+      return helpers.message({ custom: 'Choose valid working hours and at least one day.' });
+    }
+    return hours;
   }),
   welfare: Joi.object({
     eShramId: Joi.string().trim().max(64).allow(''),
@@ -48,6 +54,10 @@ export const helperProfileUpdateSchema = Joi.object({
     stateRolloutNote: Joi.string().trim().max(200).allow(''),
   }),
 }).min(1);
+
+export const helperServicesUpdateSchema = Joi.object({
+  services: Joi.array().items(Joi.string().valid(...REKHA_SERVICE_TYPES)).unique().required(),
+});
 
 export const helperRejectionSchema = Joi.object({
   reason: Joi.string().trim().min(1).max(500).required(),
