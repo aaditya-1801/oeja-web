@@ -6,7 +6,7 @@ import Notification from '../models/Notification.js';
 import { sendRealTimeNotification } from '../sockets/notification.socket.js';
 import { sendEmailNotification } from '../services/email.service.js';
 import { sendSms } from '../services/sms.service.js';
-import { createZoomMeeting, getZoomHostLink, hasZoomMeeting, zoomConfigured } from '../services/zoom.service.js';
+import { createZoomMeeting, getZoomHostLink, zoomEndPermissionMissing, hasZoomMeeting, zoomConfigured } from '../services/zoom.service.js';
 import logger from '../utils/logger.js';
 import { notifyBookingSlots } from '../sockets/index.js';
 import { appointmentSlotStart, bookingDates, dayStartUtc, dayEndUtc, overlapsAppointment, slotMinutes, slotsForDate } from '../utils/appointmentSlots.js';
@@ -48,6 +48,7 @@ export const bookAppointment = async (req, res) => {
     const { timeSlot, testName, durationMinutes = 5, expectedFee } = req.body;
     const mode = req.body.mode || 'Offline';
     const demo = req.body.demoPayment;
+    if (testName === 'AskDoc consultation') return res.status(400).json({ message: 'Please use AskDoc for instant consultations.' });
     if (mode === 'Online' && !demo && !zoomConfigured()) {
       return res.status(503).json({ code: 'ZOOM_UNAVAILABLE', message: 'Online booking is temporarily unavailable. Please try again later.' });
     }
@@ -146,7 +147,7 @@ export const getPatientAppointments = async (req, res) => {
       .populate({
         path: 'doctor',
         // FIX: Added all the new fields so the frontend can see the hospital details!
-        select: 'specialization designation hospitalName clinicName clinicAddress workingLocation consultationFee',
+        select: 'specialization designation qualifications hospitalName clinicName clinicAddress workingLocation consultationFee',
         populate: {
           path:   'user',
           select: 'firstName lastName email phone',
@@ -213,7 +214,8 @@ export const updateAppointmentStatus = async (req, res) => {
       return res.status(409).json({ message: 'This appointment can no longer be accepted.' });
     }
     const selector = { _id: appointment._id, doctor: doctor._id, status: appointment.status };
-    const update = { status };
+    const approval = status === 'Accepted' && appointment.status === 'Scheduled' && appointment.testName !== 'AskDoc consultation';
+    const update = { status, ...(approval && { approvalDueAt: new Date() }) };
     if (provision) {
       const startTime = appointmentSlotStart(appointment.date, appointment.timeSlot);
       if (!startTime) return res.status(409).json({ message: 'This appointment has an invalid time slot.' });
@@ -227,7 +229,7 @@ export const updateAppointmentStatus = async (req, res) => {
       if (!claim.matchedCount) return res.status(409).json({ message: 'The video meeting is already being prepared. Refresh shortly.' });
       lease = { _id: appointment._id, zoomProvisioningUntil: holdUntil };
       selector.zoomProvisioningUntil = holdUntil;
-      const meeting = await createZoomMeeting({ startTime, durationMinutes: appointment.durationMinutes ?? slotMinutes(doctor) });
+      const meeting = await createZoomMeeting({ startTime, durationMinutes: 5 });
       Object.assign(update, { meetingId: meeting.meetingId, meetingLink: meeting.joinUrl, password: meeting.password, provider: meeting.provider });
     }
     const saved = await Appointment.updateOne(selector, { $set: update, $unset: { zoomProvisioningUntil: '' } });
@@ -236,7 +238,11 @@ export const updateAppointmentStatus = async (req, res) => {
     appointment.set(update);
     notifyBookingSlots(doctor._id);
 
-    const message = `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.` +
+    if (status === 'Accepted' && !approval && appointment.testName !== 'AskDoc consultation') return response();
+    const visit = appointment.mode === 'Online' ? 'online consultation' : 'clinic visit';
+    const message = approval
+      ? 'Your doctor approved your ' + visit + ' for ' + appointment.date.toISOString().slice(0, 10) + ' at ' + appointment.timeSlot + ' IST. Open My Appointments for details.'
+      : `Your appointment for ${appointment.testName || 'Consultation'} has been marked as ${status}.` +
       (status === 'Accepted' && appointment.mode === 'Online' ? ' Open your appointment in Oeja to join Zoom.' : '');
     const patient = appointment.patient?.user;
     const notify = async (recipient, text) => {
@@ -245,7 +251,7 @@ export const updateAppointmentStatus = async (req, res) => {
     };
     const results = await Promise.allSettled([
       patient?._id && notify(patient._id, message),
-      patient?.email && sendEmailNotification(patient.email, 'Appointment Status Update - OejaSwasthSetu', message),
+      !approval && patient?.email && sendEmailNotification(patient.email, 'Appointment Status Update - OejaSwasthSetu', message),
       patient?.phone && sendSms(patient.phone, message),
       status === 'Accepted' && notify(req.user._id, 'Your appointment was accepted. Open your schedule for details.'),
     ]);
@@ -275,10 +281,21 @@ export const getAppointmentHostLink = async (req, res) => {
       return res.status(409).json({ message: 'A confirmed Zoom meeting is required for this appointment.' });
     }
     const url = await getZoomHostLink(appointment.meetingId);
-    if (!await Appointment.exists({ ...filter, status: 'Accepted', meetingId: appointment.meetingId })) {
+    const active = { ...filter, status: 'Accepted', meetingId: appointment.meetingId };
+    if (appointment.testName !== 'AskDoc consultation') {
+      // Arm the durable timer before handing the host a URL. Reopening cannot extend a running call.
+      const now = new Date();
+      await Appointment.updateOne({ ...active, zoomEndsAt: null, zoomCheckAt: null, zoomEndedAt: null }, {
+        $set: { zoomCheckAt: now, zoomWatchUntil: new Date(now.getTime() + 2 * 3600_000) },
+      }, { timestamps: false });
+      active.zoomEndedAt = null;
+      active.$or = [{ zoomEndsAt: null }, { zoomEndsAt: { $gt: now } }];
+    }
+    if (!await Appointment.exists(active)) {
       return res.status(409).json({ message: 'The appointment changed. Refresh and try again.' });
     }
-    return res.json({ url });
+    const manualEnd = appointment.testName !== 'AskDoc consultation' && zoomEndPermissionMissing();
+    return res.json(manualEnd ? { url, manualEnd } : { url });
   } catch (error) {
     if (error.code === 'ZOOM_UNAVAILABLE') return res.status(503).json({ code: error.code, message: error.message });
     logger.error('getAppointmentHostLink failed', { errorName: error.name });

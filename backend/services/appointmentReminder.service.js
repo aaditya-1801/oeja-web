@@ -56,6 +56,7 @@ export const sendDueAppointmentReminders = async (now = new Date(), graceMs = 2 
   let sent = 0;
   for (const appointment of candidates) {
     const askDoc = appointment.testName === 'AskDoc consultation';
+    if (!askDoc && appointment.status === 'Scheduled') continue;
     const start = askDoc ? appointment.date : appointmentSlotStart(appointment.date, appointment.timeSlot);
     if (!start || start <= now) continue;
     const untilStart = start - now;

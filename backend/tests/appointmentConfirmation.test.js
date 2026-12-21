@@ -30,6 +30,13 @@ test('clinic checkout accepts cash and sends only a clearly labeled simulated re
     assert.ok(mail.text.includes(text));
   }
   assert.doesNotMatch(mail.text, /zoom/i);
+  assert.match(mail.html, /awaiting doctor approval/);
+  const accepted = confirmationMail({ ...clinic, status: 'Accepted',
+    doctor: { ...clinic.doctor, clinicName: '<b>clinic</b>' } }, true);
+  assert.match(accepted.html, /&lt;b&gt;clinic/);
+  assert.match(accepted.text, /doctor has approved/);
+  assert.doesNotMatch(accepted.html, /awaiting doctor approval|zoom/i);
+  assert.notEqual(accepted.messageId, mail.messageId);
 });
 
 test('Gmail retries preserve the stored meeting and include only the participant link', async t => {
@@ -123,7 +130,7 @@ test('verified capture queues one receipt and provisions the selected time once 
   assert.equal(res.body.appointment.meetingLink, link);
   assert.equal(res.body.appointment.startUrl, undefined);
   assert.equal(calls[0].start_time, '2035-01-14T04:00:00.000Z');
-  assert.equal(calls[0].duration, 10);
+  assert.equal(calls[0].duration, 5);
   await verifyPayment(req, res);
   assert.equal(queued, 1);
   assert.equal(calls.length, 1);

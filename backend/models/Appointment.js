@@ -33,6 +33,13 @@ const appointmentSchema = new mongoose.Schema({
   consultationFee: { type: Number }, // Price at booking for scheduled appointments and AskDoc
   durationMinutes: { type: Number, enum: [5, 10, 15] },
   paymentVerified: { type: Boolean, default: false },
+  zoomWatchUntil: { type: Date, select: false },
+  zoomCheckAt: { type: Date, select: false },
+  zoomEndsAt: Date,
+  zoomEndedAt: Date,
+  approvalDueAt: { type: Date, select: false },
+  approvalSentAt: { type: Date, select: false },
+  approvalAttempts: { type: Number, select: false },
   confirmationDueAt: { type: Date, select: false },
   confirmationSentAt: { type: Date, select: false },
   confirmationAttempts: { type: Number, select: false },
@@ -62,6 +69,8 @@ appointmentSchema.index(
   { unique: true, partialFilterExpression: { status: { $in: ['Scheduled', 'Accepted'] } } }
 );
 
+appointmentSchema.index({ zoomCheckAt: 1 }, { sparse: true });
+appointmentSchema.index({ approvalDueAt: 1 }, { sparse: true });
 appointmentSchema.index({ confirmationDueAt: 1 }, { sparse: true });
 
 export default mongoose.model('Appointment', appointmentSchema);

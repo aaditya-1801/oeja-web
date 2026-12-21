@@ -10,6 +10,7 @@ export function isConsultationAmount(value) {
 export function appointmentPricing(doctor, slotMinutes, mode) {
   const baseFee = mode === 'Offline' ? doctor.clinicConsultationFee ?? doctor.consultationFee : doctor.consultationFee;
   if (!isConsultationAmount(baseFee)) return [];
+  if (mode === 'Online') return slotMinutes >= 5 ? [{ durationMinutes: 5, baseFee, additionalFee: 0, totalFee: baseFee }] : [];
   const addOns = [0, doctor.appointmentExtra5Fee, doctor.appointmentExtra10Fee];
   return appointmentDurations.flatMap((durationMinutes, index) => {
     const additionalFee = addOns[index];

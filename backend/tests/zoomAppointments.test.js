@@ -94,7 +94,7 @@ test('Zoom appointments share a server-side provider and respect visit access', 
     assert.equal(create.url, 'https://api.zoom.us/v2/users/zoom-host%40example.test/meetings');
     assert.deepEqual(JSON.parse(create.data), {
       topic: 'Oeja SwasthSetu video consultation', type: 2, start_time: '2029-02-21T03:30:00.000Z',
-      duration: 45, timezone: 'UTC',
+      duration: 5, timezone: 'UTC',
       settings: { waiting_room: true, join_before_host: false, participant_video: true, host_video: true, auto_recording: 'none', use_pmi: false },
     });
   });
@@ -143,6 +143,11 @@ test('Zoom appointments share a server-side provider and respect visit access', 
     ctx.mock.method(Doctor, 'findOne', () => query({ _id: owning ? doctor._id : 'other-doctor' }));
     ctx.mock.method(Appointment, 'findOne', async ({ doctor: owner }) => owner === doctor._id ? item : null);
     ctx.mock.method(Appointment, 'exists', async () => true);
+    ctx.mock.method(Appointment, 'updateOne', async (filter, update) => {
+      assert.equal(filter.zoomEndsAt, null);
+      assert.ok(update.$set.zoomCheckAt instanceof Date);
+      return { matchedCount: 1 };
+    });
     const outsider = response();
     const calls = providerCalls.length;
     await getAppointmentHostLink(request(), outsider);

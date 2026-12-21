@@ -7,14 +7,15 @@ const domains = {
   Helper: 'helpers', Hospital: 'capacity', PricingConfig: 'capacity', PricingConfigState: 'capacity',
   RekhaSlotInventory: 'capacity', RekhaBooking: 'rekha', RekhaAssignmentOffer: 'rekha',
   RekhaPayment: 'rekha', RekhaShift: 'rekha', VisitStep: 'rekha', RekhaChatMessage: 'rekha',
-  RekhaComplaint: 'rekha', RekhaOperationsAlert: 'rekha', RekhaEmergencyIncident: 'rekha',
+  RekhaInsuranceClaim: 'rekha', RekhaComplaint: 'rekha', RekhaOperationsAlert: 'rekha', RekhaEmergencyIncident: 'rekha',
   RekhaRating: 'rekha', RekhaWorkerPayout: 'rekha', Refund: 'scan', RefundOperation: 'rekha',
   Volunteer: 'emergency', EmergencyRequest: 'emergency',
-  Patient: 'family', PatientFamilyAccess: 'family', PatientFamilyInvite: 'family',
+  FamilySubscription: 'family', Patient: 'family', PatientFamilyAccess: 'family', PatientFamilyInvite: 'family',
   MedicalRecord: 'records', MedicalRecordAccess: 'records', AccessGrant: 'records',
   ShareLink: 'records', Prescription: 'records', Consent: 'records',
   Notification: 'notifications', User: 'account', Partner: 'partner', PharmacyStock: 'partner', PharmacyOrder: 'partner',
   LabBooking: 'partner', LabReport: 'records', Payment: 'appointments', ScanCase: 'scan', ScanItem: 'scan',
+  ScanConfig: 'scan', ScanConsentPolicy: 'scan', PriceItem: 'scan',
   ScanOpsTask: 'scan', ScanComplaint: 'scan', RadiologyReport: 'scan', AiRun: 'scan', AiResult: 'scan',
 };
 
@@ -53,7 +54,7 @@ export async function publishChange(io, model, row, id, changed) {
   const broadcast = () => {
     if (rooms.size) io.to([...rooms]).emit('app:changed', topic);
   };
-  if (topic === 'capacity') {
+  if (topic === 'capacity' || ['ScanConfig', 'ScanConsentPolicy', 'PriceItem'].includes(model)) {
     role('Patient');
     role('Admin');
     return broadcast();
@@ -81,6 +82,8 @@ export async function publishChange(io, model, row, id, changed) {
   } else if (topic === 'notifications') {
     users(row.recipient);
   } else if (topic === 'appointments' || topic === 'askdoc') {
+    if (model === 'Appointment' && changed?.length &&
+      changed.every(k => /^(zoomCheckAt|zoomWatchUntil|confirmation(DueAt|SentAt|Attempts)|approval(DueAt|SentAt|Attempts))$/.test(k))) return;
     // Reservations and immediate visits also change the public AskDoc directory.
     if (topic === 'askdoc' || row.instant) notifyDirectory(io);
     users(row.guestUser);

@@ -38,7 +38,7 @@ export const createPrescription = async (req, res) => {
       });
     }
 
-    if (['Pending', 'Cancelled', 'Rejected'].includes(appointment.status)) {
+    if (['Pending', 'Scheduled', 'Cancelled', 'Rejected'].includes(appointment.status)) {
       return res.status(400).json({
         message: 'Cannot prescribe for a pending, cancelled or rejected appointment',
       });

@@ -32,6 +32,10 @@ const unavailable = () => Object.assign(new Error('Zoom video is unavailable. Pl
 let token;
 let tokenRequest;
 
+export function zoomEndPermissionMissing() {
+  return token?.canEnd === false;
+}
+
 async function getAccessToken() {
   if (!zoomConfigured()) throw unavailable();
   if (token?.expiresAt > Date.now() + 60_000) return token.value;
@@ -43,7 +47,9 @@ async function getAccessToken() {
       timeout: 10_000,
     }).then(({ data }) => {
       if (typeof data?.access_token !== 'string' || !data.access_token) throw unavailable();
-      token = { value: data.access_token, expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000 };
+      const canEnd = data.scope ? data.scope.split(/\s+/).some(scope =>
+        /^(meeting:update:status|meeting:write)(:admin)?$/.test(scope)) : undefined;
+      token = { value: data.access_token, canEnd, expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000 };
       return token.value;
     }).finally(() => { tokenRequest = undefined; });
   }
@@ -86,9 +92,22 @@ export async function createZoomMeeting({ startTime = new Date(), durationMinute
   return { meetingId, joinUrl: response.join_url, password: response.password || '', provider: 'zoom' };
 }
 
-export async function getZoomHostLink(meetingId) {
+async function getMeeting(meetingId) {
   if (!/^\d+$/.test(meetingId)) throw unavailable();
-  const response = await zoomRequest('get meeting host link', 'GET', `/meetings/${meetingId}`);
+  return zoomRequest('get meeting', 'GET', '/meetings/' + meetingId);
+}
+
+export async function getZoomHostLink(meetingId) {
+  const response = await getMeeting(meetingId);
   if (!isZoomUrl(response?.start_url)) throw unavailable();
   return response.start_url;
+}
+
+export async function zoomMeetingStarted(meetingId) {
+  return (await getMeeting(meetingId))?.status === 'started';
+}
+
+export async function endZoomMeeting(meetingId) {
+  if (!/^\d+$/.test(meetingId)) throw unavailable();
+  await zoomRequest('end meeting', 'PUT', '/meetings/' + meetingId + '/status', { action: 'end' });
 }

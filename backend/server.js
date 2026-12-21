@@ -15,6 +15,7 @@ import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
 import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
 import { startVaultLifecycleWorker } from './services/vaultPlan.service.js';
+import { startZoomLimitWorker } from './services/zoomLimit.service.js';
 import { startAppointmentConfirmationWorker } from './services/appointmentConfirmation.service.js';
 import { startVolunteerPushWorker } from './services/volunteerPush.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
@@ -65,6 +66,7 @@ await initializeAuthDatabase();
 startPrivateObjectCleanupWorker();
 startRekhaBookingExpiryWorker();
 startAppointmentReminderWorker();
+const zoomLimitTimer = startZoomLimitWorker();
 const confirmationTimer = startAppointmentConfirmationWorker();
 startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
@@ -247,6 +249,7 @@ httpServer.listen(PORT, () => {
 const gracefulShutdown = (signal) => {
   logger.info(`Server stopping`, { signal, port: PORT });
   void stopLiveUpdates();
+  clearInterval(zoomLimitTimer);
   clearInterval(confirmationTimer);
   volunteerPushWorker.stop();
   httpServer.close(() => {

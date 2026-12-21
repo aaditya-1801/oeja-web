@@ -52,7 +52,9 @@ export const bookAppointmentSchema = Joi.object({
     }),
 
   mode: Joi.string().valid('Online', 'Offline').default('Offline'),
-  durationMinutes: Joi.number().valid(...appointmentDurations),
+  durationMinutes: Joi.when('mode', {
+    is: 'Online', then: Joi.number().valid(5), otherwise: Joi.number().valid(...appointmentDurations),
+  }),
   expectedFee: Joi.number()
     .custom((value, helpers) => isConsultationAmount(value) ? value : helpers.error('number.precision', { limit: 2 }))
     .when('durationMinutes', { is: Joi.exist(), then: Joi.required() }),
