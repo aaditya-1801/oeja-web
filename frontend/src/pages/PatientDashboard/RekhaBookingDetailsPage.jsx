@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -19,6 +20,7 @@ import {
   chooseRekhaShiftReplacement,
   completeRekhaShiftHandover,
   createRekhaComplaint,
+  completeRekhaDemoPayment,
   createRekhaPaymentOrder,
   discoverRekhaWorkers,
   getRekhaBooking,
@@ -32,6 +34,31 @@ import {
   triggerRekhaEmergency,
   verifyRekhaPayment,
 } from '../../services/rekha.service';
+
+function DemoPaymentSuccess({ amountPaise, onDismiss }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (element.showModal) element.showModal();
+    else element.setAttribute('open', '');
+    return () => element.close?.();
+  }, []);
+
+  return (
+    <dialog ref={dialog} aria-labelledby="demo-success-title" onCancel={onDismiss}
+      className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-white p-7 text-center text-slate-900 shadow-xl backdrop:bg-slate-950/50">
+      <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md">
+        <CheckCircle2 aria-hidden="true" size={34} />
+      </div>
+      <h2 id="demo-success-title" className="text-xl font-bold">Demo payment successful</h2>
+      <p className="mt-2 text-sm text-slate-600">{money(amountPaise)} simulated. No money was charged.</p>
+      <p className="text-sm text-slate-600">Your Rekha booking is confirmed.</p>
+      <button type="button" onClick={onDismiss} className="mt-6 w-full rounded-xl bg-blue-700 px-5 py-3 font-bold text-white">
+        View booking
+      </button>
+    </dialog>
+  );
+}
 
 const money = (amountPaise) => Number.isSafeInteger(amountPaise) ? `₹${(amountPaise / 100).toFixed(2)}` : 'Unavailable';
 const keyForBooking = (bookingId) => `oeja-rekha-payment-idempotency:${bookingId}`;
@@ -84,6 +111,9 @@ export default function RekhaBookingDetailsPage() {
   const [meetingCodeInfo, setMeetingCodeInfo] = useState(null);
   const [meetingCodeError, setMeetingCodeError] = useState('');
   const mounted = useRef(true);
+  const [demoMethod, setDemoMethod] = useState('');
+  const [demoSuccess, setDemoSuccess] = useState(null);
+  const demoMode = paymentStatus?.demoPaymentAvailable === true;
   const latestPayment = paymentStatus?.payments?.[0];
 
   const refreshStatus = useCallback(async () => {
@@ -140,6 +170,7 @@ export default function RekhaBookingDetailsPage() {
       .catch((reqErr) => { if (mounted.current) setMeetingCodeError(reqErr.response?.status === 404 ? 'The meeting code is not available for this booking.' : 'Could not load the meeting code. Retry shortly.'); });
   }, [bookingId, booking?.status, booking?.helper, booking?.visitStatus]);
 
+  const liveRevision = useLiveRevision('rekha family');
   useEffect(() => {
     mounted.current = true;
     Promise.allSettled([refreshBooking(), refreshStatus()]).then((results) => {
@@ -151,7 +182,7 @@ export default function RekhaBookingDetailsPage() {
       refreshLiveExtras();
     }).finally(() => { if (mounted.current) setLoading(false); });
     return () => { mounted.current = false; };
-  }, [refreshBooking, refreshStatus, refreshLiveExtras]);
+  }, [refreshBooking, refreshStatus, refreshLiveExtras, liveRevision]);
 
   useEffect(() => {
     if (booking?.status !== 'confirmed' || typeof discoverRekhaWorkers !== 'function') return;
@@ -179,8 +210,45 @@ export default function RekhaBookingDetailsPage() {
     } finally { if (mounted.current) setBusy(false); }
   };
 
+  useEffect(() => {
+    if (!paymentStatus?.demoPaid || booking?.status !== 'confirmed' || booking.helper) return;
+    const interval = setInterval(() => {
+      if (!document.hidden) void refreshBooking().catch(() => {});
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [booking?.status, booking?.helper, paymentStatus?.demoPaid, refreshBooking]);
+
+  const payDemo = async () => {
+    if (!demoMode || !demoMethod || busy || !canPay || latestPayment?.captureState === 'captured') return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await completeRekhaDemoPayment(bookingId, getOrCreateOrderKey(bookingId), demoMethod)
+        .catch(async () => ({ data: await refreshStatus() }));
+      if (!mounted.current) return;
+      setPaymentStatus(data);
+      const amountPaise = booking.priceSnapshot.totalAmountPaise;
+      const captured = data.payments?.some(payment => payment.captureState === 'captured'
+        && payment.amountPaise === amountPaise && payment.capturedAmountPaise === amountPaise
+        && (payment.refundedAmountPaise ?? 0) < amountPaise);
+      if (data.demoPaid && data.bookingStatus === 'confirmed' && captured) {
+        setDemoSuccess({ bookingId, amountPaise });
+      } else {
+        setNotice('Your booking was not confirmed. Check its status before trying again.');
+      }
+      await refreshBooking().catch(() => {
+        if (mounted.current) setError('Could not refresh booking details. Please reload this page.');
+      });
+    } catch {
+      if (mounted.current) setError('Could not verify demo checkout. Check the booking status. No money was charged.');
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
+
   const startCheckout = async () => {
-    if (busy || !booking?._id || booking.status !== 'pending_payment' || !booking.priceSnapshot || latestPayment?.captureState === 'captured' || latestPayment?.captureState === 'authorized' || latestPayment?.state === 'reconciliation_required' || latestPayment?.state === 'order_pending') return;
+    if (demoMode || busy || !booking?._id || booking.status !== 'pending_payment' || !booking.priceSnapshot || latestPayment?.captureState === 'captured' || latestPayment?.captureState === 'authorized' || latestPayment?.state === 'reconciliation_required' || latestPayment?.state === 'order_pending') return;
     setBusy(true); setError(''); setNotice('');
     try {
       const orderResponse = await createRekhaPaymentOrder(bookingId, getOrCreateOrderKey(bookingId));
@@ -324,6 +392,9 @@ export default function RekhaBookingDetailsPage() {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
+      {demoSuccess && demoSuccess.bookingId === bookingId && (
+        <DemoPaymentSuccess amountPaise={demoSuccess.amountPaise} onDismiss={() => setDemoSuccess(null)} />
+      )}
       <Sidebar />
       <main className="mx-auto w-full max-w-5xl space-y-6 p-6 md:p-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -426,15 +497,39 @@ export default function RekhaBookingDetailsPage() {
               )}
 
               {paymentStatus?.bookingStatus === 'confirmed' || booking.status === 'confirmed' ? (
-                <div role="status" className="rounded-xl bg-emerald-50 p-4 font-semibold text-emerald-900">Payment and booking are confirmed by the server.</div>
+                <div role="status" className="rounded-xl bg-emerald-50 p-4 font-semibold text-emerald-900">
+                  {paymentStatus?.demoPaid || booking.isDemoPayment
+                    ? 'Demo payment successful. No money was charged.'
+                    : 'Payment and booking are confirmed by the server.'}
+                  {booking.status === 'confirmed' && !booking.helper && (
+                    <p className="mt-1 text-sm font-normal">{booking.assignmentState === 'offered'
+                      ? 'Your request is available to eligible online Rekha helpers.'
+                      : 'Looking for an available Rekha helper.'}</p>
+                  )}
+                </div>
               ) : null}
 
-              {canPay && paymentStatus && latestPayment?.captureState !== 'captured' && !paymentIsUncertain && (
+              {demoMode && canPay && latestPayment?.captureState !== 'captured' && (
+                <fieldset disabled={busy} className="space-y-3 rounded-xl border border-blue-200 p-4">
+                  <legend className="px-1 font-bold">Razorpay demo checkout</legend>
+                  <p className="text-sm text-slate-600">No money will be charged. After confirmation, this visit will be offered to available, approved Rekha helpers.</p>
+                  {[['upi', 'UPI'], ['card', 'Credit or debit card'], ['netbanking', 'Net banking']].map(([id, label]) => (
+                    <label key={id} className="flex items-center gap-2">
+                      <input type="radio" name="demoMethod" value={id} checked={demoMethod === id} onChange={() => setDemoMethod(id)} />
+                      {label}
+                    </label>
+                  ))}
+                  <button type="button" disabled={!demoMethod} onClick={payDemo} className="w-full rounded-xl bg-blue-700 px-5 py-3 font-bold text-white disabled:opacity-50">
+                    {busy ? 'Confirming...' : 'Pay ' + money(snapshot.totalAmountPaise) + ' in demo'}
+                  </button>
+                </fieldset>
+              )}
+              {!demoMode && canPay && paymentStatus && latestPayment?.captureState !== 'captured' && !paymentIsUncertain && (
                 <button type="button" onClick={startCheckout} disabled={busy} className="w-full rounded-xl bg-blue-700 px-5 py-3 font-bold text-white disabled:opacity-50">
                   {busy ? 'Checking payment…' : latestPayment?.state === 'failed' ? 'Retry payment with same order' : 'Pay securely'}
                 </button>
               )}
-              {paymentIsUncertain && booking.status === 'pending_payment' && (
+              {!demoMode && paymentIsUncertain && booking.status === 'pending_payment' && (
                 <button type="button" onClick={checkStatusUntilSettled} disabled={busy} className="rounded-xl border border-blue-200 px-4 py-2 font-semibold text-blue-800 disabled:opacity-50">
                   {busy ? 'Checking…' : 'Check payment status'}
                 </button>

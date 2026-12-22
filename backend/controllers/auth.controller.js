@@ -1,9 +1,9 @@
+import { notifyRegistration, registrationStatus, reviewPendingMessage, reviewRejectedMessage } from '../services/registrationReview.service.js';
 import User from '../models/User.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
-import Volunteer from '../models/Volunteer.js';
 import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
 import { validatePartnerRegistration } from '../validations/partner.validation.js';
@@ -21,6 +21,7 @@ const clientMessage = (err) =>
 export const registerUser = async (req, res) => {
   try {
     const { firstName, lastName, email, password, role, phone, ...roleData } = req.body;
+    if (role !== 'Patient') return res.status(400).json({ message: 'Register as a Patient or use the dedicated Rekha Helper registration.' });
     const normalizedEmail = email ? email.toLowerCase().trim() : '';
 
     const userExists = await User.findOne({ email: normalizedEmail });
@@ -40,20 +41,12 @@ export const registerUser = async (req, res) => {
       await Patient.create({
         user: user._id,
         dateOfBirth: roleData.dateOfBirth,
+        address: roleData.address,
         gender: roleData.gender,
       });
     }
 
-    if (role === 'Volunteer') {
-      await Volunteer.create({
-        user: user._id,
-        contact: {
-          phone: phone || '',
-          email,
-        },
-        skillTags: Array.isArray(roleData.skillTags) ? roleData.skillTags : [],
-      });
-    }
+
 
     res.status(201).json({
       _id: user._id,
@@ -90,15 +83,12 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail });
 
     if (user && (await user.matchPassword(password))) {
+      if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
+      const status = await registrationStatus(user);
+      if (status === 'Rejected') return res.status(403).json({ code: 'APPLICATION_REJECTED', message: reviewRejectedMessage });
+      if (status !== 'Approved') return res.status(403).json({ code: 'APPLICATION_PENDING', message: reviewPendingMessage });
       if (STAFF_ROLES.has(user.role)) {
         return res.status(403).json({ code: 'STAFF_2FA_REQUIRED', message: 'Use /api/auth/phone/staff/login to complete two-factor authentication' });
-      }
-      if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
-      if (user.status === 'Rejected') {
-        return res.status(403).json({ message: 'Account rejected. Contact support.' });
-      }
-      if (user.status === 'Pending') {
-        return res.status(403).json({ message: 'Account pending approval.' });
       }
       res.json({
         _id: user._id,
@@ -159,12 +149,6 @@ export const registerDoctor = async (req, res) => {
       formData.experienceYears = parsed;
     }
 
-    if (formData.consultationFee !== undefined && formData.consultationFee !== '') {
-      const parsed = parseFloat(formData.consultationFee);
-      if (isNaN(parsed)) return res.status(400).json({ message: 'Consultation fee must be a valid number' });
-      formData.consultationFee = parsed;
-    }
-
     const { error, value } = doctorRegistrationValidation(formData);
 
     if (error) {
@@ -174,7 +158,7 @@ export const registerDoctor = async (req, res) => {
 
     const {
       firstName, lastName, email, password, phone, specialization, medicalRegistrationNumber, qualifications,
-      experienceYears, clinicName, clinicAddress, consultationFee, availability
+      experienceYears, clinicName, clinicAddress, clinicConsultationFee, onlineConsultationFee, availability
     } = value;
 
     const userExists = await User.findOne({ email });
@@ -200,7 +184,14 @@ export const registerDoctor = async (req, res) => {
     if (!user) return res.status(400).json({ message: 'Invalid user data' });
 
     const doctor = await Doctor.create({
-      user: user._id, specialization, medicalRegistrationNumber, qualifications, experienceYears, clinicName, clinicAddress, consultationFee,
+      user: user._id, specialization, medicalRegistrationNumber, qualifications, experienceYears, clinicName, clinicAddress,
+      consultationFee: onlineConsultationFee ?? clinicConsultationFee,
+      ...(value.consultationMode === 'Both' && formData.clinicConsultationFee !== undefined && { clinicConsultationFee }),
+      consultationModes: value.consultationMode === 'Both' ? ['Online', 'Offline'] : [value.consultationMode],
+      ...(value.consultationMode !== 'Online' && {
+        clinicLatitude: value.clinicLatitude,
+        clinicLongitude: value.clinicLongitude,
+      }),
       availability: availability || generateDefaultAvailability(),
       registrationDocuments: {
         medicalLicense:       { url: medicalLicenseUrl,    uploadedAt: new Date() },
@@ -215,8 +206,9 @@ export const registerDoctor = async (req, res) => {
       return res.status(400).json({ message: 'Failed to create doctor profile' });
     }
 
+    void notifyRegistration(user, 'Pending');
     res.status(201).json({
-      message: 'Doctor registration submitted successfully.',
+      message: reviewPendingMessage,
       _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, requiresStaffLogin: true,
     });
   } catch (error) {

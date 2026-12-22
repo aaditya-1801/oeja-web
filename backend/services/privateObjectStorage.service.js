@@ -7,6 +7,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createRekhaLocalPrivateStorage, isLocalPrivateDocumentKey } from './rekhaLocalPrivateStorage.service.js';
 
 const readUrlTtlSeconds = (env) => {
   const configuredTtl = Number(env.REKHA_KYC_URL_TTL_SECONDS || 120);
@@ -20,6 +21,7 @@ export const createPrivateObjectStorage = ({
   clientFactory = (region) => new S3Client({ region }),
   signUrl = getSignedUrl,
   now = Date.now,
+  localStorage = createRekhaLocalPrivateStorage({ env }),
 } = {}) => {
   let cachedClient;
   let cachedRegion;
@@ -91,6 +93,7 @@ export const createPrivateObjectStorage = ({
   };
 
   const storePrivateDocument = async ({ key, buffer, contentType }) => {
+    if (isLocalPrivateDocumentKey(key)) return localStorage.store({ key, buffer, contentType });
     const { bucket, region } = getStorageConfig();
     const client = getClient(region);
     await ensurePrivateBucket(client, bucket);
@@ -105,6 +108,7 @@ export const createPrivateObjectStorage = ({
   };
 
   const createPrivateDocumentReadUrl = async (key) => {
+    if (isLocalPrivateDocumentKey(key)) return localStorage.readUrl(key, readUrlTtlSeconds(env));
     const { bucket, region } = getStorageConfig();
     const client = getClient(region);
     await ensurePrivateBucket(client, bucket);
@@ -122,6 +126,7 @@ export const createPrivateObjectStorage = ({
   };
 
   const deletePrivateDocument = async (key) => {
+    if (isLocalPrivateDocumentKey(key)) return localStorage.remove(key);
     const { bucket, region } = getStorageConfig();
     const client = getClient(region);
     await ensurePrivateBucket(client, bucket);

@@ -28,7 +28,7 @@ import {
   triggerRekhaEmergency,
   updateRekhaEmergencyIncident,
 } from '../services/rekhaEmergency.service.js';
-import { getCurrentPricingConfig, getEffectiveHourlyConfig } from '../services/rekhaPricing.service.js';
+import { getCurrentPricingConfig, getEffectiveHourlyConfig, getWorkerVisitEarnings } from '../services/rekhaPricing.service.js';
 import { recordVisitStepDirect } from '../services/visitStep.service.js';
 import { ingestBufferToVault } from '../services/vaultIngest.service.js';
 import logger from '../utils/logger.js';
@@ -509,39 +509,65 @@ export const updateAdminInsuranceClaim = async (req, res) => {
 };
 
 // ── Worker Earnings & Payout Settlement Ledger (Blueprint Slide 4, 7, 11) ───
+const completedWorkerBookings = (helperId) => ({
+  helper: helperId,
+  $or: [
+    { visitStatus: { $in: ['service_ended', 'completed', 'closed'] } },
+    { status: 'confirmed', completedAt: { $type: 'date' } },
+    { status: 'confirmed', 'tripTimer.endedAt': { $type: 'date' } },
+  ],
+});
+
+const sumVisitEarnings = (visits) => visits.reduce((totals, visit) => ({
+  completedTripsCount: totals.completedTripsCount + 1,
+  totalGrossPaise: totals.totalGrossPaise + visit.workerGrossPaise,
+  totalPlatformFeePaise: totals.totalPlatformFeePaise + visit.platformFeePaise,
+  totalNetEarnedPaise: totals.totalNetEarnedPaise + visit.workerNetPaise,
+}), { completedTripsCount: 0, totalGrossPaise: 0, totalPlatformFeePaise: 0, totalNetEarnedPaise: 0 });
+
 export const getMyHelperEarnings = async (req, res) => {
   try {
     const helper = await Helper.findOne({ user: req.user._id }).lean();
     if (!helper) return res.status(404).json({ message: 'Helper profile not found.' });
     const [completedBookings, payouts, currentConfig] = await Promise.all([
-      RekhaBooking.find({ helper: helper._id, visitStatus: { $in: ['service_ended', 'completed', 'closed'] } })
-        .select('date slotStart expectedHours durationMinutes finalBill priceSnapshot completedAt')
-        .sort({ completedAt: -1 })
-        .limit(100)
+      RekhaBooking.find(completedWorkerBookings(helper._id))
+        .select('date slotStart serviceType isDemoPayment finalBill priceSnapshot completedAt tripTimer.endedAt')
+        .sort({ completedAt: -1, _id: -1 })
         .lean(),
-      RekhaWorkerPayout.find({ helper: helper._id }).sort({ createdAt: -1 }).limit(24).lean(),
+      RekhaWorkerPayout.find({ helper: helper._id }).sort({ createdAt: -1 }).lean(),
       getCurrentPricingConfig().catch(() => null),
     ]);
     const hc = getEffectiveHourlyConfig(currentConfig);
-    const totalGrossPaise = completedBookings.reduce((sum, b) => sum + (b.finalBill?.workerGrossPaise || b.priceSnapshot?.totalAmountPaise || 0), 0);
-    const totalPlatformFeePaise = completedBookings.reduce((sum, b) => sum + (b.finalBill?.platformFeePaise || Math.round(((b.priceSnapshot?.totalAmountPaise || 0) * hc.platformFeeBps) / 10000)), 0);
-    const totalPaidOutPaise = payouts.filter((p) => p.status === 'paid').reduce((sum, p) => sum + p.netPayoutPaise, 0);
+    const visits = completedBookings.map(booking => ({
+      id: booking._id,
+      serviceType: booking.serviceType || 'hospital_visit',
+      date: booking.date,
+      slotStart: booking.slotStart,
+      completedAt: booking.completedAt || booking.tripTimer?.endedAt || booking.finalBill?.computedAt,
+      isDemoPayment: booking.isDemoPayment === true,
+      ...getWorkerVisitEarnings(booking, currentConfig),
+    }));
+    const real = sumVisitEarnings(visits.filter(visit => !visit.isDemoPayment));
+    const demoSummary = sumVisitEarnings(visits.filter(visit => visit.isDemoPayment));
+    const totalPaidOutPaise = payouts.filter(p => p.status === 'paid').reduce((sum, p) => sum + p.netPayoutPaise, 0);
+    const penaltiesDeductedPaise = payouts.reduce((sum, p) => sum + (p.penaltiesDeductedPaise || 0), 0);
     const penaltyBalancePaise = helper.penaltyBalancePaise || 0;
-    const pendingNetPaise = Math.max(0, totalGrossPaise - totalPlatformFeePaise - penaltyBalancePaise - totalPaidOutPaise);
+    const pendingNetPaise = Math.max(0, real.totalNetEarnedPaise - penaltyBalancePaise - penaltiesDeductedPaise - totalPaidOutPaise);
 
     return res.json({
       summary: {
+        ...real,
         payoutCycleDays: hc.payoutCycleDays,
         platformFeeBps: hc.platformFeeBps,
-        completedTripsCount: completedBookings.length,
-        totalGrossPaise,
-        totalPlatformFeePaise,
         penaltyBalancePaise,
+        penaltiesDeductedPaise,
         totalPaidOutPaise,
         pendingNetPaise,
-        workerOutOfPocketPaise: 0, // Blueprint invariant: Worker pays ₹0, ever!
+        workerOutOfPocketPaise: 0,
       },
-      payouts,
+      demoSummary,
+      visits: visits.slice(0, 100),
+      payouts: payouts.slice(0, 24),
     });
   } catch (error) { return sendErr(res, error, 'Unable to load worker earnings.'); }
 };
@@ -572,15 +598,16 @@ export const createAdminWorkerPayout = async (req, res) => {
     const existingPaidBookingIds = (await RekhaWorkerPayout.find({ helper: helper._id }).select('bookingIds').lean())
       .flatMap((p) => p.bookingIds.map((id) => id.toString()));
     const bookings = await RekhaBooking.find({
-      helper: helper._id,
-      visitStatus: { $in: ['service_ended', 'completed', 'closed'] },
+      ...completedWorkerBookings(helper._id),
+      isDemoPayment: { $ne: true },
       _id: { $nin: existingPaidBookingIds },
     }).select('_id finalBill priceSnapshot').lean();
 
-    const grossEarningsPaise = bookings.reduce((sum, b) => sum + (b.finalBill?.workerGrossPaise || b.priceSnapshot?.totalAmountPaise || 0), 0);
-    const platformFeePaise = bookings.reduce((sum, b) => sum + (b.finalBill?.platformFeePaise || Math.round(((b.priceSnapshot?.totalAmountPaise || 0) * hc.platformFeeBps) / 10000)), 0);
-    const penaltiesDeductedPaise = Math.min(Math.max(0, grossEarningsPaise - platformFeePaise), helper.penaltyBalancePaise || 0);
-    const netPayoutPaise = Math.max(0, grossEarningsPaise - platformFeePaise - penaltiesDeductedPaise);
+    const totals = sumVisitEarnings(bookings.map(booking => getWorkerVisitEarnings(booking, currentConfig)));
+    const grossEarningsPaise = totals.totalGrossPaise;
+    const platformFeePaise = totals.totalPlatformFeePaise;
+    const penaltiesDeductedPaise = Math.min(totals.totalNetEarnedPaise, helper.penaltyBalancePaise || 0);
+    const netPayoutPaise = Math.max(0, totals.totalNetEarnedPaise - penaltiesDeductedPaise);
 
     const payout = await RekhaWorkerPayout.create({
       helper: helper._id,

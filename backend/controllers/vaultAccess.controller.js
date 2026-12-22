@@ -2,7 +2,13 @@ import mongoose from "mongoose";
 import Patient from "../models/Patient.js";
 import Doctor from "../models/Doctor.js";
 import MedicalRecord from "../models/MedicalRecord.js";
+import Appointment from "../models/Appointment.js";
+import Prescription from "../models/Prescription.js";
+import { ACCESS_ELIGIBLE_APPOINTMENT_STATUSES } from "./medicalRecord.controller.js";
+import { sendStoredMedicalDocument } from "../utils/recordDocument.js";
 import AccessGrant from "../models/AccessGrant.js";
+import MedicalRecordAccess from "../models/MedicalRecordAccess.js";
+import { activeGrantFilter, requestedHoursFor, hasDocumentSelection, scopedMedicalRecords, recordTypeFor, MAX_ACCESS_HOURS } from "../utils/vaultAccessScope.js";
 import AuditLog from "../models/AuditLog.js";
 import Notification from "../models/Notification.js";
 import storage from "../adapters/storage/index.js";
@@ -10,20 +16,12 @@ import logger from "../utils/logger.js";
 import { VAULT_RECORD_TYPES, VAULT_SIGNED_URL_TTL_SECONDS } from "../constants/vault.js";
 import { recordVaultAudit } from "../utils/vaultFileSecurity.js";
 
-const activeGrantFilter = (doctor, patient) => ({
-  doctor,
-  patient,
-  status: "active",
-  expiresAt: { $gt: new Date() },
-  revokedAt: null,
-});
-
 const getDoctor = (userId) => Doctor.findOne({ user: userId });
 const getPatient = (userId) => Patient.findOne({ user: userId });
 
 export const createVaultAccessRequest = async (req, res) => {
   try {
-    const { patientId, scope, days, reason = "" } = req.body;
+    const { patientId, scope, hours, days, reason = "" } = req.body;
     if (!mongoose.isValidObjectId(patientId)) {
       return res.status(400).json({ message: "Valid patientId is required." });
     }
@@ -36,15 +34,9 @@ export const createVaultAccessRequest = async (req, res) => {
         .status(400)
         .json({ message: "Choose one or more valid record types in scope." });
     }
-    const requestedDays = Number(days);
-    if (
-      !Number.isInteger(requestedDays) ||
-      requestedDays < 1 ||
-      requestedDays > 365
-    ) {
-      return res
-        .status(400)
-        .json({ message: "days must be between 1 and 365." });
+    const requestedHours = hours === undefined ? Number(days) * 24 : Number(hours);
+    if (!Number.isInteger(requestedHours) || requestedHours < 1 || requestedHours > MAX_ACCESS_HOURS) {
+      return res.status(400).json({ message: "Enter a valid access duration in hours." });
     }
     const cleanReason = String(reason || "").trim().slice(0, 500);
 
@@ -58,6 +50,9 @@ export const createVaultAccessRequest = async (req, res) => {
     if (!patient) {
       return res.status(404).json({ message: "Patient not found." });
     }
+
+    const appointment = await Appointment.exists({ doctor: doctor._id, patient: patient._id, status: { $in: ACCESS_ELIGIBLE_APPOINTMENT_STATUSES } });
+    if (!appointment) return res.status(403).json({ message: "Vault access can only be requested for a patient with an eligible consultation." });
 
     const existing = await AccessGrant.findOne({
       doctor: doctor._id,
@@ -82,7 +77,7 @@ export const createVaultAccessRequest = async (req, res) => {
       doctor: doctor._id,
       patient: patient._id,
       scope: [...new Set(scope)],
-      requestedDays,
+      requestedHours,
       reason: cleanReason,
       status: "pending",
     });
@@ -99,11 +94,11 @@ export const createVaultAccessRequest = async (req, res) => {
       req,
       action: "VAULT_ACCESS_REQUESTED",
       targetPatient: patient._id,
-      details: `Doctor requested ${grant.scope.join(", ")} for ${requestedDays} days.`,
+      details: `Doctor requested ${grant.scope.join(", ")} for ${requestedHours} hours.`,
       metadata: {
         grantId: grant._id,
         scope: grant.scope,
-        requestedDays,
+        requestedHours,
         hasReason: Boolean(cleanReason),
       },
     });
@@ -122,142 +117,129 @@ export const createVaultAccessRequest = async (req, res) => {
   }
 };
 
+async function shareableRecords(patient) {
+  const [records, prescriptions] = await Promise.all([
+    MedicalRecord.find({ patient: patient._id }).select('_id title originalFilename type recordType diagnosis condition createdAt').sort({ createdAt: -1 }).lean(),
+    Prescription.find({ patient: { $in: [patient._id, ...(patient.user ? [patient.user] : [])] } }).select('_id diagnosis createdAt').sort({ createdAt: -1 }).lean(),
+  ]);
+  return [
+    ...records.map((r) => ({ _id: r._id, kind: 'record', type: recordTypeFor(r), title: r.title || r.originalFilename || r.diagnosis || r.condition || r.recordType, createdAt: r.createdAt })).filter((r) => VAULT_RECORD_TYPES.includes(r.type)),
+    ...prescriptions.map((r) => ({ _id: r._id, kind: 'prescription', type: 'Prescription', title: r.diagnosis || 'Prescription', createdAt: r.createdAt })),
+  ];
+}
+
+const doctorPopulation = { path: 'doctor', populate: { path: 'user', select: 'firstName lastName email' } };
+
 export const getPatientVaultAccess = async (req, res) => {
   try {
     const patient = await getPatient(req.user._id);
-    if (!patient) {
-      return res.status(404).json({ message: "Patient profile not found." });
-    }
-    const grants = await AccessGrant.find({ patient: patient._id })
-      .populate({
-        path: "doctor",
-        populate: { path: "user", select: "firstName lastName email" },
-      })
-      .sort({ createdAt: -1 })
-      .lean();
-
+    if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
+    const [grants, legacy, records] = await Promise.all([
+      AccessGrant.find({ patient: patient._id }).populate(doctorPopulation).sort({ createdAt: -1 }).lean(),
+      MedicalRecordAccess.find({ patient: patient._id, status: { $in: ['Pending', 'Approved'] } }).populate(doctorPopulation).sort({ createdAt: -1 }).lean(),
+      shareableRecords(patient),
+    ]);
     const now = new Date();
-    const normalized = grants.map((grant) =>
-      grant.status === "active" && grant.expiresAt <= now
-        ? { ...grant, status: "expired" }
-        : grant
-    );
-
+    const normalized = grants.map((grant) => ({
+      ...grant,
+      requestedHours: requestedHoursFor(grant),
+      status: grant.status === 'active' && (!grant.expiresAt || grant.expiresAt <= now || grant.revokedAt) ? 'expired' : grant.status,
+      needsSelection: grant.status === 'active' && !hasDocumentSelection(grant),
+    }));
+    const migrated = new Set(grants.filter((g) => g.legacyAccessId).map((g) => String(g.legacyAccessId)));
+    const represented = new Set(normalized.filter((g) => ['active', 'pending'].includes(g.status)).map((g) => String(g.doctor?._id || g.doctor)));
+    const previous = [];
+    for (const entry of legacy) {
+      if (!entry.doctor) continue;
+      const doctorId = String(entry.doctor?._id || entry.doctor);
+      if (migrated.has(String(entry._id)) || represented.has(doctorId)) continue;
+      represented.add(doctorId);
+      previous.push({ ...entry, status: 'pending', scope: VAULT_RECORD_TYPES, requestedHours: MAX_ACCESS_HOURS, previouslyApproved: entry.status === 'Approved' });
+    }
     return res.json({
-      requests: normalized.filter((g) => g.status === "pending"),
-      grants: normalized.filter((g) => g.status !== "pending"),
+      requests: [...normalized.filter((g) => g.status === 'pending'), ...previous],
+      grants: normalized.filter((g) => g.status !== 'pending'),
+      records,
     });
   } catch (error) {
-    logger.error("getPatientVaultAccess failed", {
-      userId: req.user?._id,
-      error,
-    });
-    return res
-      .status(500)
-      .json({ message: "Unable to load Vault access information." });
+    logger.error('getPatientVaultAccess failed', { userId: req.user?._id, error });
+    return res.status(500).json({ message: 'Unable to load Vault access information.' });
   }
 };
+
+function validSelectionIds(values) {
+  return Array.isArray(values) && values.every((id) => typeof id === 'string' && mongoose.isValidObjectId(id));
+}
 
 export const respondVaultAccessRequest = async (req, res) => {
   try {
     const { id } = req.params;
-    const { decision, scope, days } = req.body;
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({ message: "Invalid request ID." });
-    }
-    if (!["approve", "deny"].includes(decision)) {
-      return res
-        .status(400)
-        .json({ message: "decision must be approve or deny." });
-    }
+    const { decision, hours, days, recordIds = [], prescriptionIds = [] } = req.body;
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid request ID.' });
+    if (!['approve', 'deny'].includes(decision)) return res.status(400).json({ message: 'decision must be approve or deny.' });
     const patient = await getPatient(req.user._id);
-    if (!patient) {
-      return res.status(404).json({ message: "Patient profile not found." });
-    }
-    const grant = await AccessGrant.findOne({
-      _id: id,
-      patient: patient._id,
-      status: "pending",
-    }).populate({
-      path: "doctor",
-      populate: { path: "user", select: "firstName lastName" },
-    });
-    if (!grant) {
-      return res
-        .status(404)
-        .json({ message: "Pending access request not found." });
-    }
+    if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
 
-    if (decision === "deny") {
-      grant.status = "denied";
-      grant.respondedAt = new Date();
-    } else {
-      const approvedScope = scope === undefined ? grant.scope : scope;
-      const approvedDays =
-        days === undefined ? grant.requestedDays : Number(days);
-      if (
-        !Array.isArray(approvedScope) ||
-        !approvedScope.length ||
-        approvedScope.some(
-          (v) => !VAULT_RECORD_TYPES.includes(v) || !grant.scope.includes(v)
-        )
-      ) {
-        return res.status(400).json({
-          message:
-            "Approved scope must be a non-empty subset of the requested scope.",
-        });
+    const now = new Date();
+    const existingFilter = { _id: id, patient: patient._id, $or: [
+      { status: 'pending' },
+      { status: 'active', expiresAt: { $gt: now }, revokedAt: null, 'recordIds.0': { $exists: false }, 'prescriptionIds.0': { $exists: false } },
+    ] };
+    const existing = await AccessGrant.findOne(existingFilter).populate(doctorPopulation);
+    const legacy = existing ? null : await MedicalRecordAccess.findOne({ _id: id, patient: patient._id, status: { $in: ['Pending', 'Approved'] } }).populate(doctorPopulation);
+    if (!existing && !legacy) return res.status(404).json({ message: 'Pending access request not found.' });
+    if (legacy && await AccessGrant.exists({ legacyAccessId: legacy._id })) return res.status(409).json({ message: 'This access request has already been reviewed.' });
+
+    const doctor = existing?.doctor || legacy?.doctor;
+    if (!doctor?._id) return res.status(404).json({ message: 'Doctor profile not found.' });
+    const requestedScope = existing?.scope || VAULT_RECORD_TYPES;
+    const maxHours = existing ? requestedHoursFor(existing) : MAX_ACCESS_HOURS;
+    const patch = { status: decision === 'approve' ? 'active' : 'denied', respondedAt: now };
+    if (decision === 'approve') {
+      const duration = hours === undefined ? (days === undefined ? NaN : Number(days) * 24) : Number(hours);
+      if (!Number.isInteger(duration) || duration < 1 || duration > maxHours || duration > MAX_ACCESS_HOURS) {
+        return res.status(400).json({ message: 'Choose an access duration between 1 hour and the requested duration.' });
       }
-      if (
-        !Number.isInteger(approvedDays) ||
-        approvedDays < 1 ||
-        approvedDays > grant.requestedDays
-      ) {
-        return res.status(400).json({
-          message:
-            "Expiry must be between 1 day and the number of days requested.",
-        });
+      if (!validSelectionIds(recordIds) || !validSelectionIds(prescriptionIds) || (!recordIds.length && !prescriptionIds.length)) {
+        return res.status(400).json({ message: 'Select at least one document to share.' });
       }
-      grant.scope = [...new Set(approvedScope)];
-      grant.expiresAt = new Date(
-        Date.now() + approvedDays * 24 * 60 * 60 * 1000
-      );
-      grant.status = "active";
-      grant.respondedAt = new Date();
+      const selectedRecords = [...new Set(recordIds.map((id) => id.toLowerCase()))];
+      const selectedPrescriptions = [...new Set(prescriptionIds.map((id) => id.toLowerCase()))];
+      const choices = await shareableRecords(patient);
+      const allowed = choices.filter((r) => requestedScope.includes(r.type));
+      const allowedRecordIds = new Set(allowed.filter((r) => r.kind === 'record').map((r) => String(r._id)));
+      const allowedPrescriptionIds = new Set(allowed.filter((r) => r.kind === 'prescription').map((r) => String(r._id)));
+      if (selectedRecords.some((id) => !allowedRecordIds.has(id)) || selectedPrescriptions.some((id) => !allowedPrescriptionIds.has(id))) {
+        return res.status(400).json({ message: 'Select only your own documents within the requested record types.' });
+      }
+      if (await AccessGrant.exists(activeGrantFilter(doctor._id, patient._id))) {
+        return res.status(409).json({ message: 'This doctor already has active access. Revoke it before granting new access.' });
+      }
+      patch.recordIds = selectedRecords;
+      patch.prescriptionIds = selectedPrescriptions;
+      patch.scope = [...new Set(allowed.filter((r) => (r.kind === 'record' ? selectedRecords : selectedPrescriptions).includes(String(r._id))).map((r) => r.type))];
+      patch.requestedHours = maxHours;
+      patch.approvedHours = duration;
+      patch.expiresAt = new Date(Date.now() + duration * 3600000);
     }
-    await grant.save();
 
-    if (grant.doctor?.user?._id) {
-      await Notification.create({
-        recipient: grant.doctor.user._id,
-        message: `Your Vault access request was ${grant.status}.`,
-        type: "RecordAccessResponse",
-        relatedId: grant._id,
-      });
+    // The status predicate prevents a second approval from overwriting the first.
+    const grant = existing
+      ? await AccessGrant.findOneAndUpdate(existingFilter, { $set: patch }, { new: true, runValidators: true })
+      : await AccessGrant.create({ patient: patient._id, doctor: doctor._id, scope: requestedScope, requestedHours: maxHours, legacyAccessId: legacy._id, ...patch });
+    if (!grant) return res.status(409).json({ message: 'This access request has already been reviewed.' });
+    if (legacy) await MedicalRecordAccess.updateOne({ _id: legacy._id, patient: patient._id }, { $set: { status: decision === 'approve' ? 'Approved' : 'Rejected', respondedAt: now } });
+
+    if (doctor?.user?._id) {
+      await Notification.create({ recipient: doctor.user._id, message: `Your Vault access request was ${grant.status}.`, type: 'RecordAccessResponse', relatedId: grant._id });
     }
-
-    await recordVaultAudit({
-      req,
-      action:
-        decision === "approve" ? "VAULT_ACCESS_APPROVED" : "VAULT_ACCESS_DENIED",
-      targetPatient: patient._id,
-      details: `Patient ${grant.status} doctor access request.`,
-      metadata: {
-        grantId: grant._id,
-        scope: grant.scope,
-        expiresAt: grant.expiresAt,
-      },
-    });
-
+    await recordVaultAudit({ req, action: decision === 'approve' ? 'VAULT_ACCESS_APPROVED' : 'VAULT_ACCESS_DENIED', targetPatient: patient._id,
+      details: `Patient ${grant.status} doctor access request.`, metadata: { grantId: grant._id, scope: grant.scope, expiresAt: grant.expiresAt, recordIds: grant.recordIds, prescriptionIds: grant.prescriptionIds } });
     return res.json({ message: `Access request ${grant.status}.`, grant });
   } catch (error) {
-    logger.error("respondVaultAccessRequest failed", {
-      userId: req.user?._id,
-      requestId: req.params.id,
-      error,
-    });
-    return res
-      .status(500)
-      .json({ message: "Unable to respond to access request." });
+    if (error.code === 11000) return res.status(409).json({ message: 'This access request has already been reviewed.' });
+    logger.error('respondVaultAccessRequest failed', { userId: req.user?._id, requestId: req.params.id, error });
+    return res.status(500).json({ message: 'Unable to respond to access request.' });
   }
 };
 
@@ -310,6 +292,7 @@ export const getDoctorVaultPatients = async (req, res) => {
       status: "active",
       expiresAt: { $gt: new Date() },
       revokedAt: null,
+      $or: [{ 'recordIds.0': { $exists: true } }, { 'prescriptionIds.0': { $exists: true } }],
     })
       .populate({
         path: "patient",
@@ -362,8 +345,7 @@ export const getDoctorPatientVaultRecords = async (req, res) => {
     }
 
     const records = await MedicalRecord.find({
-      patient: patientId,
-      type: { $in: grant.scope },
+      ...scopedMedicalRecords(patientId, grant.scope, grant.recordIds),
       fileKey: { $exists: true, $ne: "" },
     })
       .select(
@@ -425,10 +407,12 @@ export const downloadDoctorPatientVaultRecord = async (req, res) => {
       });
     }
 
+    if (!grant.recordIds?.some((id) => String(id) === recordId)) {
+      return res.status(404).json({ message: 'Vault record not found or outside your approved scope.' });
+    }
     const record = await MedicalRecord.findOne({
+      ...scopedMedicalRecords(patientId, grant.scope, grant.recordIds),
       _id: recordId,
-      patient: patientId,
-      type: { $in: grant.scope },
       fileKey: { $exists: true, $ne: "" },
     }).lean();
 
@@ -439,12 +423,14 @@ export const downloadDoctorPatientVaultRecord = async (req, res) => {
     }
 
     const inline = req.query.inline === "true";
+    const ttl = Math.min(VAULT_SIGNED_URL_TTL_SECONDS, Math.floor((grant.expiresAt.getTime() - Date.now()) / 1000));
+    if (ttl < 1) return res.status(403).json({ message: 'Vault access has expired.' });
     const downloadUrl = await storage.getUrl(
       record.fileKey,
-      VAULT_SIGNED_URL_TTL_SECONDS,
+      ttl,
       {
         inline,
-        filename: record.title || `${record.type}-${record._id}`,
+        filename: record.originalFilename || record.title || `${record.type}-${record._id}`,
         contentType: record.mimeType || undefined,
       }
     );
@@ -464,7 +450,7 @@ export const downloadDoctorPatientVaultRecord = async (req, res) => {
 
     return res.json({
       downloadUrl,
-      expiresIn: VAULT_SIGNED_URL_TTL_SECONDS,
+      expiresIn: ttl,
       recordId: record._id,
     });
   } catch (error) {
@@ -526,5 +512,83 @@ export const getPatientVaultAuditLogs = async (req, res) => {
       error,
     });
     return res.status(500).json({ message: "Unable to load Vault audit logs." });
+  }
+};
+
+// Mobile consultation access is always bound to one exact patient and one doctor.
+export const getDoctorVaultAccessStatus = async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: 'Invalid patient ID.' });
+    const doctor = await getDoctor(req.user._id);
+    if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+    const active = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId)).lean();
+    if (active) return res.json({ status: 'active', scope: active.scope, recordIds: active.recordIds, prescriptionIds: active.prescriptionIds, approvedHours: active.approvedHours, expiresAt: active.expiresAt });
+    const appointment = await Appointment.exists({ doctor: doctor._id, patient: patientId, status: { $in: ACCESS_ELIGIBLE_APPOINTMENT_STATUSES } });
+    if (!appointment) return res.status(403).json({ message: 'No eligible consultation for this patient.' });
+    const pending = await AccessGrant.findOne({ doctor: doctor._id, patient: patientId, status: 'pending' }).lean();
+    if (pending) return res.json({ status: 'pending', scope: pending.scope, requestedHours: requestedHoursFor(pending) });
+    const previous = await AccessGrant.findOne({ doctor: doctor._id, patient: patientId }).sort({ updatedAt: -1 }).lean();
+    if (previous?.status === 'active' && previous.expiresAt > new Date() && !previous.revokedAt && !hasDocumentSelection(previous)) {
+      return res.json({ status: 'pending', scope: previous.scope, requestedHours: requestedHoursFor(previous) });
+    }
+    if (!previous) {
+      const legacy = await MedicalRecordAccess.exists({ doctor: doctor._id, patient: patientId, status: { $in: ['Pending', 'Approved'] } });
+      if (legacy) return res.json({ status: 'pending', scope: VAULT_RECORD_TYPES, requestedHours: MAX_ACCESS_HOURS });
+    }
+    return res.json({ status: previous?.status === 'active' ? 'expired' : previous?.status || 'none' });
+  } catch (error) {
+    logger.error('Doctor Vault access status failed', { errorName: error.name });
+    return res.status(500).json({ message: 'Unable to load Vault permission.' });
+  }
+};
+
+export const getDoctorMedicalHistory = async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: 'Invalid patient ID.' });
+    const doctor = await getDoctor(req.user._id);
+    if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+    const grant = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId));
+    if (!grant) return res.status(403).json({ message: 'No active Vault access grant.' });
+    const records = await MedicalRecord.find(scopedMedicalRecords(patientId, grant.scope, grant.recordIds))
+      .select('_id title type recordType source originalFilename mimeType fileSize fileKey fileUrl diagnosis condition notes doctorNotes medications createdAt')
+      .sort({ createdAt: -1 }).lean();
+    let prescriptions = [];
+    if (grant.scope.includes('Prescription') && grant.prescriptionIds?.length) {
+      const patient = await Patient.findById(patientId).select('user').lean();
+      if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
+      // Older prescriptions can reference the same patient's User ID instead of Patient ID.
+      const prescriptionPatientIds = [patientId, ...(patient.user ? [patient.user] : [])];
+      prescriptions = await Prescription.find({ patient: { $in: prescriptionPatientIds }, _id: { $in: grant.prescriptionIds } })
+        .select('_id diagnosis medicines advice followUpDate createdAt').sort({ createdAt: -1 }).lean();
+    }
+    await recordVaultAudit({ req, action: 'VAULT_LIST_VIEWED_BY_DOCTOR', targetPatient: patientId,
+      details: 'Doctor viewed approved medical history.', metadata: { grantId: grant._id, scope: grant.scope } });
+    // The client needs only the presence of a file, not a cloud location or a storage key.
+    return res.json({ records: records.map(({ fileKey, fileUrl, ...record }) => ({ ...record, hasDocument: Boolean(fileKey || fileUrl) })), prescriptions });
+  } catch (error) {
+    logger.error('Doctor medical history failed', { errorName: error.name });
+    return res.status(500).json({ message: 'Unable to load approved medical history.' });
+  }
+};
+
+export const previewDoctorMedicalRecord = async (req, res) => {
+  try {
+    const { patientId, recordId } = req.params;
+    if (!mongoose.isValidObjectId(patientId) || !mongoose.isValidObjectId(recordId)) return res.status(400).json({ message: 'Invalid patient or record ID.' });
+    const doctor = await getDoctor(req.user._id);
+    if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+    const grant = await AccessGrant.findOne(activeGrantFilter(doctor._id, patientId));
+    if (!grant) return res.status(403).json({ message: 'No active Vault access grant.' });
+    if (!grant.recordIds?.some((id) => String(id) === recordId)) return res.status(404).json({ message: 'Document not found within the approved scope.' });
+    const record = await MedicalRecord.findOne({ ...scopedMedicalRecords(patientId, grant.scope, grant.recordIds), _id: recordId }).lean();
+    if (!record || (!record.fileKey && !record.fileUrl)) return res.status(404).json({ message: 'Document not found within the approved scope.' });
+    await recordVaultAudit({ req, action: 'RECORD_READ', targetPatient: patientId, recordId,
+      details: 'Doctor opened an approved medical document.', metadata: { grantId: grant._id } });
+    return await sendStoredMedicalDocument(res, record);
+  } catch (error) {
+    logger.error('Doctor medical document preview failed', { errorName: error.name });
+    return res.status(500).json({ message: 'Unable to retrieve the medical document.' });
   }
 };

@@ -5,6 +5,7 @@ import Doctor from '../models/Doctor.js';
 import Payment from '../models/Payment.js';
 import AskDocCheckout from '../models/AskDocCheckout.js';
 import logger from '../utils/logger.js';
+import { notifyBookingDoctors } from '../sockets/index.js';
 
 export const addReview = async (req, res) => {
   try {

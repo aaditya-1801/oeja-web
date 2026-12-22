@@ -34,6 +34,8 @@ const uploadIntentSchema = new mongoose.Schema(
       required: true,
     },
 
+    originalFilename: { type: String, trim: true, maxlength: 180, default: '' },
+
     // Upload lifecycle status
     status: {
       type: String,

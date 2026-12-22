@@ -246,6 +246,27 @@ export const calculateFinalTripBill = ({
   };
 };
 
+// Earnings use the immutable bill calculated when the visit is completed.
+// Legacy visits without a final bill use their saved price snapshot and fee.
+export const getWorkerVisitEarnings = (booking, config = null) => {
+  const paise = (value) => Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  const bill = booking.finalBill;
+  const hc = getEffectiveHourlyConfig(config);
+  if (bill?.computedAt || (paise(bill?.workerGrossPaise) ?? 0) > 0 || (paise(bill?.workerNetPaise) ?? 0) > 0) {
+    const gross = paise(bill.workerGrossPaise) ?? ((paise(bill.serviceFeePaise) ?? 0) + (paise(bill.addonsPaise) ?? 0));
+    const fee = paise(bill.platformFeePaise) ?? Math.round(gross * hc.platformFeeBps / 10_000);
+    return { workerGrossPaise: gross, platformFeePaise: fee, workerNetPaise: paise(bill.workerNetPaise) ?? Math.max(0, gross - fee) };
+  }
+
+  const snapshot = booking.priceSnapshot;
+  const protection = paise(snapshot?.tripProtectionFeePaise)
+    ?? (snapshot?.components || []).filter(item => item.code === 'REKHA_TRIP_PROTECTION')
+      .reduce((sum, item) => sum + (paise(item.amountPaise) ?? 0), 0);
+  const gross = Math.max(0, (paise(snapshot?.totalAmountPaise) ?? 0) - protection);
+  const fee = Math.round(gross * hc.platformFeeBps / 10_000);
+  return { workerGrossPaise: gross, platformFeePaise: fee, workerNetPaise: Math.max(0, gross - fee) };
+};
+
 export const getCurrentPricingConfig = async ({ ConfigModel = PricingConfig, StateModel = PricingConfigState } = {}) => {
   const state = await StateModel.findById('rekha-pricing').lean();
   if (!state) return null;

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useState } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import { getAdminRekhaBookings } from '../../services/rekha.service';
@@ -9,11 +10,12 @@ export default function AdminRekhaBookings() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const liveRevision = useLiveRevision('rekha helpers');
   useEffect(() => {
     getAdminRekhaBookings().then(({ data }) => setBookings(data.bookings || []))
       .catch((requestError) => setError(requestError.response?.data?.message || 'Could not load Rekha bookings.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [liveRevision]);
 
   return <div className="flex min-h-screen bg-slate-50"><Sidebar /><main className="mx-auto w-full max-w-6xl flex-1 p-6 md:p-10">
     <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Oeja Rekha</p>

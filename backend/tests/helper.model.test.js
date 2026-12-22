@@ -20,20 +20,20 @@ test('Helper is a distinct profile with pending verification and only unique KYC
   await assert.rejects(helper.validate(), /Each Helper verification document type may only be submitted once/);
 });
 
-test('Helper account role can sign in while verification stays on the Helper profile', async () => {
+test('Helper account and profile both start pending admin review', async () => {
   const user = new User({
     firstName: 'Riya',
     lastName: 'Shah',
     email: 'riya@example.com',
     password: 'strong-pass-123',
     role: 'Helper',
-    phone: '9876543210',
+    phone: '+919876543210',
   });
   await user.validate();
 
   const helper = new Helper({ user: user._id });
   await helper.validate();
-  assert.equal(user.status, 'Approved');
+  assert.equal(user.status, 'Pending');
   assert.equal(helper.verificationStatus, 'Pending');
 });
 
@@ -42,7 +42,7 @@ test('adding Helper preserves existing role approval defaults', async () => {
   for (const role of ['Patient', 'Volunteer', 'Helper', 'Doctor', 'Partner']) {
     const user = new User({
       firstName: 'Test', lastName: 'User', email: `${role.toLowerCase()}@example.com`,
-      password: 'strong-pass-123', role, phone: '9876543210',
+      password: 'strong-pass-123', role, phone: '+919876543210',
     });
     await user.validate();
     defaults[role] = user.status;
@@ -51,7 +51,7 @@ test('adding Helper preserves existing role approval defaults', async () => {
   assert.deepEqual(defaults, {
     Patient: 'Approved',
     Volunteer: 'Approved',
-    Helper: 'Approved',
+    Helper: 'Pending',
     Doctor: 'Pending',
     Partner: 'Pending',
   });

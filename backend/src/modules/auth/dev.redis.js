@@ -6,7 +6,7 @@ import logger from '../../../utils/logger.js';
  * - Whenever real Redis is connected (`status === 'ready'`), all commands execute on real Redis.
  * - When real Redis is unavailable in local development (NODE_ENV !== 'production' && APP_ENV !== 'production'),
  *   falls back to an in-memory TTL store implementing the exact SEND_LUA, VERIFY_LUA, and LIMIT_LUA contracts
- *   so seeded staff 2FA and phone OTP logins work without Docker/Memurai.
+ *   so seeded staff and patient two-factor sign-ins work without Docker/Memurai.
  * - NEVER instantiated in production.
  */
 export function createDevResilientRedis(realRedis) {

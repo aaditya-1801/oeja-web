@@ -1,3 +1,4 @@
+import { registrationStatus } from '../services/registrationReview.service.js';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import generateToken from '../utils/generateToken.js';
@@ -38,7 +39,7 @@ export const createRefreshAccessTokenHandler = ({
     const userQuery = userModel.findById(decoded.id);
     const user = await (typeof userQuery?.select === 'function' ? userQuery.select('-password') : userQuery);
     if (!user) return res.status(401).json({ message: 'Refresh session is invalid or expired.' });
-    if (user.isActive === false || user.status === 'Pending' || user.status === 'Rejected') {
+    if (user.isActive === false || (await registrationStatus(user)) !== 'Approved') {
       return res.status(403).json({ message: 'This account is not permitted to refresh its session.' });
     }
     return res.json({ token: accessTokenIssuer(user._id) });

@@ -9,6 +9,9 @@ const schema = new mongoose.Schema({
   specialty: String,
   symptoms: String,
   amount: { type: Number, required: true }, // INR paise
+  demoReference: String,
+  demoMethod: { type: String, enum: ['upi', 'card', 'netbanking'] },
+  startsAt: Date,
   status: {
     type: String,
     enum: ['preparing', 'awaiting_payment', 'paid', 'confirming', 'confirmed', 'expired', 'cancelled'],
@@ -30,6 +33,9 @@ const schema = new mongoose.Schema({
 schema.index({ owner: 1, active: 1 }, { unique: true, partialFilterExpression: { active: true } });
 schema.index({ doctor: 1, active: 1 }, { unique: true, partialFilterExpression: { active: true } });
 schema.index({ owner: 1, createdAt: -1 });
+schema.index({ owner: 1, demoReference: 1 }, {
+  unique: true, partialFilterExpression: { demoReference: { $type: 'string' } },
+});
 schema.index({ paymentId: 1 }, { unique: true, partialFilterExpression: { paymentId: { $type: 'string' } } });
 
 export default mongoose.model('AskDocCheckout', schema);

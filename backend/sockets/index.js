@@ -1,3 +1,4 @@
+import { joinLiveRooms, notifyDirectory, publishChange } from './liveChanges.js';
 import { Server } from 'socket.io';
 import { attachActorFromToken, isAuthenticationError } from '../src/modules/auth/access.js';
 import { assertConversation } from '../services/rekhaChat.service.js';
@@ -56,7 +57,19 @@ export const initSocket = (server) => {
   });
 
   io.on('connection', (socket) => {
+    joinLiveRooms(socket);
+    if (socket.authenticatedUserId) socket.join(socket.authenticatedUserId);
     logger.info('Socket connected', { socketId: socket.id, authenticated: !!socket.authenticatedUserId });
+
+    // Only a patient browsing appointments needs these invalidations.
+    socket.on('watch_booking', (doctorId) => {
+      if (socket.authenticatedUserRole !== 'Patient' || typeof doctorId !== 'string') return;
+      if (doctorId && !/^[a-f0-9]{24}$/i.test(doctorId)) return;
+      socket.join('booking:doctors');
+      if (socket.data.slotRoom) socket.leave(socket.data.slotRoom);
+      socket.data.slotRoom = doctorId ? 'booking:slots:' + doctorId : null;
+      if (socket.data.slotRoom) socket.join(socket.data.slotRoom);
+    });
 
     socket.on('join', (userId) => {
       if (!userId || typeof userId !== 'string' || !userId.trim()) {
@@ -113,6 +126,19 @@ export const initSocket = (server) => {
   });
 
   return io;
+};
+
+// Never send patient, appointment or profile data over the booking channel.
+export const notifyBookingDoctors = () => {
+  notifyDirectory(io);
+  io?.to('booking:doctors').emit('booking.doctors-changed');
+};
+export const notifyBookingSlots = (doctorId) => io?.to('booking:slots:' + doctorId).emit('booking.slots-changed');
+
+// Hard deletes have no post-image in the stream. Route using the authorized pre-delete record.
+export const notifyRemoved = (model, row) => {
+  if (io) void publishChange(io, model, row, row._id).catch(error =>
+    logger.warn('Delete invalidation failed', { errorName: error.name }));
 };
 
 export const getIO = () => {

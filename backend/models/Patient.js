@@ -23,6 +23,10 @@ const patientSchema = new mongoose.Schema(
       default: '',
     },
     address: {
+      building: String,
+      locality: String,
+      landmark: String,
+      district: String,
       street: String,
       city: String,
       state: String,

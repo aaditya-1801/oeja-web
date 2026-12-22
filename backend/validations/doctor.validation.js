@@ -1,4 +1,9 @@
 import Joi from 'joi';
+import { isConsultationAmount } from '../utils/appointmentPricing.js';
+
+const fee = Joi.number().positive().custom((value, helpers) =>
+  isConsultationAmount(value) ? value : helpers.message({ custom: 'Enter a valid fee with up to two decimal places.' })
+);
 
 export const doctorRegistrationSchema = Joi.object({
   // User fields
@@ -101,29 +106,39 @@ export const doctorRegistrationSchema = Joi.object({
       'number.max': 'Experience years cannot exceed 70',
     }),
   
+  consultationMode: Joi.string().valid('Online', 'Offline', 'Both').default('Both'),
   clinicName: Joi.string()
-    .required()
+    .when('consultationMode', { is: 'Online', then: Joi.strip(), otherwise: Joi.required() })
     .trim()
     .messages({
       'string.empty': 'Clinic/Hospital Name is required',
     }),
   
+  clinicLatitude: Joi.number().min(-90).max(90),
+  clinicLongitude: Joi.number().min(-180).max(180),
   clinicAddress: Joi.string()
-    .required()
+    .when('consultationMode', { is: 'Online', then: Joi.strip(), otherwise: Joi.required() })
     .trim()
     .messages({
       'string.empty': 'Clinic/Hospital Address is required',
     }),
   
-  consultationFee: Joi.number()
-    .positive()
-    .required()
-    .messages({
-      'number.base': 'Consultation fee must be a number',
-      'number.positive': 'Consultation fee must be greater than 0',
-    }),
-  
+  clinicConsultationFee: fee.label('Clinic visit fee')
+    .when('consultationMode', { is: 'Online', then: Joi.strip(), otherwise: Joi.required() }),
+  onlineConsultationFee: fee.label('Online consultation fee')
+    .when('consultationMode', { is: 'Offline', then: Joi.strip(), otherwise: Joi.required() }),
+
   availability: Joi.array()
+    .unique('day')
+    .custom((days, helpers) => {
+      const minutes = time => Number(time.split(':')[0]) * 60 + Number(time.split(':')[1]);
+      for (const day of days) {
+        if (day.isAvailable && minutes(day.endTime) - minutes(day.startTime) < 30) {
+          return helpers.message({ custom: 'Working hours must allow at least one 30-minute appointment.' });
+        }
+      }
+      return days;
+    })
     .items(
       Joi.object({
         day: Joi.string()
@@ -150,9 +165,13 @@ export const doctorRegistrationSchema = Joi.object({
   
   // File upload URLs (these will be set from multer/cloudinary)
   // No validation needed here as they're handled by the upload middleware
-});
+}).and('clinicLatitude', 'clinicLongitude');
 
 export const doctorRegistrationValidation = (data) => {
+  // Older clients submit one shared rate. Never fill in a missing half of a split rate.
+  if (data.consultationFee !== undefined && data.clinicConsultationFee === undefined && data.onlineConsultationFee === undefined) {
+    data = { ...data, clinicConsultationFee: data.consultationFee, onlineConsultationFee: data.consultationFee };
+  }
   return doctorRegistrationSchema.validate(data, {
     abortEarly: false,
     stripUnknown: true,

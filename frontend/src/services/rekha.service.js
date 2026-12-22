@@ -11,6 +11,8 @@ export const getRekhaBooking = (id) => api.get(`/rekha/bookings/${id}`);
 export const getRekhaMeetingCode = (id) => api.get(`/rekha/bookings/${id}/meeting-code`);
 export const getMyRekhaBookings = () => api.get('/rekha/bookings');
 export const cancelRekhaBooking = (id) => api.post(`/rekha/bookings/${id}/cancel`);
+export const completeRekhaDemoPayment = (bookingId, idempotencyKey, method) =>
+  api.post('/rekha/bookings/' + bookingId + '/demo-payment', { method }, { headers: { 'Idempotency-Key': idempotencyKey } });
 export const createRekhaPaymentOrder = (bookingId, idempotencyKey) => api.post(`/rekha/bookings/${bookingId}/payment-orders`, {}, { headers: { 'Idempotency-Key': idempotencyKey } });
 export const verifyRekhaPayment = (bookingId, payload) => api.post(`/rekha/bookings/${bookingId}/payments/verify`, payload);
 export const getRekhaPaymentStatus = (bookingId) => api.get(`/rekha/bookings/${bookingId}/payment-status`);

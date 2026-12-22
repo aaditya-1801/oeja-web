@@ -1,8 +1,11 @@
+import mongoose from 'mongoose';
+import { notifyRegistration } from '../services/registrationReview.service.js';
 import User from '../models/User.js';
 import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
 import Doctor from '../models/Doctor.js';
 import logger from '../utils/logger.js';
+import { notifyBookingDoctors } from '../sockets/index.js';
 
 const clientMessage = (err) =>
   process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
@@ -123,78 +126,48 @@ export const getPendingDoctorDetails = async (req, res) => {
   }
 };
 
-// @desc    Verify (approve) a doctor registration
-// @route   PUT /api/admin/approve-doctor/:doctorId
-// @access  Private (Admin only)
-export const approveDoctor = async (req, res) => {
+// Send exactly one decision notification after the profile and sign-in status commit together.
+const reviewDoctor = (status) => async (req, res) => {
+  const approved = status === 'Approved';
+  const reason = req.body?.rejectionReason;
+  if (!approved && (typeof reason !== 'string' || !reason.trim())) {
+    return res.status(400).json({ message: 'Rejection reason is required' });
+  }
   try {
-    const { verificationNotes } = req.body;
-
-    const doctor = await Doctor.findById(req.params.doctorId);
-
-    if (!doctor) {
-      return res.status(404).json({ message: 'Doctor not found' });
-    }
-
-    doctor.verificationStatus = 'Approved';
-    doctor.isVerified         = true;
-    doctor.verificationNotes  = verificationNotes || 'Approved by admin';
-    await doctor.save();
-
-    await User.findByIdAndUpdate(
-      doctor.user,
-      { status: 'Approved' },
-      { new: true }
-    );
-
-    logger.info('Doctor approved by admin', { doctorId: req.params.doctorId, adminId: req.user?._id });
-    res.json({
-      message: `Doctor registered successfully and can now access the dashboard`,
-      doctor
+    const result = await mongoose.connection.transaction(async (session) => {
+      const doctor = await Doctor.findOneAndUpdate(
+        { _id: req.params.doctorId, verificationStatus: { $in: ['Pending', 'Under Review'] } },
+        { $set: {
+          verificationStatus: status,
+          isVerified: approved,
+          ...(approved ? { verificationNotes: req.body?.verificationNotes || 'Approved by admin' }
+            : { verificationRejectionReason: reason.trim() }),
+        } },
+        { new: true, session, runValidators: true },
+      );
+      if (!doctor) return null;
+      const user = await User.findOneAndUpdate(
+        { _id: doctor.user, role: 'Doctor' }, { $set: { status } }, { new: true, session },
+      );
+      if (!user) throw new Error('Missing Doctor account');
+      return { doctor, user };
+    });
+    if (!result) return res.status(409).json({ message: 'Doctor application is not pending review.' });
+    void notifyRegistration(result.user, status);
+    notifyBookingDoctors();
+    logger.info('Doctor registration reviewed', { doctorId: req.params.doctorId, adminId: req.user?._id, status });
+    return res.json({
+      message: approved ? 'Doctor registration approved. The doctor can now sign in.' : 'Doctor registration has been rejected',
+      doctor: result.doctor,
     });
   } catch (error) {
-    logger.error('approveDoctor failed', { doctorId: req.params.doctorId, adminId: req.user?._id, error });
-    res.status(500).json({ message: clientMessage(error) });
+    logger.error('Doctor review failed', { doctorId: req.params.doctorId, adminId: req.user?._id, error });
+    return res.status(500).json({ message: clientMessage(error) });
   }
 };
 
-// @desc    Reject a doctor registration
-// @route   PUT /api/admin/reject-doctor/:doctorId
-// @access  Private (Admin only)
-export const rejectDoctor = async (req, res) => {
-  try {
-    const { rejectionReason } = req.body;
-
-    if (!rejectionReason) {
-      return res.status(400).json({ message: 'Rejection reason is required' });
-    }
-
-    const doctor = await Doctor.findById(req.params.doctorId);
-
-    if (!doctor) {
-      return res.status(404).json({ message: 'Doctor not found' });
-    }
-
-    doctor.verificationStatus           = 'Rejected';
-    doctor.verificationRejectionReason  = rejectionReason;
-    await doctor.save();
-
-    await User.findByIdAndUpdate(
-      doctor.user,
-      { status: 'Rejected' },
-      { new: true }
-    );
-
-    logger.info('Doctor rejected by admin', { doctorId: req.params.doctorId, adminId: req.user?._id });
-    res.json({
-      message: `Doctor registration has been rejected`,
-      doctor
-    });
-  } catch (error) {
-    logger.error('rejectDoctor failed', { doctorId: req.params.doctorId, adminId: req.user?._id, error });
-    res.status(500).json({ message: clientMessage(error) });
-  }
-};
+export const approveDoctor = reviewDoctor('Approved');
+export const rejectDoctor = reviewDoctor('Rejected');
 
 // @desc    Get all approved doctors
 // @route   GET /api/admin/doctors/approved

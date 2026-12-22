@@ -56,7 +56,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Local replica-set initialization failed.' }
 if (!$ServicesOnly) {
     Start-OwnedProcess 'backend' $nodeExe @('--env-file=.env.local', 'server.js') $backendRoot
     Start-OwnedProcess 'frontend' $nodeExe @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort') $frontendRoot
-    Write-Host 'Phone OTP login: http://127.0.0.1:5173/login/phone'
     Write-Host 'Console OTPs: .local/auth/logs/backend.stdout.log'
 }
 Write-Host 'MongoDB: 127.0.0.1:27018 (oeja-local). Redis-compatible Memurai: 127.0.0.1:6380.'

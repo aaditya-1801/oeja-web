@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -66,12 +67,13 @@ const ScanCaseHubPage = () => {
     }
   };
 
+  const liveRevision = useLiveRevision('scan');
   useEffect(() => {
-    fetchCaseDetails(true);
+    fetchCaseDetails(!liveRevision);
     timerRef.current = setInterval(() => fetchCaseDetails(false), 5000);
     return () => clearInterval(timerRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, liveRevision]);
 
   const handleIdentityAction = async (action) => {
     try {

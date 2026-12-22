@@ -1,17 +1,17 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
 import { createEmergencyStatusSocket } from '../../services/emergencyStatusSocket';
-import { Calendar, Pill, FileText, Loader2, ArrowRight, MessageCircle, Brain, HeartPulse, ShieldAlert, Activity, Sparkles } from 'lucide-react';
+import { Calendar, Pill, FileText, Loader2, ArrowRight, HeartPulse, ShieldAlert, Activity, Sparkles } from 'lucide-react';
 import EmergencyTrigger from '../../components/emergency/EmergencyTrigger';
 
 // Recolored to match the shared blue palette used across Doctor / Partner dashboards
 const ACCENTS = {
   cobalt: { tint: '#e8f2ff', color: '#0047ab', border: '#a9c8ef', bar: '#0047ab' },
   teal: { tint: '#ddf7f4', color: '#14a397', border: 'rgba(20,163,151,0.22)', bar: '#14a397' },
-  navy: { tint: '#e9eefb', color: '#10265f', border: 'rgba(16,38,95,0.18)', bar: '#10265f' },
   gold: { tint: 'rgba(180,131,31,0.1)', color: '#9a6c14', border: 'rgba(180,131,31,0.22)', bar: '#b4831f' },
   emerald: { tint: '#ddf7f4', color: '#0f8f84', border: 'rgba(15,143,132,0.22)', bar: '#0f8f84' },
 };
@@ -27,6 +27,7 @@ const PatientHome = () => {
   const [loading, setLoading] = useState(true);
   const [liveEmergencyText, setLiveEmergencyText] = useState('');
 
+  const liveRevision = useLiveRevision('appointments askdoc emergency');
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
@@ -57,7 +58,7 @@ const PatientHome = () => {
     };
 
     fetchDashboardData();
-  }, []);
+  }, [liveRevision]);
 
   useEffect(() => {
     if (!user?._id) return undefined;
@@ -121,22 +122,6 @@ const PatientHome = () => {
       to: '/scan',
       cta: 'Launch OejaScan',
       accent: 'cobalt',
-    },
-    {
-      label: 'Health Chat Assistant',
-      description: 'Get instant guidance from our AI health assistant, anytime you need it.',
-      icon: MessageCircle,
-      to: '/patient/chat',
-      cta: 'Open Chat Assistant',
-      accent: 'navy',
-    },
-    {
-      label: 'AI Analysis',
-      description: 'Upload a medical report and let our AI surface the key findings for you.',
-      icon: Brain,
-      to: '/patient/ai-analysis',
-      cta: 'Analyse a Report',
-      accent: 'emerald',
     },
   ];
 
@@ -327,7 +312,7 @@ const PatientHome = () => {
                 </div>
 
                 {/* Feature Cards Row */}
-                <div className="grid grid-cols-1 gap-5 mt-5 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-5 mt-5">
                   {featureCards.map((card) => {
                     const { label, description, to, cta, accent } = card;
                     const Icon = card.icon;

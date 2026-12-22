@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -57,10 +58,11 @@ const AdminOejaScanPage = () => {
   // Tab 7: Isolated Legacy / Future-AI Registry
   const [aiServices, setAiServices] = useState([]);
 
+  const liveRevision = useLiveRevision('scan');
   useEffect(() => {
     loadTab();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
+  }, [activeTab, liveRevision]);
 
   const loadTab = async () => {
     try {

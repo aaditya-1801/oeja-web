@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useCallback, useEffect, useState } from "react";
 import Sidebar from "../../components/common/Sidebar";
 import {
@@ -35,9 +36,10 @@ export default function VaultAccess() {
       setLoading(false);
     }
   }, []);
+  const liveRevision = useLiveRevision('records family');
   useEffect(() => {
     refresh();
-  }, [refresh]);
+  }, [refresh, liveRevision]);
 
   const toggleScope = (id, type, checked, initial) => {
     setScopeById((old) => {

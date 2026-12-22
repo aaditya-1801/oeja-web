@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -158,13 +159,14 @@ const ScanIntakePage = () => {
   const [cases, setCases] = useState([]);
   const [loadingCases, setLoadingCases] = useState(true);
 
+  const liveRevision = useLiveRevision('scan');
   useEffect(() => {
     if (isAuthenticated) {
       loadBootstrapAndCases();
     } else {
       setLoadingCases(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, liveRevision]);
 
   const loadBootstrapAndCases = async () => {
     try {

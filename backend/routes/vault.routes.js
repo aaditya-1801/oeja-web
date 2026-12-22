@@ -17,6 +17,7 @@ import {
   createVaultPlanCheckoutOrder,
   deleteRecord,
   downloadRecord,
+  previewRecord,
   exportVaultZip,
   getEmergencySummaryCard,
   getPatientRecords,
@@ -35,6 +36,9 @@ import {
   createVaultAccessRequest,
   downloadDoctorPatientVaultRecord,
   getDoctorPatientVaultRecords,
+  getDoctorVaultAccessStatus,
+  getDoctorMedicalHistory,
+  previewDoctorMedicalRecord,
   getDoctorVaultPatients,
   getPatientVaultAccess,
   getPatientVaultAuditLogs,
@@ -148,6 +152,10 @@ router.get(
   downloadDoctorPatientVaultRecord
 );
 
+router.get("/patients/:patientId/access", protect, authorizeRoles("Doctor"), getDoctorVaultAccessStatus);
+router.get("/patients/:patientId/medical-records", protect, authorizeRoles("Doctor"), getDoctorMedicalHistory);
+router.get("/patients/:patientId/records/:recordId/content", protect, authorizeRoles("Doctor"), previewDoctorMedicalRecord);
+
 // Core private record upload & management (requires vault_keep consent + active family plan for writes)
 router.post(
   "/records/upload-url",
@@ -174,6 +182,13 @@ router.get(
   authorizeRoles("Patient"),
   requireVaultPlan({ allowGraceReadOnly: true }),
   downloadRecord
+);
+router.get(
+  "/records/:id/content",
+  protect,
+  authorizeRoles("Patient"),
+  requireVaultPlan({ allowGraceReadOnly: true }),
+  previewRecord
 );
 router.post(
   "/records/:id/ocr",

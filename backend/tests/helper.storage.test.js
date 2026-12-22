@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
+import { createRekhaLocalPrivateStorage, createPrivateDocumentKey } from '../services/rekhaLocalPrivateStorage.service.js';
 import {
   GetBucketPolicyStatusCommand,
   GetPublicAccessBlockCommand,
@@ -165,4 +167,40 @@ test('Helper upload cleanup journals are finalized only after the profile save c
   assert.equal(uploaded.cleanupJournalId, 'journal');
   await uploaded.complete();
   assert.deepEqual(calls, ['put', 'complete']);
+});
+
+test('localhost Helper verification persists encrypted documents and issues short-lived signed downloads', async () => {
+  const docs = new Map();
+  const DocumentModel = {
+    create: async (doc) => docs.set(doc._id, doc),
+    exists: async ({ _id }) => docs.has(_id) ? { _id } : null,
+    findById: (id) => ({ select: async () => docs.get(id) }),
+    deleteOne: async ({ _id }) => docs.delete(_id),
+  };
+  const env = { NODE_ENV: 'development', JWT_SECRET: 'local-storage-test-key', PORT: '5001' };
+  const localStorage = createRekhaLocalPrivateStorage({ env, DocumentModel });
+  const storage = createPrivateObjectStorage({ env, localStorage });
+  const key = createPrivateDocumentKey('507f1f77bcf86cd799439011', 'Kyc', 'e5df139e-ebb7-41a9-9b08-c840bde01111', env);
+  assert.match(key, /^local-rekha-kyc\//);
+  const buffer = Buffer.from('%PDF-test verification document');
+  await storage.storePrivateDocument({ key, buffer, contentType: 'application/pdf' });
+  assert.equal(docs.size, 1);
+  assert.ok(!docs.get(key).ciphertext.equals(buffer));
+  const url = new URL(await storage.createPrivateDocumentReadUrl(key));
+  assert.equal(url.origin, 'http://localhost:5001');
+  const token = decodeURIComponent(url.pathname.split('/').at(-1));
+  const { exp, iat } = jwt.decode(token);
+  assert.equal(exp - iat, 120);
+  const result = await localStorage.read(token);
+  assert.deepEqual(result.buffer, buffer);
+  assert.equal(result.contentType, 'application/pdf');
+  await assert.rejects(localStorage.read(token + 'invalid'));
+  docs.get(key).ciphertext[0] ^= 1;
+  await assert.rejects(localStorage.read(token));
+  await storage.deletePrivateDocument(key);
+  assert.equal(docs.size, 0);
+  await assert.rejects(localStorage.read(token), /not found/);
+  env.NODE_ENV = 'production';
+  await assert.rejects(storage.storePrivateDocument({ key, buffer, contentType: 'application/pdf' }), /restricted/);
+  assert.match(createPrivateDocumentKey('507f1f77bcf86cd799439011', 'Kyc', 'e5df139e-ebb7-41a9-9b08-c840bde01111', env), /^rekha-kyc\//);
 });

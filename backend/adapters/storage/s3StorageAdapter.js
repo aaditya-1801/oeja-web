@@ -11,7 +11,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 const sanitizeFilename = (name = 'record') =>
   String(name)
     .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .slice(0, 120) || 'record';
+    .slice(0, 180) || 'record';
 
 export class S3StorageAdapter {
   #client = null;

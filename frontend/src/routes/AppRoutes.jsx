@@ -5,10 +5,8 @@ import RoleRoute from "./RoleRoute";
 
 // Auth Pages
 import Login from "../pages/Auth/Login";
-import PhoneLogin from "../pages/Auth/PhoneLogin";
 import Register from "../pages/Auth/Register";
 import DoctorRegister from "../pages/Auth/DoctorRegister";
-import PartnerRegister from "../pages/Auth/PartnerRegister";
 import HelperRegister from "../pages/Auth/HelperRegister";
 import AskDocPage from "../pages/AskDoc/AskDocPage";
 
@@ -18,8 +16,6 @@ import BookAppointment from "../pages/PatientDashboard/BookAppointment";
 import MyAppointments from "../pages/PatientDashboard/MyAppointments";
 import PatientProfile from "../pages/PatientDashboard/PatientProfile";
 import PatientRecords from "../pages/PatientDashboard/PatientRecords";
-import ChatWithBot from "../pages/PatientDashboard/ChatWithBot";
-import AiAnalysis from "../pages/PatientDashboard/AiAnalysis";
 import PatientVault from "../pages/PatientDashboard/PatientVault";
 import VaultAccess from "../pages/PatientDashboard/VaultAccess";
 import RekhaBookingPage from "../pages/PatientDashboard/RekhaBookingPage";
@@ -81,10 +77,9 @@ const AppRoutes = () => {
 
       {/* Authentication */}
       <Route path="/login" element={<Login />} />
-      <Route path="/login/phone" element={<PhoneLogin />} />
       <Route path="/register" element={<Register />} />
       <Route path="/register-doctor" element={<DoctorRegister />} />
-      <Route path="/register-partner" element={<PartnerRegister />} />
+      <Route path="/register-partner" element={<Navigate to="/register" replace />} />
       <Route path="/register-helper" element={<HelperRegister />} />
       <Route path="/askdoc" element={<AskDocPage />} />
 
@@ -106,8 +101,6 @@ const AppRoutes = () => {
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/profile" element={<PatientProfile />} />
           <Route path="/patient/records" element={<PatientRecords />} />
-          <Route path="/patient/chat" element={<ChatWithBot />} />
-          <Route path="/patient/ai-analysis" element={<AiAnalysis />} />
           <Route path="/patient/vault" element={<PatientVault />} />
           <Route path="/patient/vault/access" element={<VaultAccess />} />
 

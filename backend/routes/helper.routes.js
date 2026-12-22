@@ -3,12 +3,13 @@ import {
   getMyHelperProfile,
   toggleMyHelperAvailability,
   updateMyHelperProfile,
+  updateMyHelperServices,
 } from '../controllers/helper.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
 import { requireApprovedHelper } from '../middleware/approvedHelper.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
-import { helperProfileUpdateSchema } from '../validations/helper.validation.js';
+import { helperProfileUpdateSchema, helperServicesUpdateSchema } from '../validations/helper.validation.js';
 import {
   acceptRekhaAssignment,
   cancelAcceptedRekhaAssignment,
@@ -30,6 +31,7 @@ const router = express.Router();
 router.use(protect, authorizeRoles('Helper'));
 router.get('/me', getMyHelperProfile);
 router.put('/me/profile', validateRequest(helperProfileUpdateSchema), updateMyHelperProfile);
+router.put('/me/services', requireApprovedHelper, validateRequest(helperServicesUpdateSchema), updateMyHelperServices);
 router.put('/me/availability', toggleMyHelperAvailability);
 router.get('/me/earnings', getMyHelperEarnings);
 

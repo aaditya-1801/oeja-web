@@ -1,4 +1,5 @@
 import express from 'express';
+import { serveLocalRekhaDocument } from '../services/rekhaLocalPrivateStorage.service.js';
 import multer from 'multer';
 import { protect } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -22,7 +23,7 @@ import { assertConversation, REKHA_CHAT_FILE_LIMIT } from '../services/rekhaChat
 import { requireRekhaIndexes } from '../middleware/rekhaReadiness.middleware.js';
 import { estimateRekhaBookingPrice, getPublicRekhaPricing } from '../controllers/rekhaPricing.controller.js';
 import { requirePaymentInfrastructureReady } from '../middleware/paymentReadiness.middleware.js';
-import { createRekhaPaymentOrder, getRekhaPaymentStatus, verifyRekhaPayment } from '../controllers/rekhaPayment.controller.js';
+import { completeRekhaDemoPaymentRequest, createRekhaPaymentOrder, getRekhaPaymentStatus, verifyRekhaPayment } from '../controllers/rekhaPayment.controller.js';
 import { discoverAvailableRekhaWorkers } from '../controllers/helper.controller.js';
 import {
   chooseShiftReplacement,
@@ -49,6 +50,9 @@ const rekhaPhotoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: VAULT_MAX_FILE_SIZE_BYTES },
 });
+
+// Short-lived signed downloads issued by the Admin-only verification endpoint.
+router.get('/private-documents/:token', serveLocalRekhaDocument);
 
 // Public pricing & upfront hourly price estimator
 router.get('/pricing', getPublicRekhaPricing);
@@ -120,6 +124,7 @@ router.get('/slots', (req, res, next) => {
 }, getRekhaSlots);
 router.get('/patients', listBookablePatients);
 router.post('/bookings', validateRequest(createRekhaBookingSchema), createRekhaBooking);
+router.post('/bookings/:bookingId/demo-payment', completeRekhaDemoPaymentRequest);
 router.post('/bookings/:bookingId/payment-orders', requirePaymentInfrastructureReady, createRekhaPaymentOrder);
 router.post('/bookings/:bookingId/payments/verify', requirePaymentInfrastructureReady, verifyRekhaPayment);
 router.get('/bookings/:bookingId/payment-status', requirePaymentInfrastructureReady, getRekhaPaymentStatus);

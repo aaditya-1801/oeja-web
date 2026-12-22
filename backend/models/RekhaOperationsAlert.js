@@ -4,7 +4,7 @@ const schema = new mongoose.Schema({
   booking: { type: mongoose.Schema.Types.ObjectId, ref: 'RekhaBooking', required: true, immutable: true },
   type: { type: String, enum: ['ASSIGNMENT_OFFERS_EXHAUSTED'], required: true, immutable: true },
   requestId: { type: String, required: true, maxlength: 128, immutable: true },
-  offerCount: { type: Number, required: true, min: 3, max: 3, immutable: true },
+  offerCount: { type: Number, required: true, min: 0, max: 3, immutable: true },
   occurredAt: { type: Date, required: true, immutable: true },
 }, { timestamps: false, versionKey: false, strict: 'throw', autoIndex: false });
 

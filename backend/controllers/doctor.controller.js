@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 import Doctor from '../models/Doctor.js';
+import Review from '../models/Review.js';
 import Appointment from '../models/Appointment.js';
 import logger from '../utils/logger.js';
+import { notifyBookingDoctors } from '../sockets/index.js';
 import { bookingDates, dayStartUtc, dayEndUtc, openingSlots, overlapsAppointment, slotMinutes, weekdayOf } from '../utils/appointmentSlots.js';
 
 import { appointmentPricing, isConsultationAmount } from '../utils/appointmentPricing.js';
@@ -54,7 +56,10 @@ export const updateDoctorProfile = async (req, res) => {
     for (const [field, label] of fees) {
       const input = req.body[field];
       if (input === undefined) continue;
-      const optional = field !== 'consultationFee';
+      if (field === 'clinicConsultationFee' && doctor.consultationModes?.length === 1) {
+        return res.status(400).json({ message: 'A separate clinic fee is only available for doctors offering both modes.' });
+      }
+      const optional = field.startsWith('appointmentExtra');
       if (input === null || (typeof input === 'string' && input.trim() === '')) {
         if (optional) doctor[field] = undefined;
         continue;
@@ -97,6 +102,7 @@ export const updateDoctorProfile = async (req, res) => {
       doctor.profileSetupCompletedAt = new Date();
     }
     const updatedDoctor = await doctor.save();
+    notifyBookingDoctors();
     res.json(updatedDoctor);
   } catch (error) {
     logger.error('updateDoctorProfile failed', { userId: req.user?._id, error });
@@ -112,16 +118,41 @@ export const getAllDoctors = async (req, res) => {
     // Only return doctors that have been approved and verified by Admin.
     // This prevents patients from seeing or booking with pending/rejected doctors.
     const isPatient = req.user?.role === 'Patient';
+    const mode = req.query?.consultationMode;
+    if (mode !== undefined && mode !== 'Online' && mode !== 'Offline') {
+      return res.status(400).json({ message: 'Invalid consultation mode.' });
+    }
+    const booking = req.query?.booking === 'true' || !!mode;
     let query = Doctor.find({
+      // The recurring schedule covers each weekday once in the seven-day booking window.
+      ...(booking && { 'availability.isAvailable': true }),
+      ...(mode && { consultationModes: mode }),
       verificationStatus: 'Approved',
       isVerified: true,
     });
     // Patients only get public profile fields: never registration documents (licence / ID proofs) or the doctor's contact details.
     if (isPatient) {
-      query = query.select('specialization designation clinicName clinicAddress workingLocation qualifications experienceYears consultationFee clinicConsultationFee profilePhoto spokenLanguages bio averageRating totalReviews consultationModes')
+      query = query.select('specialization designation clinicName clinicAddress clinicLatitude clinicLongitude workingLocation qualifications experienceYears consultationFee clinicConsultationFee profilePhoto spokenLanguages bio averageRating totalReviews consultationModes isOnline')
         .populate('user', 'firstName lastName');
     } else {
       query = query.populate('user', 'firstName lastName email phone');
+    }
+    if (booking && isPatient) {
+      const doctors = await query.lean();
+      // Reviews are stored independently of the profile. Read one summary per doctor.
+      const ratings = doctors.length ? await Review.aggregate([
+        { $match: { doctor: { $in: doctors.map((doctor) => doctor._id) } } },
+        { $group: { _id: '$doctor', averageRating: { $avg: '$rating' }, totalReviews: { $sum: 1 } } },
+      ]) : [];
+      const byDoctor = new Map(ratings.map((row) => [String(row._id), row]));
+      for (const doctor of doctors) {
+        const rating = byDoctor.get(String(doctor._id));
+        if (rating) {
+          doctor.averageRating = rating.averageRating;
+          doctor.totalReviews = rating.totalReviews;
+        }
+      }
+      return res.set('Cache-Control', 'private, no-store').json(doctors);
     }
     const doctors = await query;
 
@@ -209,6 +240,7 @@ export const updateDoctorSchedule = async (req, res) => {
 
     await doctor.save();
 
+    notifyBookingDoctors();
     res.json({ message: 'Schedule updated successfully', doctor });
   } catch (error) {
     logger.error('updateDoctorSchedule failed', { userId: req.user?._id, error });
@@ -271,6 +303,7 @@ export const toggleOnlineStatus = async (req, res) => {
 
     doctor.isOnline = isOnline;
     await doctor.save();
+    notifyBookingDoctors();
 
     res.status(200).json({
       message:  `You are now ${isOnline ? 'online' : 'offline'}`,
@@ -309,7 +342,11 @@ export const getDoctorAvailability = async (req, res) => {
     }
 
     const step = slotMinutes(doctor);
-    const pricingOptions = appointmentPricing(doctor, step, req.query?.mode);
+    const mode = req.query?.mode;
+    if (mode !== undefined && mode !== 'Online' && mode !== 'Offline') {
+      return res.status(400).json({ message: 'Invalid consultation mode.' });
+    }
+    const pricingOptions = appointmentPricing(doctor, step, mode);
     const days = [];
     for (const date of dates) {
       const slots = openingSlots(doctor, date, now);

@@ -1,11 +1,9 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import User from '../../../models/User.js';
-import Patient from '../../../models/Patient.js';
 import { AuthAudit, RefreshToken } from './models.js';
 import { AuthError } from './otp.store.js';
 import { opaqueToken, sha256, signAccess, STAFF_ROLES } from './crypto.js';
-import { generateUniqueOejaId } from './utils/oejaId.generator.js';
 import { canonicalPhone } from './phone.js';
 
 import logger from '../../../utils/logger.js';
@@ -69,35 +67,6 @@ export class SessionService {
       await User.updateOne({ _id: current.userId }, { $inc: { authSessionSerial: 1 } }, { session });
       await RefreshToken.updateMany({ userId: current.userId, familyId: current.familyId }, { $set: { state: 'revoked' } }, { session });
     });
-  }
-
-  async patient(phone, deviceInfo) {
-    // A concurrent insert can lose a unique-index race (phone, user or OejaID).
-    // Retry the entire aborted transaction, never a write inside a failed one.
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        const result = await transaction(async session => {
-          let user = await User.findOne({ authPhone: phone }).session(session);
-          if (user && user.role !== 'Patient') throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
-          if (!user) [user] = await User.create([{ phone, role: 'Patient', authMethod: 'phone' }], { session });
-          allowed(user, false);
-          // Serialize provisioning with refresh/issuance before reading profile.
-          await User.updateOne({ _id: user._id }, { $inc: { authSessionSerial: 1 } }, { session });
-          let patient = await Patient.findOne({ user: user._id }).session(session);
-          if (!patient) {
-            [patient] = await Patient.create([{ user: user._id, oejaId: await generateUniqueOejaId(session) }], { session });
-          } else if (!patient.oejaId) {
-            patient.oejaId = await generateUniqueOejaId(session);
-            await patient.save({ session });
-          }
-          return { user, patient, ...await createFamily(user, deviceInfo, false, session) };
-        });
-        return { ...result, accessToken: signAccess(result.user) };
-      } catch (error) {
-        const retryable = error.code === 11000 && ['phone', 'authPhone', 'oejaId', 'user'].some(key => error.keyPattern?.[key]);
-        if (!retryable || attempt === 4) throw error;
-      }
-    }
   }
 
   /** Session after a verified SMS code (mfa = true). `roles` is STAFF_ROLES for staff, or the patient set for patient 2FA. */

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useSelector } from 'react-redux';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -44,6 +45,7 @@ const PartnerHome = () => {
   const [stats, setStats] = useState({ activeStaff: 0, serviceRequests: 0, verificationStatus: 'Pending' });
   const [statsLoading, setStatsLoading] = useState(true);
 
+  const liveRevision = useLiveRevision('partner account');
   useEffect(() => {
     const fetchStats = async () => {
       setStatsLoading(true);
@@ -58,7 +60,7 @@ const PartnerHome = () => {
     };
 
     fetchStats();
-  }, []);
+  }, [liveRevision]);
 
   const getStatusClass = (status) => {
     if (status === 'Fully Operational') return 'border-[#9bdad2] bg-[#ddf7f4] text-[#0f8f84]';

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Building2, Plus, Save } from 'lucide-react';
@@ -67,7 +68,8 @@ export default function AdminRekhaHospitals() {
       setLoadError(failureMessage(failure, 'Could not load hospitals.'));
     } finally { setLoading(false); }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  const liveRevision = useLiveRevision('capacity');
+  useEffect(() => { void refresh(); }, [refresh, liveRevision]);
   useEffect(() => { if (editorOpen) editor.current?.scrollIntoView({ block: 'start' }); }, [editing, editorOpen]);
 
   const linked = linkedPartner ? hospitals.filter((hospital) => hospital.partner === linkedPartner) : hospitals;

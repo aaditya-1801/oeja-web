@@ -100,7 +100,7 @@ export const createCloudinaryUploadFileFilter = () => (_req, file, callback) => 
   callback(null, true);
 };
 
-export const createCloudinaryUploadStorage = ({ cloudinary, folder }) => ({
+export const createCloudinaryUploadStorage = ({ cloudinary, folder, preserveRawExtension = false }) => ({
   _handleFile(_req, file, callback) {
     const filename = typeof file.originalname === 'string' ? file.originalname : '';
     if (!filename || UNSAFE_FILENAME.test(filename) || !FORMATS[file.mimetype]) {
@@ -108,7 +108,7 @@ export const createCloudinaryUploadStorage = ({ cloudinary, folder }) => ({
       return;
     }
 
-    const publicId = randomUUID();
+    let publicId = randomUUID();
     let prefix = Buffer.alloc(0);
     let format;
     let cloudinaryStream;
@@ -142,6 +142,7 @@ export const createCloudinaryUploadStorage = ({ cloudinary, folder }) => ({
             return;
           }
 
+          if (preserveRawExtension && format.resourceType === 'raw') publicId += `.${format.extension}`;
           const options = {
             folder,
             public_id: publicId,

@@ -1,8 +1,12 @@
 import Prescription from '../models/Prescription.js';
+import mongoose from 'mongoose';
+import AccessGrant from '../models/AccessGrant.js';
+import { activeGrantFilter } from '../utils/vaultAccessScope.js';
 import Appointment from '../models/Appointment.js';
 import Doctor from '../models/Doctor.js';
 import Patient from '../models/Patient.js';
 import logger from '../utils/logger.js';
+import { notifyBookingSlots } from '../sockets/index.js';
 import { ingestBufferToVault } from '../services/vaultIngest.service.js';
 import { renderSummaryPdfBuffer } from '../services/abdm/abdmFhir.service.js';
 
@@ -35,7 +39,7 @@ export const createPrescription = async (req, res) => {
       });
     }
 
-    if (['Pending', 'Cancelled', 'Rejected'].includes(appointment.status)) {
+    if (['Pending', 'Scheduled', 'Cancelled', 'Rejected'].includes(appointment.status)) {
       return res.status(400).json({
         message: 'Cannot prescribe for a pending, cancelled or rejected appointment',
       });
@@ -54,6 +58,7 @@ export const createPrescription = async (req, res) => {
     if (appointment.status !== 'Completed') appointment.completedAt = new Date();
     appointment.status = 'Completed';
     await appointment.save();
+    notifyBookingSlots(doctor._id);
 
     // Generate e-Prescription PDF and store in Oeja Vault (source: care -> ABHA Prescription)
     let vaultRecordId = null;
@@ -173,8 +178,20 @@ export const getPatientPrescriptions = async (req, res) => {
       filter = {
         patient: { $in: [req.user._id, ...(patientDoc ? [patientDoc._id] : [])] },
       };
+    } else if (req.user.role === 'Doctor') {
+      const doctor = await Doctor.findOne({ user: req.user._id }).select('_id');
+      if (!doctor) return res.status(404).json({ message: 'Doctor profile not found.' });
+      const targetId = req.query.patientId;
+      if (targetId && !mongoose.isValidObjectId(targetId)) return res.status(400).json({ message: 'Invalid patient ID.' });
+      const grant = targetId && await AccessGrant.findOne(activeGrantFilter(doctor._id, targetId));
+      if (grant) {
+        const patient = await Patient.findById(targetId).select('user').lean();
+        filter = { patient: { $in: [targetId, ...(patient?.user ? [patient.user] : [])] }, _id: { $in: grant.prescriptionIds || [] } };
+      } else {
+        filter = { doctor: doctor._id, ...(targetId ? { patient: targetId } : {}) };
+      }
     } else {
-      const targetId = req.query.patientId || req.body.patientId;
+      const targetId = req.query.patientId || req.body?.patientId;
       filter = targetId ? { patient: targetId } : {};
     }
 

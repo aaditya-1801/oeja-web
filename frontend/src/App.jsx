@@ -5,7 +5,6 @@ import ScrollToTop from './components/common/ScrollToTop';
 
 // Pages where the Navbar should NOT appear
 const HIDE_NAVBAR_PATHS = [
-    '/login/phone',
     '/register-doctor',
     '/register-partner',
 ];

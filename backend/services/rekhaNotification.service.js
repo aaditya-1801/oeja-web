@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import Notification from '../models/Notification.js';
+import Patient from '../models/Patient.js';
+import Helper from '../models/Helper.js';
 import { getIO } from '../sockets/index.js';
 import logger from '../utils/logger.js';
 
@@ -14,7 +16,7 @@ const STEP_LABELS = Object.freeze({
   in_queue: 'In OPD / lab queue',
   in_progress: 'Hospital visit in progress',
   test_done: 'Tests / consultation completed',
-  leaving: 'Leaving hospital with patient',
+  leaving: 'Leaving hospital for the agreed drop-off',
   service_ended: 'Patient dropped safely — service ended & insurance OFF',
   completed: 'Visit completed',
   closed: 'Bill settled, ABHA synced & ratings complete',
@@ -26,11 +28,10 @@ const STEP_LABELS = Object.freeze({
 export const emitRekhaEvent = ({ bookingId, userIds = [], event, payload, notifyOps = true }) => {
   try {
     const io = getIO();
-    if (bookingId) io.to(`rekha:booking:${bookingId}`).emit(event, payload);
-    for (const userId of userIds) {
-      if (userId) io.to(String(userId)).emit(event, payload);
-    }
-    if (notifyOps) io.to('ops:rekha').emit(event, payload);
+    const rooms = userIds.filter(Boolean).map(String);
+    if (bookingId) rooms.push(`rekha:booking:${bookingId}`);
+    if (notifyOps) rooms.push('ops:rekha');
+    if (rooms.length) io.to([...new Set(rooms)]).emit(event, payload);
   } catch {
     // Socket server is optional in unit tests / CLI scripts
   }
@@ -52,42 +53,62 @@ export const sendRekhaSmsUpdate = async ({ phone, bookingId, step, message }) =>
   return { sent: true, text };
 };
 
-export const notifyRekhaChatReady = async (booking) => {
+export async function recipientUser(booking) {
+  if (booking.patient?.user) return booking.patient.user;
+  if (!booking.patient) return null;
+  const patient = await Patient.findById(booking.patient).select('user').lean().catch(() => null);
+  return patient?.user || null;
+}
+
+export const notifyRekhaChatReady = async (booking, patientUser) => {
   if (!booking.meetingCodeVerifiedAt || !booking.visitStartedAt || !booking.bookedBy || !booking.helper) return;
-  const id = crypto.createHash('sha256').update(`rekha-chat-ready:${booking._id}`).digest('hex').slice(0, 24);
   try {
-    const result = await Notification.updateOne({ _id: id }, { $setOnInsert: {
-      recipient: booking.bookedBy, type: 'RekhaChatReady', relatedId: booking._id,
-      createdAt: new Date(), updatedAt: new Date(),
-      message: 'Your Rekha visit has started. Open chat to contact your service person.',
-    } }, { upsert: true, timestamps: false });
-    if (result.upsertedCount) emitRekhaEvent({ userIds: [booking.bookedBy], event: 'notification', payload: {}, notifyOps: false });
+    const recipients = [...new Set([booking.bookedBy, patientUser || await recipientUser(booking)].filter(Boolean).map(String))];
+    for (const recipient of recipients) {
+      const suffix = recipient === String(booking.bookedBy) ? '' : `:${recipient}`;
+      const id = crypto.createHash('sha256').update(`rekha-chat-ready:${booking._id}${suffix}`).digest('hex').slice(0, 24);
+      const result = await Notification.updateOne({ _id: id }, { $setOnInsert: {
+        recipient, type: 'RekhaChatReady', relatedId: booking._id,
+        createdAt: new Date(), updatedAt: new Date(),
+        message: 'Your Rekha visit has started. Open chat to contact your service person.',
+      } }, { upsert: true, timestamps: false });
+      if (result.upsertedCount) emitRekhaEvent({ userIds: [recipient], event: 'notification', payload: {}, notifyOps: false });
+    }
   } catch (error) {
     logger.warn('Unable to record Rekha chat availability notification', { errorName: error.name });
   }
 };
 
-export const notifyRekhaMilestone = async ({ booking, step, gps = null, extra = {} }) => {
+export const notifyRekhaMilestone = async ({ booking, step, actorUserId, gps = null, extra = {} }) => {
+  const serviceLabels = booking.serviceType === 'report_pickup' ? {
+    met_patient: 'Report collection started', at_hospital: 'Reached collection location',
+    test_done: 'Reports collected', leaving: 'On the way to deliver reports', service_ended: 'Reports delivered',
+  } : booking.serviceType === 'park_walk' ? {
+    met_patient: 'Walk started', service_ended: 'Walk completed',
+  } : {};
   const payload = {
     bookingId: String(booking._id),
     step,
-    label: STEP_LABELS[step] || step,
+    label: serviceLabels[step] || STEP_LABELS[step] || step,
     occurredAt: new Date().toISOString(),
     gps,
     ...extra,
   };
+  const patientUser = await recipientUser(booking);
+  const helperUser = actorUserId || booking.helper?.user || (booking.helper ? (await Helper.findById(booking.helper).select('user').lean().catch(() => null))?.user : null);
   emitRekhaEvent({
     bookingId: String(booking._id),
-    userIds: [booking.bookedBy],
+    userIds: [booking.bookedBy, patientUser, helperUser],
     event: 'rekha:status_update',
     payload,
     notifyOps: true,
   });
-  if (step === 'met_patient' || step === 'in_progress') await notifyRekhaChatReady(booking);
+  if (step === 'met_patient' || step === 'in_progress') await notifyRekhaChatReady(booking, patientUser);
   await sendRekhaSmsUpdate({
     phone: booking.patientSnapshot?.smsUpdatesPhone,
     bookingId: booking._id,
     step,
+    message: `Oeja Rekha Update: ${payload.label} (Booking #${String(booking._id).slice(-6).toUpperCase()})`,
   });
   return payload;
 };

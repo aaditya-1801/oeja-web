@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import Helper from '../models/Helper.js';
 import RekhaBooking from '../models/RekhaBooking.js';
 import RekhaAssignmentOffer from '../models/RekhaAssignmentOffer.js';
 import RekhaOperationsAlert from '../models/RekhaOperationsAlert.js';
@@ -19,17 +20,25 @@ test('Helper jobs expose only that Helper’s current active offer without patie
   process.env.REKHA_MEETING_CODE_SECRET = 'assignment-list-test-secret-with-at-least-32-bytes';
   const originalOfferFind = RekhaAssignmentOffer.find;
   const originalAlertFind = RekhaOperationsAlert.find;
+  const originalHelperFind = Helper.findOne;
+  const originalBookingFind = RekhaBooking.find;
   let filter;
-  const record = { _id: 'booking-id', status: 'confirmed', capacityReservationState: 'held', assignmentState: 'offered', patient: 'private-patient-id', notes: 'private note', meetingCode: '1234', date: futureDate(), slotStart: '09:00', durationCode: 'half_day', durationMinutes: 120, department: 'General Medicine', hospital: { name: 'Demo Hospital', address: { city: 'Pune' } } };
+  Helper.findOne = (where) => {
+    assert.equal(where.isOnline, true);
+    return { select() { return this; }, async lean() { return { _id: 'approved-helper-id', approvedServices: ['hospital_visit'] }; } };
+  };
+  RekhaBooking.find = () => ({ select() { return this; }, session() { return this; }, async lean() { return []; } });
+  const record = { _id: 'booking-id', activeAssignmentOffer: 'offer-id', slotOffsetMinutes: 330, status: 'confirmed', capacityReservationState: 'held', assignmentState: 'offered', patient: 'private-patient-id', notes: 'private note', meetingCode: '1234', date: futureDate(), slotStart: '09:00', durationCode: 'half_day', durationMinutes: 120, department: 'General Medicine', hospital: { name: 'Demo Hospital', address: { city: 'Pune' } } };
   RekhaAssignmentOffer.find = (where) => {
     filter = where;
     const query = { populate() { return this; }, sort() { return this; }, limit() { return this; }, async lean() { return [{ _id: 'offer-id', sequence: 1, offeredAt: new Date(), expiresAt: new Date(Date.now() + 180000), booking: record }]; } };
     return query;
   };
-  t.after(() => { RekhaAssignmentOffer.find = originalOfferFind; RekhaOperationsAlert.find = originalAlertFind; if (originalSecret === undefined) delete process.env.REKHA_MEETING_CODE_SECRET; else process.env.REKHA_MEETING_CODE_SECRET = originalSecret; });
+  t.after(() => { RekhaAssignmentOffer.find = originalOfferFind; RekhaOperationsAlert.find = originalAlertFind; Helper.findOne = originalHelperFind; RekhaBooking.find = originalBookingFind; if (originalSecret === undefined) delete process.env.REKHA_MEETING_CODE_SECRET; else process.env.REKHA_MEETING_CODE_SECRET = originalSecret; });
   const res = response();
   await listAvailableRekhaAssignments({ helper: { _id: 'approved-helper-id' }, log: { error() {} } }, res);
-  assert.equal(filter.helper, 'approved-helper-id');
+  assert.deepEqual(filter.$or, [{ eligibleHelpers: { $exists: true }, excludedHelpers: { $ne: 'approved-helper-id' } }, { eligibleHelpers: { $exists: false }, helper: 'approved-helper-id' }]);
+  assert.equal(filter.declinedHelpers.$ne, 'approved-helper-id');
   assert.equal(filter.state, 'offered');
   assert.equal(res.body.assignments.length, 1);
   assert.equal('patient' in res.body.assignments[0], false);

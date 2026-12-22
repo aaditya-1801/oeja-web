@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Sidebar from '../../components/common/Sidebar';
@@ -15,9 +16,10 @@ const AdminHome = () => {
   const [selectedPartner, setSelectedPartner] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const liveRevision = useLiveRevision('partner account');
   useEffect(() => {
     fetchPending();
-  }, []);
+  }, [liveRevision]);
 
   const fetchPending = async () => {
     try {

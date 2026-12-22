@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import Joi from 'joi';
 import { effectiveApprovedServices } from '../services/rekhaServiceAccess.js';
+import User from '../models/User.js';
+import { notifyRegistration } from '../services/registrationReview.service.js';
 import Helper from '../models/Helper.js';
 import {
   createPrivateDocumentReadUrl,
@@ -55,6 +57,7 @@ const presentHelper = (helper) => ({
 
 export const createAdminHelperHandlers = ({
   HelperModel = Helper,
+  UserModel = User,
   createReadUrl = createPrivateDocumentReadUrl,
   getReadUrlTtl = getKycReadUrlTtlSeconds,
   auditWriter = writeAdminAuditEvent,
@@ -116,6 +119,31 @@ export const createAdminHelperHandlers = ({
     }
   };
 
+  const reviewHelper = async (req, updates, requirements = {}) => {
+    const status = updates.verificationStatus;
+    const helper = await transaction(async (session) => {
+      const reviewed = await HelperModel.findOneAndUpdate(
+        { _id: req.params.helperId, verificationStatus: 'Pending', ...requirements },
+        { $set: updates },
+        { new: true, runValidators: true, session },
+      ).populate('user', 'firstName lastName email phone role');
+      if (!reviewed) return null;
+      const account = await UserModel.updateOne(
+        { _id: reviewed.user._id, role: 'Helper' }, { $set: { status } }, { session },
+      );
+      if (!account.matchedCount) throw new Error('Missing Helper account');
+      await auditWriter({
+        adminActorId: req.user._id,
+        helperId: reviewed._id,
+        action: status === 'Approved' ? 'HELPER_APPROVED' : 'HELPER_REJECTED',
+        requestId: requestIdFor(req),
+      }, { session });
+      return reviewed;
+    });
+    if (helper) void notifyRegistration(helper.user, status);
+    return helper;
+  };
+
   const approveHelper = async (req, res) => {
     try {
       if (invalidId(req.params.helperId)) return res.status(400).json({ message: 'Invalid Helper ID.' });
@@ -136,22 +164,10 @@ export const createAdminHelperHandlers = ({
         if (updateFields.trainingCompleted) updateFields.trainingCompletedAt = new Date();
       }
 
-      const helper = await HelperModel.findOneAndUpdate(
-        {
-          _id: req.params.helperId,
-          verificationStatus: 'Pending',
-          'documents.documentType': { $all: ['Kyc', 'PoliceVerification'] },
-        },
-        { $set: updateFields },
-        { new: true, runValidators: true },
-      ).populate('user', 'firstName lastName email phone role');
-      if (!helper) return res.status(409).json({ message: 'Helper is not pending review or required documents are missing.' });
-      await auditWriter({
-        adminActorId: req.user._id,
-        helperId: helper._id,
-        action: 'HELPER_APPROVED',
-        requestId: requestIdFor(req),
+      const helper = await reviewHelper(req, updateFields, {
+        'documents.documentType': { $all: ['Kyc', 'PoliceVerification'] },
       });
+      if (!helper) return res.status(409).json({ message: 'Helper is not pending review or required documents are missing.' });
       loggerImpl.info('Helper approved by Admin', { helperId: helper._id, adminId: req.user._id, approvedServices: requestedApprovedServices });
       return res.json({ helper: presentHelper(helper) });
     } catch (error) {
@@ -168,7 +184,9 @@ export const createAdminHelperHandlers = ({
       const updates = {};
       if (value.approvedServices) {
         updates.approvedServices = value.approvedServices;
+        updates.requestedServices = value.approvedServices;
         updates.approvedServicesExplicit = true;
+        if (!value.approvedServices.length) updates.isOnline = false;
       }
       if (value.trainingCompleted !== undefined) {
         updates.trainingCompleted = value.trainingCompleted;
@@ -234,25 +252,13 @@ export const createAdminHelperHandlers = ({
   const rejectHelper = async (req, res) => {
     try {
       if (invalidId(req.params.helperId)) return res.status(400).json({ message: 'Invalid Helper ID.' });
-      const helper = await HelperModel.findOneAndUpdate(
-        { _id: req.params.helperId, verificationStatus: 'Pending' },
-        {
-          $set: {
-            verificationStatus: 'Rejected',
-            reviewedBy: req.user._id,
-            reviewedAt: new Date(),
-            rejectionReason: req.body.reason,
-          },
-        },
-        { new: true, runValidators: true },
-      ).populate('user', 'firstName lastName email phone role');
-      if (!helper) return res.status(409).json({ message: 'Helper is not pending review.' });
-      await auditWriter({
-        adminActorId: req.user._id,
-        helperId: helper._id,
-        action: 'HELPER_REJECTED',
-        requestId: requestIdFor(req),
+      const helper = await reviewHelper(req, {
+        verificationStatus: 'Rejected',
+        reviewedBy: req.user._id,
+        reviewedAt: new Date(),
+        rejectionReason: req.body.reason,
       });
+      if (!helper) return res.status(409).json({ message: 'Helper is not pending review.' });
       loggerImpl.info('Helper rejected by Admin', { helperId: helper._id, adminId: req.user._id });
       return res.json({ helper: presentHelper(helper) });
     } catch (error) {

@@ -15,9 +15,12 @@ import { startRekhaAssignmentOfferWorker } from './services/rekhaAssignmentOffer
 import { startRekhaRefundWorker } from './services/rekhaRefund.service.js';
 import { startOejaScanLifecycleWorker } from './services/scanRetention.service.js';
 import { startVaultLifecycleWorker } from './services/vaultPlan.service.js';
+import { startZoomLimitWorker } from './services/zoomLimit.service.js';
+import { startAppointmentConfirmationWorker } from './services/appointmentConfirmation.service.js';
 import { startVolunteerPushWorker } from './services/volunteerPush.service.js';
 import { handleRekhaPaymentWebhook } from './controllers/rekhaPayment.controller.js';
 import appRoutes from './routes/index.js';
+import { watchLiveChanges } from './sockets/liveChanges.js';
 import { initSocket } from './sockets/index.js'; // sk1 in your architect
 import { errorHandler, notFound } from './middleware/error.middleware.js';
 import logger from './utils/logger.js';
@@ -63,6 +66,8 @@ await initializeAuthDatabase();
 startPrivateObjectCleanupWorker();
 startRekhaBookingExpiryWorker();
 startAppointmentReminderWorker();
+const zoomLimitTimer = startZoomLimitWorker();
+const confirmationTimer = startAppointmentConfirmationWorker();
 startHospitalAuditOutboxWorker();
 startRekhaAssignmentOfferWorker();
 startRekhaRefundWorker();
@@ -170,11 +175,12 @@ const getISTDateString = () => {
 
 morgan.token('ist-date', getISTDateString);
 const isCheckoutRequest = (req) => /^(?:\/api\/askdoc\/checkout\/callback\/?$|\/api\/scan\/checkout\/)/i.test(req.path);
-morgan.token('redacted-url', (req) => isCheckoutRequest(req) ? '[checkout]' : req.originalUrl);
+const isPrivateRekhaDownload = (req) => /^\/api\/rekha\/private-documents\//i.test(req.path);
+morgan.token('redacted-url', (req) => isCheckoutRequest(req) ? '[checkout]' : isPrivateRekhaDownload(req) ? '/api/rekha/private-documents/[redacted]' : req.originalUrl);
 const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :redacted-url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
 app.use(morgan(istCombinedFormat, { stream: logger.stream }));
 if (process.env.NODE_ENV !== 'production') {
-  app.use(morgan('dev', { skip: isCheckoutRequest })); // also keep the coloured dev output in the terminal
+  app.use(morgan('dev', { skip: (req) => isCheckoutRequest(req) || isPrivateRekhaDownload(req) })); // also keep the coloured dev output in the terminal
 }
 
 app.use((req, res, next) => {
@@ -215,6 +221,7 @@ const httpServer = http.createServer(app);
 
 // Initialize Socket.io (sk1)
 const io = initSocket(httpServer);
+const stopLiveUpdates = watchLiveChanges(io);
 
 const PORT = process.env.PORT || 5000;
 
@@ -241,6 +248,9 @@ httpServer.listen(PORT, () => {
 // Capture stop events (SIGINT = Ctrl+C, SIGTERM = Stop-Oeja.ps1 kill)
 const gracefulShutdown = (signal) => {
   logger.info(`Server stopping`, { signal, port: PORT });
+  void stopLiveUpdates();
+  clearInterval(zoomLimitTimer);
+  clearInterval(confirmationTimer);
   volunteerPushWorker.stop();
   httpServer.close(() => {
     authModule.redis.disconnect();

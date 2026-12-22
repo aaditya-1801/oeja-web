@@ -9,7 +9,7 @@ import {
 } from './cloudinaryUploadStorage.js';
 
 const upload = multer({
-  storage: createCloudinaryUploadStorage({ cloudinary, folder: 'oejaswasthsetu/medical-records' }),
+  storage: createCloudinaryUploadStorage({ cloudinary, folder: 'oejaswasthsetu/medical-records', preserveRawExtension: true }),
   limits: CLOUDINARY_UPLOAD_LIMITS,
   fileFilter: createCloudinaryUploadFileFilter(),
 });

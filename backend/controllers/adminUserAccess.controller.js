@@ -55,7 +55,7 @@ export const listApprovedUsers = async (req, res) => {
     ]);
     const ids = (type) => users.filter((user) => user.role === type).map((user) => user._id);
     const [helpers, partners, doctors] = await Promise.all([
-      Helper.find({ user: { $in: ids('Helper') } }).select('user verificationStatus approvedServices approvedServicesExplicit').lean(),
+      Helper.find({ user: { $in: ids('Helper') } }).select('user verificationStatus requestedServices approvedServices approvedServicesExplicit').lean(),
       Partner.find({ user: { $in: ids('Partner') } }).select('user clinicName partnerType verificationStatus').lean(),
       Doctor.find({ user: { $in: ids('Doctor') } }).select('user specialization verificationStatus').lean(),
     ]);

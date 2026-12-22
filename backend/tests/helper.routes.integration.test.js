@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import mongoose from 'mongoose';
+import transporter from '../config/emailConfig.js';
 import jwt from 'jsonwebtoken';
 import { createServer } from 'node:http';
 import User from '../models/User.js';
@@ -19,7 +21,7 @@ const startServer = async (app) => {
   };
 };
 
-test('Helper status remains available while future duty endpoints require approved verification', async (t) => {
+test('old tokens cannot access Helper profiles or duties before review', async (t) => {
   const originalSecret = process.env.JWT_SECRET;
   const originalAccessSecret = process.env.JWT_ACCESS_SECRET;
   const originalFindById = User.findById;
@@ -61,15 +63,12 @@ test('Helper status remains available while future duty endpoints require approv
     const token = jwt.sign({ id }, process.env.JWT_SECRET);
     const headers = { authorization: `Bearer ${token}` };
     const statusResponse = await fetch(`${server.url}/helper/me`, { headers });
-    assert.equal(statusResponse.status, 200);
-    const statusBody = await statusResponse.json();
-    assert.equal(statusBody.helper.verificationStatus, verificationStatus);
-    assert.equal('objectKey' in statusBody.helper.documents[0], false);
+    assert.equal(statusResponse.status, 401);
     const dutyResponse = await fetch(`${server.url}/helper/duty/ping`, { headers });
-    assert.equal(dutyResponse.status, 403);
-    assert.equal((await fetch(`${server.url}/helper/jobs`, { headers })).status, 403);
-    assert.equal((await fetch(`${server.url}/helper/assignments`, { headers })).status, 403);
-    assert.equal((await fetch(`${server.url}/helper/jobs/507f1f77bcf86cd799439011/accept`, { method: 'POST', headers })).status, 403);
+    assert.equal(dutyResponse.status, 401);
+    assert.equal((await fetch(`${server.url}/helper/jobs`, { headers })).status, 401);
+    assert.equal((await fetch(`${server.url}/helper/assignments`, { headers })).status, 401);
+    assert.equal((await fetch(`${server.url}/helper/jobs/507f1f77bcf86cd799439011/accept`, { method: 'POST', headers })).status, 401);
   }
 
   verificationStatus = 'Approved';
@@ -86,6 +85,10 @@ test('Helper status remains available while future duty endpoints require approv
 test('only Admins reach Helper approval, rejection, and KYC document URL controllers', async (t) => {
   const originalSecret = process.env.JWT_SECRET;
   const originalAccessSecret = process.env.JWT_ACCESS_SECRET;
+  t.mock.method(Helper, 'findOne', () => ({ select: async () => ({ verificationStatus: 'Approved' }) }));
+  t.mock.method(mongoose.connection, 'transaction', callback => callback({}));
+  t.mock.method(User, 'updateOne', async () => ({ matchedCount: 1 }));
+  t.mock.method(transporter, 'sendMail', async () => {});
   const originalAws = {
     region: process.env.AWS_REGION,
     defaultRegion: process.env.AWS_DEFAULT_REGION,
@@ -110,7 +113,7 @@ test('only Admins reach Helper approval, rejection, and KYC document URL control
     reviewedBy: 'admin-id',
     reviewedAt: new Date(),
     rejectionReason: '',
-    user: { role: 'Helper' },
+    user: { _id: '507f1f77bcf86cd799439211', role: 'Helper', email: 'test@example.test' },
     createdAt: new Date(),
   };
   Helper.findOneAndUpdate = () => ({ populate: async () => presentable });
@@ -118,7 +121,7 @@ test('only Admins reach Helper approval, rejection, and KYC document URL control
     select: async () => ({ documents: [{ documentType: 'Kyc', objectKey: 'private-key' }] }),
   });
   AdminAuditEvent.create = async (event) => {
-    auditEvents.push(event);
+    auditEvents.push(event[0]);
     return event;
   };
   t.after(() => {

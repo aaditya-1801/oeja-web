@@ -1,3 +1,4 @@
+import { isRekhaDemoPaymentEnabled } from './rekhaDemoConfig.js';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
@@ -369,6 +370,15 @@ export const createRekhaRefundService = ({
     const payment = await paymentModel.findById(claimed.payment).lean();
     if (!payment || payment.captureState !== 'captured' || !safeProviderId(payment.providerPaymentId)) {
       return failDefinitively({ operation: claimed, leaseToken: claimed.leaseToken, code: 'PAYMENT_NOT_CAPTURED' });
+    }
+    if (payment.providerEnvironment === 'demo') {
+      if (!isRekhaDemoPaymentEnabled()) return scheduleRetry({ operation: claimed, leaseToken: claimed.leaseToken, code: 'DEMO_REFUND_NOT_ENABLED' });
+      return finalize({
+        operation: claimed, leaseToken: claimed.leaseToken, status: 'processed',
+        refund: { id: 'rfnd_rekha_demo_' + String(claimed._id), payment_id: payment.providerPaymentId,
+          amount: claimed.amountPaise, currency: payment.currency, status: 'processed',
+          created_at: Math.floor(now().getTime() / 1000) },
+      });
     }
     let provider;
     try { provider = providerFactory(); }

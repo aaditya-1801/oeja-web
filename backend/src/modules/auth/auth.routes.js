@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import User from '../../../models/User.js';
 import { AuthError, FAIL_LUA, LIMIT_LUA } from './otp.store.js';
 import { RefreshToken } from './models.js';
-import { OPAQUE_TOKEN, OTP, PHONE, STAFF_ROLES, opaqueToken, sha256 } from './crypto.js';
+import { OPAQUE_TOKEN, OTP, STAFF_ROLES, opaqueToken, sha256 } from './crypto.js';
 import { safeUser } from './session.service.js';
 import { canonicalPhone } from './phone.js';
 import { EXPO_PUSH_TOKEN, updateVolunteerPushDevice } from '../../../services/volunteerPushDevices.service.js';
@@ -11,7 +11,6 @@ import { EXPO_PUSH_TOKEN, updateVolunteerPushDevice } from '../../../services/vo
 const PATIENT_ROLES = new Set(['Patient']);
 const deviceInfo = req => ({ userAgent: String(req.get('user-agent') || '').slice(0, 512), ip: req.ip });
 const validate = (condition, message) => { if (!condition) throw new AuthError(400, 'VALIDATION_ERROR', message); };
-const validPhone = phone => typeof phone === 'string' && PHONE.test(phone);
 const cookieOptions = () => ({ httpOnly: true, secure: process.env.APP_ENV === 'production', sameSite: 'lax', path: '/api/auth/phone' });
 
 export function readRefreshCookie(header) {
@@ -43,30 +42,8 @@ export function createAuthRouter({ redis, otpStore, sessions, sms, dummyPassword
     res.cookie('refreshToken', result.refreshToken, {
       ...cookieOptions(), maxAge: Math.max(0, result.expiresAt.getTime() - Date.now()),
     });
-    res.status(200).json({ success: true, user: safeUser(result.user),
-      ...(result.patient ? { patient: result.patient } : {}), accessToken: result.accessToken });
+    res.status(200).json({ success: true, user: safeUser(result.user), accessToken: result.accessToken });
   };
-
-  router.post('/otp/send', run(async (req, res) => {
-    const phone = req.body?.phone;
-    validate(validPhone(phone), 'phone must be an E.164 string');
-    // Deliberately no user lookup: identical send behavior for known, unknown
-    // and staff phones. A patient code can never authenticate a staff account.
-    await otpStore.send(phone, req.ip);
-    const devOtp = latestDevOtpFor(phone);
-    res.status(200).json({
-      success: true,
-      message: 'If valid, OTP sent successfully',
-      ...(devOtp ? { devOtp } : {}),
-    });
-  }));
-
-  router.post('/otp/verify', run(async (req, res) => {
-    const { phone, otp } = req.body || {};
-    validate(validPhone(phone) && typeof otp === 'string' && OTP.test(otp), 'A valid phone and six-digit otp string are required');
-    await otpStore.verify(phone, otp);
-    respondSession(res, await sessions.patient(phone, deviceInfo(req)));
-  }));
 
   router.post('/refresh', run(async (req, res) => {
     if (req.get('X-Requested-With') !== 'XMLHttpRequest') throw new AuthError(403, 'CSRF_REQUIRED', 'X-Requested-With: XMLHttpRequest is required');

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
@@ -27,19 +28,22 @@ const BookAppointment = () => {
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
+  const liveRevision = useLiveRevision('doctors', { doctorId: selectedDoctorId });
   useEffect(() => {
+    let active = true;
     const fetchDoctors = async () => {
       try {
         const res = await api.get('/doctors');
-        setDoctors(res.data);
+        if (active) setDoctors(res.data);
       } catch {
-        setMessage({ type: 'error', text: 'Failed to load doctors.' });
+        if (active) setMessage({ type: 'error', text: 'Failed to load doctors.' });
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchDoctors();
-  }, []);
+    return () => { active = false; };
+  }, [liveRevision]);
 
   // Find the full doctor object based on the selected ID
   const selectedDoctor = doctors.find(doc => doc._id === selectedDoctorId);
@@ -47,15 +51,15 @@ const BookAppointment = () => {
   useEffect(() => {
     if (!selectedDoctorId) return;
     const request = new AbortController();
-    api.get(`/doctors/${selectedDoctorId}/availability`, { signal: request.signal })
+    api.get(`/doctors/${selectedDoctorId}/availability`, { signal: request.signal, params: { mode: selectedMode || undefined } })
       .then(({ data }) => {
-        if (!request.signal.aborted) setAvailability(data);
+        if (!request.signal.aborted) { setAvailability(data); setAvailabilityError(''); }
       })
       .catch(() => {
         if (!request.signal.aborted) setAvailabilityError('Could not load availability.');
       });
     return () => request.abort();
-  }, [selectedDoctorId, refresh]);
+  }, [selectedDoctorId, selectedMode, refresh, liveRevision]);
 
   const resetAvailability = () => {
     setAvailability(null);
@@ -74,12 +78,12 @@ const BookAppointment = () => {
   };
 
   const pricingOptions = availability?.pricingOptions ?? [];
-  const price = pricingOptions.find((option) => option.durationMinutes === duration);
+  const price = (selectedMode || availability?.modes?.length === 1) && pricingOptions.find((option) => option.durationMinutes === duration);
   const modes = availability?.modes ?? [];
   const mode = modes.length === 1 ? modes[0] : selectedMode;
   const day = availability?.days.find((item) => item.date === selectedDate);
   const timeSlots = day?.slots ?? [];
-  const canBook = !booking && !!price && modes.includes(mode) &&
+  const canBook = !!selectedDoctor && !booking && !!price && modes.includes(mode) &&
     timeSlots.includes(selectedTime) && !day.bookedSlots.includes(selectedTime);
 
   const handleSubmit = async (e) => {
@@ -181,7 +185,7 @@ const BookAppointment = () => {
                     <option value="">Choose a specialist...</option>
                     {doctors.map(doc => (
                       <option key={doc._id} value={doc._id}>
-                        Dr. {doc.user?.firstName} {doc.user?.lastName} - {doc.specialization}
+                        Dr. {doc.user?.firstName} {doc.user?.lastName} - {doc.specialization} {doc.consultationModes?.includes('Online') && (doc.isOnline ? '(Online now)' : '(Offline now)')}
                       </option>
                     ))}
                   </select>
@@ -204,6 +208,7 @@ const BookAppointment = () => {
                     <div className="flex-1">
                       <h3 className="text-lg font-bold text-[#07112e]">
                         Dr. {selectedDoctor.user?.firstName} {selectedDoctor.user?.lastName}
+                        {selectedDoctor.consultationModes?.includes('Online') && <span className="block text-sm font-medium" aria-live="polite">{selectedDoctor.isOnline ? 'Online now on AskDoc' : 'Offline now. Check the schedule for future appointments.'}</span>}
                       </h3>
                       
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-y-2 gap-x-4 mt-3">
@@ -225,10 +230,10 @@ const BookAppointment = () => {
                             <span className="font-medium">{selectedDoctor.workingLocation}</span>
                           </div>
                         )}
-                        {typeof selectedDoctor.consultationFee === 'number' && (
+                        {mode && price && (
                           <div className="flex items-center text-sm text-slate-600">
                             <IndianRupee className="w-4 h-4 mr-2" style={{ color: '#14a397' }} />
-                            <span className="font-bold" style={{ color: '#14a397' }}>{currency.format(selectedDoctor.consultationFee)} / first 5 min</span>
+                            <span className="font-bold" style={{ color: '#14a397' }}>{currency.format(price.baseFee)}</span>
                           </div>
                         )}
                       </div>
@@ -249,12 +254,12 @@ const BookAppointment = () => {
                 <fieldset disabled={booking} className="space-y-4">
                   <label className="block space-y-2 text-sm font-bold text-[#07112e]">
                     <span>Appointment type</span>
-                    <select className={fieldClass} value={mode} onChange={(e) => setSelectedMode(e.target.value)}>
+                    <select className={fieldClass} value={mode} onChange={(e) => { setAvailability(null); setSelectedMode(e.target.value); }}>
                       <option value="" disabled>Choose an appointment type</option>
                       {modes.map((item) => <option key={item} value={item}>{item === 'Online' ? 'Online consultation' : 'Visit clinic'}</option>)}
                     </select>
                   </label>
-                  {pricingOptions.length ? (
+                  {mode && (pricingOptions.length ? (
                     <fieldset className="space-y-2">
                       <legend className="text-sm font-bold text-[#07112e]">Consultation length</legend>
                       <div className="grid gap-2 sm:grid-cols-3">
@@ -266,7 +271,7 @@ const BookAppointment = () => {
                         ))}
                       </div>
                     </fieldset>
-                  ) : <p className="text-sm text-slate-600">Consultation pricing is unavailable for this schedule.</p>}
+                  ) : <p className="text-sm text-slate-600">Consultation pricing is unavailable for this schedule.</p>)}
                   <label className="block space-y-2 text-sm font-bold text-[#07112e]">
                     <span>Select date</span>
                     <select className={fieldClass} value={selectedDate} onChange={(e) => { setSelectedDate(e.target.value); setSelectedTime(''); }}>

@@ -1,6 +1,6 @@
 import User from '../models/User.js';
 import Helper from '../models/Helper.js';
-import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
+import { notifyRegistration, reviewPendingMessage } from '../services/registrationReview.service.js';
 import { uploadHelperDocuments } from '../services/helperDocumentUpload.service.js';
 import { queueCleanupJournal } from '../services/privateObjectCleanup.service.js';
 import { hasValidHelperDocumentSignature } from '../validations/helperDocument.validation.js';
@@ -65,12 +65,11 @@ export const registerHelper = async (req, res) => {
     helper.documents = uploadedDocuments.documents;
     await helper.save();
 
-    const token = generateToken(user._id);
-    const refreshToken = generateRefreshToken(user._id);
     await uploadedDocuments.complete();
+    void notifyRegistration(user, 'Pending');
 
     return res.status(201).json({
-      message: 'Helper application submitted for Admin review.',
+      message: reviewPendingMessage,
       user: {
         _id: user._id,
         firstName: user.firstName,
@@ -80,8 +79,6 @@ export const registerHelper = async (req, res) => {
         status: user.status,
       },
       helper: { id: helper._id, verificationStatus: helper.verificationStatus },
-      token,
-      refreshToken,
     });
   } catch (error) {
     if (uploadedDocuments?.cleanupJournalId) {

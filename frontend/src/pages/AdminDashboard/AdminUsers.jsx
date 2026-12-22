@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Users } from 'lucide-react';
@@ -119,6 +120,7 @@ export default function AdminUsers() {
   const [showingKey, setShowingKey] = useState('');
   const requestKey = JSON.stringify(filter);
 
+  const liveRevision = useLiveRevision('helpers partner doctors account');
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true);
@@ -128,7 +130,7 @@ export default function AdminUsers() {
       .catch((failure) => { if (!abort.signal.aborted) setError(failure.response?.data?.message || 'Could not load approved users.'); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [filter, refresh, requestKey]);
+  }, [filter, refresh, requestKey, liveRevision]);
 
   const changeFilter = (change) => setFilter((value) => ({ ...value, ...change, page: 1 }));
   const update = (id, apply) => {

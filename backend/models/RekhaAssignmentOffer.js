@@ -2,7 +2,10 @@ import mongoose from 'mongoose';
 
 const schema = new mongoose.Schema({
   booking: { type: mongoose.Schema.Types.ObjectId, ref: 'RekhaBooking', required: true, immutable: true },
-  helper: { type: mongoose.Schema.Types.ObjectId, ref: 'Helper', required: true, immutable: true },
+  helper: { type: mongoose.Schema.Types.ObjectId, ref: 'Helper', required: true },
+  eligibleHelpers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Helper' }], default: undefined },
+  excludedHelpers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Helper' }], default: [] },
+  declinedHelpers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Helper' }], default: [] },
   sequence: { type: Number, required: true, min: 1, max: 3, validate: Number.isSafeInteger, immutable: true },
   state: { type: String, enum: ['offered', 'accepted', 'declined', 'expired'], required: true, default: 'offered' },
   offeredAt: { type: Date, required: true, immutable: true },
