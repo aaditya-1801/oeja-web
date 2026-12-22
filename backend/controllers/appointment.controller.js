@@ -1,4 +1,6 @@
 import Appointment from '../models/Appointment.js';
+import Prescription from '../models/Prescription.js';
+import Review from '../models/Review.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import Notification from '../models/Notification.js';
@@ -7,7 +9,7 @@ import { sendEmailNotification } from '../services/email.service.js';
 import { sendSms } from '../services/sms.service.js';
 import { createZoomMeeting, getZoomHostLink, hasZoomMeeting, zoomConfigured } from '../services/zoom.service.js';
 import logger from '../utils/logger.js';
-import { appointmentSlotStart, bookingDates, dayStartUtc, dayEndUtc, overlapsAppointment, slotMinutes, slotsForDate } from '../utils/appointmentSlots.js';
+import { appointmentSlotStart, localDateString, bookingDates, dayStartUtc, dayEndUtc, overlapsAppointment, slotMinutes, slotsForDate } from '../utils/appointmentSlots.js';
 
 import { appointmentPricing } from '../utils/appointmentPricing.js';
 
@@ -56,7 +58,7 @@ export const bookAppointment = async (req, res) => {
     }
 
     const step = slotMinutes(doctor);
-    const price = appointmentPricing(doctor, step).find((option) => option.durationMinutes === durationMinutes);
+    const price = appointmentPricing(doctor, step, mode).find((option) => option.durationMinutes === durationMinutes);
     if (!price || (expectedFee !== undefined && price.totalFee !== expectedFee)) {
       return res.status(409).json({
         code: 'APPOINTMENT_PRICING_CHANGED',
@@ -121,7 +123,13 @@ export const getPatientAppointments = async (req, res) => {
       })
       .sort({ date: 1, timeSlot: 1 });
 
-    res.set('Cache-Control', 'private, no-store').json(appointments.map(publicAppointment));
+    const completed = appointments.filter(a => a.status === 'Completed').map(a => a._id);
+    const reviewed = new Set(completed.length ? (await Review.distinct('appointment', {
+      patient: patient._id, appointment: { $in: completed },
+    })).map(String) : []);
+    res.set('Cache-Control', 'private, no-store').json(appointments.map(a => ({
+      ...publicAppointment(a), feedbackSubmitted: reviewed.has(String(a._id)),
+    })));
   } catch (error) {
     logger.error('getPatientAppointments failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
@@ -137,10 +145,11 @@ export const getDoctorAppointments = async (req, res) => {
       return res.status(404).json({ message: 'Doctor profile not found' });
     }
 
-    const appointments = await Appointment.find({ doctor: doctor._id })
+    const history = req.query?.history === '1';
+    const appointments = await Appointment.find({ doctor: doctor._id, ...(history && { status: 'Completed' }) })
       .populate({
         path:   'patient',
-        select: 'medicalHistory',
+        select: 'user oejaId dateOfBirth',
         populate: {
           path:   'user',
           select: 'firstName lastName email phone',
@@ -148,7 +157,20 @@ export const getDoctorAppointments = async (req, res) => {
       })
       .sort({ date: 1, timeSlot: 1 });
 
-    res.set('Cache-Control', 'private, no-store').json(appointments.map(publicAppointment));
+    const rows = appointments.map(publicAppointment);
+    if (history && rows.length) {
+      const visits = new Map(rows.map(row => [String(row._id), row]));
+      const prescriptions = await Prescription.find({
+        doctor: doctor._id, appointment: { $in: appointments.map(a => a._id) },
+      }).select('appointment patient diagnosis medicines advice followUpDate').lean();
+      for (const rx of prescriptions) {
+        const visit = visits.get(String(rx.appointment));
+        if (visit?.patient?._id && String(visit.patient._id) === String(rx.patient)) {
+          (visit.prescriptions ??= []).push(rx);
+        }
+      }
+    }
+    res.set('Cache-Control', 'private, no-store').json(rows);
   } catch (error) {
     logger.error('getDoctorAppointments failed', { userId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
@@ -174,12 +196,34 @@ export const updateAppointmentStatus = async (req, res) => {
     const response = () => res.set('Cache-Control', 'private, no-store').json({
       message: `Appointment ${status}.`, appointment: publicAppointment(appointment),
     });
+    // Retain Accepted for slot uniqueness, patient joining and Zoom host access.
+    if (status === 'Live') {
+      if (appointment.status !== 'Accepted') return res.status(409).json({ message: 'Only approved visits can start.' });
+      if (appointment.visitStartedAt) return response();
+      const start = appointment.testName === 'AskDoc consultation' ? appointment.date
+        : appointmentSlotStart(appointment.date, appointment.timeSlot);
+      const now = new Date();
+      if (!start || localDateString(start) !== localDateString(now)) {
+        return res.status(409).json({ message: 'Start the visit on the appointment date.' });
+      }
+      const saved = await Appointment.updateOne(
+        { _id: appointment._id, doctor: doctor._id, status: 'Accepted', visitStartedAt: null },
+        { $set: { visitStartedAt: now } },
+      );
+      if (!saved.matchedCount) return res.status(409).json({ message: 'Refresh the appointment and try again.' });
+      appointment.visitStartedAt = now;
+      return response();
+    }
     if (appointment.status === status && !provision) return response();
+    if (status === 'Rejected' && appointment.status !== 'Scheduled') {
+      return res.status(409).json({ message: 'This request has already been handled.' });
+    }
     if (status === 'Accepted' && !['Scheduled', 'Accepted'].includes(appointment.status)) {
       return res.status(409).json({ message: 'This appointment can no longer be accepted.' });
     }
     const selector = { _id: appointment._id, doctor: doctor._id, status: appointment.status };
     const update = { status };
+    if (status === 'Completed') update.completedAt = new Date();
     if (provision) {
       const startTime = appointmentSlotStart(appointment.date, appointment.timeSlot);
       if (!startTime) return res.status(409).json({ message: 'This appointment has an invalid time slot.' });

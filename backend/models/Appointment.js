@@ -19,6 +19,9 @@ const appointmentSchema = new mongoose.Schema({
   date: { type: Date, required: true },
   timeSlot: { type: String, required: true },
   mode: { type: String, enum: ['Online', 'Offline'], default: 'Offline' },
+  completedAt: Date,
+  feedbackDismissed: Boolean,
+  visitStartedAt: Date,
   reminderSentAt: { type: Date, default: null }, // online attendees and clinic doctors
   clinicReminder4hSentAt: { type: Date, default: null },
   clinicReminder1hSentAt: { type: Date, default: null },

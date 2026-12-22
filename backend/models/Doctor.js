@@ -64,6 +64,10 @@ const doctorSchema = new mongoose.Schema(
       required: [true, 'Consultation fee is required'],
       min: 0,
     },
+    profileSetupCompletedAt: Date,
+    profilePhoto: { type: String, default: '' },
+    spokenLanguages: [{ type: String, trim: true, maxlength: 50 }],
+    clinicConsultationFee: { type: Number, min: 0 },
     appointmentExtra5Fee: { type: Number, min: 0 },
     appointmentExtra10Fee: { type: Number, min: 0 },
     bio: {

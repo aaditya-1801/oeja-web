@@ -38,6 +38,7 @@ export const updateDoctorProfile = async (req, res) => {
     const { specialization, hospital, designation, bio } = req.body;
     const fees = [
       ['consultationFee', 'First 5 minutes'],
+      ['clinicConsultationFee', 'Clinic visit'],
       ['appointmentExtra5Fee', 'Additional 5 minutes'],
       ['appointmentExtra10Fee', 'Additional 10 minutes'],
     ];
@@ -64,10 +65,37 @@ export const updateDoctorProfile = async (req, res) => {
       }
       doctor[field] = amount;
     }
-    doctor.hospital        = hospital        || doctor.hospital;
-    doctor.designation     = designation     || doctor.designation;
-    doctor.bio             = bio             || doctor.bio;
+    const { profilePhoto, spokenLanguages, workingLocation, experienceYears } = req.body;
+    if (profilePhoto !== undefined) {
+      const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+      if (typeof profilePhoto !== 'string' || (profilePhoto && (!cloud ||
+          !profilePhoto.startsWith('https://res.cloudinary.com/' + cloud + '/image/upload/') ||
+          !/\.(png|jpe?g)$/i.test(profilePhoto) || profilePhoto.length > 1024))) {
+        return res.status(400).json({ message: 'Please upload a JPG or PNG profile photo.' });
+      }
+      doctor.profilePhoto = profilePhoto;
+    }
+    if (spokenLanguages !== undefined) {
+      if (!Array.isArray(spokenLanguages) || spokenLanguages.length > 20 ||
+          spokenLanguages.some(language => typeof language !== 'string' || !language.trim() || language.length > 50)) {
+        return res.status(400).json({ message: 'Check the language list.' });
+      }
+      doctor.spokenLanguages = spokenLanguages;
+    }
+    if (experienceYears !== undefined) {
+      if (!Number.isInteger(experienceYears) || experienceYears < 0 || experienceYears > 100) {
+        return res.status(400).json({ message: 'Check years of experience.' });
+      }
+      doctor.experienceYears = experienceYears;
+    }
+    if (typeof workingLocation === 'string') doctor.workingLocation = workingLocation.trim();
+    if (typeof hospital === 'string' && hospital.trim()) doctor.clinicName = hospital.trim();
+    if (typeof designation === 'string') doctor.designation = designation.trim();
+    if (typeof bio === 'string') doctor.bio = bio.trim();
 
+    if (req.body.completeSetup === true && !doctor.profileSetupCompletedAt) {
+      doctor.profileSetupCompletedAt = new Date();
+    }
     const updatedDoctor = await doctor.save();
     res.json(updatedDoctor);
   } catch (error) {
@@ -90,7 +118,7 @@ export const getAllDoctors = async (req, res) => {
     });
     // Patients only get public profile fields: never registration documents (licence / ID proofs) or the doctor's contact details.
     if (isPatient) {
-      query = query.select('specialization designation clinicName clinicAddress workingLocation qualifications experienceYears consultationFee bio averageRating totalReviews consultationModes')
+      query = query.select('specialization designation clinicName clinicAddress workingLocation qualifications experienceYears consultationFee clinicConsultationFee profilePhoto spokenLanguages bio averageRating totalReviews consultationModes')
         .populate('user', 'firstName lastName');
     } else {
       query = query.populate('user', 'firstName lastName email phone');
@@ -281,7 +309,7 @@ export const getDoctorAvailability = async (req, res) => {
     }
 
     const step = slotMinutes(doctor);
-    const pricingOptions = appointmentPricing(doctor, step);
+    const pricingOptions = appointmentPricing(doctor, step, req.query?.mode);
     const days = [];
     for (const date of dates) {
       const slots = openingSlots(doctor, date, now);

@@ -69,10 +69,10 @@ export const bookAppointmentSchema = Joi.object({
 
 export const updateStatusSchema = Joi.object({
   status: Joi.string()
-    .valid('Accepted', 'Completed', 'Cancelled', 'Rejected')
+    .valid('Accepted', 'Live', 'Completed', 'Cancelled', 'Rejected')
     .required()
     .messages({
-      'any.only': 'Status must be one of: Accepted, Completed, Cancelled, Rejected',
+      'any.only': 'Status must be one of: Accepted, Live, Completed, Cancelled, Rejected',
       'any.required': 'Status is required',
     }),
 });

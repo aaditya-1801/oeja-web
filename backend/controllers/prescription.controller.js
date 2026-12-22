@@ -51,6 +51,7 @@ export const createPrescription = async (req, res) => {
       followUpDate,
     });
 
+    if (appointment.status !== 'Completed') appointment.completedAt = new Date();
     appointment.status = 'Completed';
     await appointment.save();
 
