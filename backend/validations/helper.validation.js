@@ -1,5 +1,18 @@
 import Joi from 'joi';
-import { REKHA_SERVICE_TYPES } from '../constants/rekha.js';
+import { REKHA_BOOKING_MODES, REKHA_SERVICE_TYPES } from '../constants/rekha.js';
+
+export const workerAvailabilityQuerySchema = Joi.object({
+  serviceType: Joi.string().valid(...REKHA_SERVICE_TYPES).required(),
+  bookingMode: Joi.string().valid(...REKHA_BOOKING_MODES).default('scheduled'),
+  date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required(),
+  slotStart: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).required(),
+  slotOffsetMinutes: Joi.number().integer().min(-840).max(840).required(),
+  durationMinutes: Joi.number().integer().min(1).max(1440).required(),
+  city: Joi.string().trim().max(100).allow(''),
+  locality: Joi.string().trim().max(120).allow(''),
+  language: Joi.string().trim().max(40).allow(''),
+  gender: Joi.string().valid('Male', 'Female', 'Other', ''),
+}).unknown(false);
 
 const personName = Joi.string().trim().min(1).max(100).required();
 

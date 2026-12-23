@@ -85,6 +85,7 @@ export const createRekhaAssignmentOfferService = ({
   const activeVisits = (helperIds, session) => bookingModel.find({
     helper: { $in: helperIds }, status: 'confirmed',
     visitStatus: { $nin: ['service_ended', 'completed', 'closed'] },
+    completedAt: null, 'tripTimer.endedAt': null,
   }).select('helper date slotStart slotOffsetMinutes durationMinutes visitStatus bookingMode workerAcceptedAt').session(session || null).lean();
   const freeFor = (helper, booking, visits, at) => {
     const scheduledStart = bookingStartInstant(booking)?.getTime();
@@ -100,8 +101,8 @@ export const createRekhaAssignmentOfferService = ({
       return !Number.isFinite(otherStart) || (otherStart < end && otherStart + visit.durationMinutes * 60000 > start);
     });
   };
-  const activeHelperIds = async (excludedIds, booking, session, at) => {
-    const helpers = await helperModel.find({ ...dutyFilter(at), _id: { $nin: excludedIds } })
+  const activeHelperIds = async (excludedIds, booking, session, at, filters = {}) => {
+    const helpers = await helperModel.find({ ...filters, ...dutyFilter(at), _id: { $nin: excludedIds } })
       .select('_id user verificationStatus requestedServices approvedServices approvedServicesExplicit workingHours').sort({ createdAt: 1, _id: 1 }).session(session).lean();
     if (!helpers.length) return [];
     const activeUsers = await userModel.find({
@@ -394,6 +395,16 @@ export const createRekhaAssignmentOfferService = ({
     }));
   };
 
+  // Count the same online, service-eligible and conflict-free helpers used by the offer worker.
+  const countAvailableHelpers = async ({ booking, filters = {}, at = now() }) => {
+    if (booking.bookingMode === 'instant') {
+      const local = new Date(at.getTime() + booking.slotOffsetMinutes * 60_000).toISOString();
+      booking = { ...booking, date: local.slice(0, 10), slotStart: local.slice(11, 16),
+        instantAssignmentDeadline: new Date(at.getTime() + REKHA_ASSIGNMENT_OFFER_TTL_MS) };
+    }
+    return (await activeHelperIds([], booking, null, at, filters)).length;
+  };
+
   const wakeWaitingOffers = async ({ services, at = now() }) => {
     if (!services?.length) return;
     await bookingModel.updateMany({
@@ -432,7 +443,7 @@ export const createRekhaAssignmentOfferService = ({
     return advanced;
   };
 
-  return { acceptOffer, advanceBooking, declineOffer, listActiveOffers, processDueOffers, wakeWaitingOffers };
+  return { acceptOffer, advanceBooking, declineOffer, listActiveOffers, processDueOffers, wakeWaitingOffers, countAvailableHelpers };
 };
 
 export const rekhaAssignmentOfferService = createRekhaAssignmentOfferService();

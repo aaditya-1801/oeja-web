@@ -220,6 +220,7 @@ export const completeShiftHandover = async ({
       status: 'active',
     });
     booking.helper = shift.replacementHelper;
+    if (booking.tripTimer) booking.tripTimer.lastKnownGps = undefined;
     booking.activeShift = nextShift._id;
     booking.shiftCount = nextShift.shiftNumber;
     await booking.save();

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
 import Helper from '../models/Helper.js';
+import PatientFamilyAccess from '../models/PatientFamilyAccess.js';
 import VisitStep from '../models/VisitStep.js';
 import RekhaPayment from '../models/RekhaPayment.js';
 import RekhaOperationsAlert from '../models/RekhaOperationsAlert.js';
@@ -65,7 +66,7 @@ export const acceptConfirmedBookingInSession = async ({
     meetingCodeAttempts: 0,
     meetingCodeLockedAt: null,
     meetingCodeVerifiedAt: null,
-  }, $unset: { meetingCode: 1 } }, { session });
+  }, $unset: { meetingCode: 1, 'tripTimer.lastKnownGps': 1 } }, { session });
   if (changed.modifiedCount !== 1) throw conflict('Another Helper accepted this booking first.');
   await appendVisitStep({ bookingId, step: 'assigned', actorUserId, requestId: eventRequestId, occurredAt, VisitStepModel, session });
   return { alreadyAssigned: false };
@@ -312,7 +313,9 @@ export const updateWorkerTripLocation = async ({ bookingId, helperId, lat, lng }
   }
   const updatedAt = new Date();
   const booking = await RekhaBooking.findOneAndUpdate(
-    { _id: bookingId, helper: helperId, status: 'confirmed' },
+    { _id: bookingId, helper: helperId, status: 'confirmed',
+      visitStatus: { $in: ['on_the_way', 'checked_in', 'met_patient', 'at_hospital', 'in_queue', 'in_progress', 'test_done', 'leaving'] },
+      'tripTimer.endedAt': null, completedAt: null },
     { $set: { 'tripTimer.lastKnownGps': { lat, lng, updatedAt } } },
     { new: true },
   ).lean();
@@ -320,11 +323,14 @@ export const updateWorkerTripLocation = async ({ bookingId, helperId, lat, lng }
 
   await Helper.updateOne({ _id: helperId }, { $set: { currentLocation: { lat, lng, updatedAt } } }).catch(() => {});
 
+  const trackingFamily = await PatientFamilyAccess.distinct('familyUser', {
+    patient: booking.patient, revokedAt: null, canTrack: true,
+  }).catch(() => []);
   emitRekhaEvent({
     bookingId: String(booking._id),
-    userIds: [booking.bookedBy, await recipientUser(booking)],
+    userIds: [booking.bookedBy, await recipientUser(booking), ...trackingFamily],
     event: 'rekha:location_update',
-    payload: { bookingId: String(booking._id), lat, lng, updatedAt: updatedAt.toISOString() },
+    payload: { bookingId: String(booking._id) },
     notifyOps: true,
   });
 
@@ -366,6 +372,7 @@ export const cancelAcceptedJobByWorker = async ({
   const penaltyPaise = penaltyHours * hc.upToThreeHoursDayPaise; // e.g., 4 × ₹100 = ₹400
 
   booking.helper = null;
+  if (booking.tripTimer) booking.tripTimer.lastKnownGps = undefined;
   booking.visitStatus = 'unassigned';
   booking.assignmentState = 'pending';
   booking.assignmentNextActionAt = occurredAt;

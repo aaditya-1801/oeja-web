@@ -2,6 +2,8 @@ import { effectiveApprovedServices, helperServiceFilter, presentWorkingHours } f
 import Helper from '../models/Helper.js';
 import User from '../models/User.js';
 import logger from '../utils/logger.js';
+import { workerAvailabilityQuerySchema } from '../validations/helper.validation.js';
+import { validateDate } from '../validations/rekhaBooking.validation.js';
 import { emitRekhaEvent } from '../services/rekhaNotification.service.js';
 import { getIO } from '../sockets/index.js';
 import { publishChange } from '../sockets/liveChanges.js';
@@ -223,6 +225,25 @@ export const toggleMyHelperAvailability = async (req, res) => {
 /**
  * Booker-facing discovery of available, police-verified Rekha Workers.
  */
+export const countAvailableRekhaWorkers = async (req, res) => {
+  const { value, error } = workerAvailabilityQuerySchema.validate(req.query);
+  if (error || !validateDate(value.date)) return res.status(400).json({ message: 'Choose a valid service and visit time.' });
+  try {
+    const { city, locality, language, gender, ...booking } = value;
+    const filters = {};
+    const match = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    if (city) filters.city = match(city);
+    if (locality) filters.locality = match(locality);
+    if (language) filters.languages = match(language);
+    if (gender) filters.gender = gender;
+    const count = await rekhaAssignmentOfferService.countAvailableHelpers({ booking, filters });
+    return res.json({ count });
+  } catch (error) {
+    logger.error('Unable to load Rekha companion availability', { errorName: error.name });
+    return res.status(500).json({ message: 'Unable to load available Rekha workers.' });
+  }
+};
+
 export const discoverAvailableRekhaWorkers = async (req, res) => {
   try {
     const {

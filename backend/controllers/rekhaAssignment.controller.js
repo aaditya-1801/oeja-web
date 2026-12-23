@@ -193,8 +193,8 @@ export const pushRekhaTripLocation = async (req, res) => {
     const result = await updateWorkerTripLocation({
       bookingId: req.params.bookingId,
       helperId: req.helper._id,
-      lat: Number(req.body?.lat),
-      lng: Number(req.body?.lng),
+      lat: req.body?.lat,
+      lng: req.body?.lng,
     });
     return res.json(result);
   } catch (error) { return failureResponse(res, error); }

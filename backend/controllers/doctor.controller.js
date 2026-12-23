@@ -98,8 +98,19 @@ export const updateDoctorProfile = async (req, res) => {
     if (typeof designation === 'string') doctor.designation = designation.trim();
     if (typeof bio === 'string') doctor.bio = bio.trim();
 
-    if (req.body.completeSetup === true && !doctor.profileSetupCompletedAt) {
-      doctor.profileSetupCompletedAt = new Date();
+    if (req.body.completeSetup === true) {
+      const offersClinic = !doctor.consultationModes?.length || doctor.consultationModes.includes('Offline');
+      const required = [
+        doctor.specialization, doctor.designation, doctor.workingLocation, doctor.bio,
+        ...(offersClinic ? [doctor.clinicName] : []),
+      ];
+      if (required.some(value => typeof value !== 'string' || !value.trim()) ||
+          !Number.isInteger(doctor.experienceYears) || doctor.experienceYears < 0 ||
+          !doctor.spokenLanguages?.some(language => typeof language === 'string' && language.trim()) ||
+          !isConsultationAmount(doctor.consultationFee)) {
+        return res.status(400).json({ message: 'Complete your professional details, consultation fees and spoken languages before finishing setup.' });
+      }
+      if (!doctor.profileSetupCompletedAt) doctor.profileSetupCompletedAt = new Date();
     }
     const updatedDoctor = await doctor.save();
     notifyBookingDoctors();

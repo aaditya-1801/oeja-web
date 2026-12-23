@@ -29,6 +29,7 @@ import {
   updateRekhaEmergencyIncident,
 } from '../services/rekhaEmergency.service.js';
 import { getCurrentPricingConfig, getEffectiveHourlyConfig, getWorkerVisitEarnings } from '../services/rekhaPricing.service.js';
+import { emitRekhaEvent } from '../services/rekhaNotification.service.js';
 import { recordVisitStepDirect } from '../services/visitStep.service.js';
 import { ingestBufferToVault } from '../services/vaultIngest.service.js';
 import logger from '../utils/logger.js';
@@ -365,10 +366,15 @@ export const submitRekhaRating = async (req, res) => {
         { $group: { _id: '$helper', avg: { $avg: '$stars' }, count: { $sum: 1 } } },
       ]);
       if (agg[0]) {
-        await Helper.updateOne(
+        const helper = await Helper.findOneAndUpdate(
           { _id: helperId },
           { $set: { ratingAvg: Math.round(agg[0].avg * 10) / 10, ratingCount: agg[0].count } },
-        );
+          { new: true },
+        ).select('user').lean();
+        if (helper?.user) emitRekhaEvent({
+          userIds: [helper.user], event: 'rekha:rating_updated',
+          payload: { bookingId: String(booking._id) }, notifyOps: false,
+        });
       }
     }
 

@@ -24,7 +24,7 @@ import { requireRekhaIndexes } from '../middleware/rekhaReadiness.middleware.js'
 import { estimateRekhaBookingPrice, getPublicRekhaPricing } from '../controllers/rekhaPricing.controller.js';
 import { requirePaymentInfrastructureReady } from '../middleware/paymentReadiness.middleware.js';
 import { completeRekhaDemoPaymentRequest, createRekhaPaymentOrder, getRekhaPaymentStatus, verifyRekhaPayment } from '../controllers/rekhaPayment.controller.js';
-import { discoverAvailableRekhaWorkers } from '../controllers/helper.controller.js';
+import { countAvailableRekhaWorkers, discoverAvailableRekhaWorkers } from '../controllers/helper.controller.js';
 import {
   chooseShiftReplacement,
   createRekhaComplaint,
@@ -107,6 +107,7 @@ router.use(protect, authorizeRoles('Patient'), requireActivePatient);
 
 // Worker discovery for Booker selection (Blueprint Slide 2 & 9)
 router.get('/workers', discoverAvailableRekhaWorkers);
+router.get('/workers/count', countAvailableRekhaWorkers);
 
 router.use(requireRekhaIndexes);
 
