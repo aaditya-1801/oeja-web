@@ -1,14 +1,12 @@
-import { notifyRegistration, registrationStatus, reviewPendingMessage, reviewRejectedMessage } from '../services/registrationReview.service.js';
+import { notifyRegistration, reviewPendingMessage } from '../services/registrationReview.service.js';
 import User from '../models/User.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
 import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
-import generateToken, { generateRefreshToken } from '../utils/generateToken.js';
 import { doctorRegistrationValidation } from '../validations/doctor.validation.js';
 import { validatePartnerRegistration } from '../validations/partner.validation.js';
 import logger from '../utils/logger.js';
-import { STAFF_ROLES } from '../src/modules/auth/crypto.js';
 
 // Helper: returns a safe error message for the client.
 // In production we never expose raw error messages which can leak schema/query details.
@@ -19,6 +17,7 @@ const clientMessage = (err) =>
 // @route   POST /api/auth/register
 // @access  Public
 export const registerUser = async (req, res) => {
+  let createdUserId;
   try {
     const { firstName, lastName, email, password, role, phone, ...roleData } = req.body;
     if (role !== 'Patient') return res.status(400).json({ message: 'Register as a Patient or use the dedicated Rekha Helper registration.' });
@@ -37,6 +36,7 @@ export const registerUser = async (req, res) => {
       return res.status(400).json({ message: 'Invalid user data' });
     }
 
+    createdUserId = user._id;
     if (role === 'Patient') {
       await Patient.create({
         user: user._id,
@@ -45,8 +45,7 @@ export const registerUser = async (req, res) => {
         gender: roleData.gender,
       });
     }
-
-
+    createdUserId = undefined;
 
     res.status(201).json({
       _id: user._id,
@@ -55,11 +54,9 @@ export const registerUser = async (req, res) => {
       email: user.email,
       role: user.role,
       status: user.status,
-      ...(STAFF_ROLES.has(user.role) ? { requiresStaffLogin: true } : {
-        token: generateToken(user._id), refreshToken: generateRefreshToken(user._id),
-      }),
     });
   } catch (error) {
+    if (createdUserId) await rollbackRegistrationUser(createdUserId);
     if (error?.code === 11000) {
       const field = Object.keys(error.keyPattern || {})[0];
       const isPhone = field === 'phone' || field === 'authPhone';
@@ -73,48 +70,16 @@ export const registerUser = async (req, res) => {
   }
 };
 
-// @desc    Authenticate user & get token
-// @route   POST /api/auth/login
-// @access  Public
-export const loginUser = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    const normalizedEmail = email ? email.toLowerCase().trim() : '';
-    const user = await User.findOne({ email: normalizedEmail });
-
-    if (user && (await user.matchPassword(password))) {
-      if (!user.isActive) return res.status(401).json({ message: 'Invalid email or password' });
-      const status = await registrationStatus(user);
-      if (status === 'Rejected') return res.status(403).json({ code: 'APPLICATION_REJECTED', message: reviewRejectedMessage });
-      if (status !== 'Approved') return res.status(403).json({ code: 'APPLICATION_PENDING', message: reviewPendingMessage });
-      if (STAFF_ROLES.has(user.role)) {
-        return res.status(403).json({ code: 'STAFF_2FA_REQUIRED', message: 'Use /api/auth/phone/staff/login to complete two-factor authentication' });
-      }
-      res.json({
-        _id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        role: user.role,
-        status: user.status,
-        token: generateToken(user._id),
-        refreshToken: generateRefreshToken(user._id),
-      });
-    } else {
-      // Log failed login attempts at warn level for security monitoring.
-      logger.warn('Failed login attempt', { email: normalizedEmail });
-      res.status(401).json({ message: 'Invalid email or password' });
-    }
-  } catch (error) {
-    logger.error('Login error', { email: req.body?.email, error });
-    res.status(500).json({ message: clientMessage(error) });
-  }
-};
+export const loginUser = (_req, res) => res.status(410).json({
+  code: 'EMAIL_LOGIN_REQUIRED',
+  message: 'Update the app to sign in with an email verification code.',
+});
 
 // @desc    Register a new doctor with documents
 // @route   POST /api/auth/register-doctor
 // @access  Public
 export const registerDoctor = async (req, res) => {
+  let createdUserId;
   try {
     const formData = { ...req.body };
 
@@ -182,6 +147,7 @@ export const registerDoctor = async (req, res) => {
 
     const user = await User.create({ firstName, lastName, email, password, phone, role: 'Doctor' });
     if (!user) return res.status(400).json({ message: 'Invalid user data' });
+    createdUserId = user._id;
 
     const doctor = await Doctor.create({
       user: user._id, specialization, medicalRegistrationNumber, qualifications, experienceYears, clinicName, clinicAddress,
@@ -202,9 +168,10 @@ export const registerDoctor = async (req, res) => {
     });
 
     if (!doctor) {
-      await User.findByIdAndDelete(user._id);
+      await rollbackRegistrationUser(createdUserId);
       return res.status(400).json({ message: 'Failed to create doctor profile' });
     }
+    createdUserId = undefined;
 
     void notifyRegistration(user, 'Pending');
     res.status(201).json({
@@ -212,6 +179,7 @@ export const registerDoctor = async (req, res) => {
       _id: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, role: user.role, status: user.status, verificationStatus: doctor.verificationStatus, requiresStaffLogin: true,
     });
   } catch (error) {
+    if (createdUserId) await rollbackRegistrationUser(createdUserId);
     logger.error('Doctor registration failed', { email: req.body?.email, error });
     res.status(500).json({ message: clientMessage(error) });
   }
@@ -309,13 +277,7 @@ export const registerPartner = async (req, res) => {
 
   } catch (error) {
     // Never leave a login behind without its partner profile: a retry would then fail with "Email is already registered".
-    if (createdUserId) {
-      try {
-        await User.findByIdAndDelete(createdUserId);
-      } catch (rollbackError) {
-        logger.error('Partner registration rollback failed', { userId: createdUserId, error: rollbackError });
-      }
-    }
+    if (createdUserId) await rollbackRegistrationUser(createdUserId);
     if (error?.code === 11000) {
       const field = Object.keys(error.keyPattern || {})[0];
       const isPhone = field === 'phone' || field === 'authPhone';
@@ -332,6 +294,14 @@ export const registerPartner = async (req, res) => {
     res.status(500).json({ message: clientMessage(error) });
   }
 };
+
+async function rollbackRegistrationUser(userId) {
+  try {
+    await User.findByIdAndDelete(userId);
+  } catch (error) {
+    logger.error('Registration rollback failed', { userId, error });
+  }
+}
 
 const generateDefaultAvailability = () => {
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

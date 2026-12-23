@@ -1,17 +1,20 @@
 # Auth and session foundation
 
-This module provides password-based two-factor sign-in for patients and staff,
-password recovery, and session management under /api/auth/phone. The standard
-email and password route remains available at POST /api/auth/login.
+This module verifies mailbox access during account registration and sign-in.
+A password and an emailed verification code are required to start a session.
 
 ## Configuration and rollout
 
-Copy the variables from `auth.env.example` into the backend environment. Keep
-the existing `JWT_SECRET` and `JWT_REFRESH_SECRET` for the legacy patient/guest
-flows. `OTP_SECRET`, `JWT_ACCESS_SECRET`, and `REDIS_URL` are mandatory at boot.
-Use independent, cryptographically random secrets (at least 32 random bytes).
-Production requires `NODE_ENV=production`, `APP_ENV=production`, and a configured
-MSG91 driver. Console SMS is forbidden in production.
+Set the backend's existing EMAIL_USER and EMAIL_PASS for Gmail SMTP. EMAIL_PASS
+is the sender's app password. Registration and login always use this SMTP
+transport, including in development. Failed delivery stops the challenge.
+
+Keep JWT_SECRET for AskDoc guest access and unexpired legacy access tokens.
+OTP_SECRET, JWT_ACCESS_SECRET, and REDIS_URL are required at boot. Production
+requires NODE_ENV=production, APP_ENV=production, and MSG91 for SMS features
+such as password recovery. Deploy with updated Android and web clients.
+Pre-existing access tokens can run to expiry, then users sign in with email
+verification. Refresh tokens from older login flows cannot mint access tokens.
 
 Set `AUTH_LEGACY_PHONE_COUNTRY_CODE=91` **only after confirming that historical
 ten-digit phone values are Indian numbers**. This explicit setting also lets
@@ -46,13 +49,19 @@ are returned only as the `refreshToken` HTTP-only cookie, scoped to `/api/auth/p
 
 | POST route | Body | Success |
 | --- | --- | --- |
-| `/api/auth/phone/staff/login` | `{ "email": "staff@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` |
-| `/api/auth/phone/staff/otp` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
-| `/api/auth/phone/patient/login` | `{ "email": "patient@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` (SMS code sent to the account's mobile; no session yet) |
-| `/api/auth/phone/patient/otp` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
+| `/api/auth/phone/email/login` | `{ "email": "user@example.com", "password": "..." }` | `challengeToken`, `expiresIn: 300` |
+| `/api/auth/phone/email/login/verify` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
+| `/api/auth/phone/email/registration` | `{ "email": "user@example.com", "kind": "patient" }` | `challengeToken`, `expiresIn: 300` |
+| `/api/auth/phone/email/registration/verify` | `{ "challengeToken": "...", "otp": "123456" }` | `verificationToken` |
 | `/api/auth/phone/password/forgot` | `{ "email": "user@example.com" }` | Always the same generic message; the SMS code goes only to a real account's mobile |
 | `/api/auth/phone/password/reset` | `{ "email": "...", "otp": "123456", "newPassword": "..." }` | Password updated and all sessions revoked |
 | `/api/auth/phone/refresh` | `{}` | `user`, `accessToken`, replacement refresh cookie |
+
+The final registration request passes the verification token in
+X-Registration-Verification. It must match the registration type (patient,
+doctor, partner or helper) and the email saved to the account. Partner
+registration uses contactEmail. The token expires in ten minutes and allows a
+retry of the same submission when form validation or an upload fails.
 
 Refresh requires `X-Requested-With: XMLHttpRequest` and the cookie. Browsers must
 send credentials; production CORS must allow only trusted origins. The cookie
@@ -64,24 +73,14 @@ failures during a request propagate to the existing Express error handler.
 
 ## Security behavior
 
-- OTPs last five minutes. Phone/IP send quotas and the 30-second cooldown are
-  committed atomically. Password-verified patient and staff sign-ins share a
-  separate 30-second send quota. Password-reset requests use the hourly quota.
-  A wrong fifth guess deletes the code and locks the phone
-  for 15 minutes. Each freshly sent code starts its own five-attempt counter.
-- HMAC comparison is constant-time in Node. Redis checks the observed hash and
-  generation before consuming it or recording a failed attempt. Concurrent
-  verification can consume a code only once; stale verifiers cannot delete or
-  increment the attempts of a replacement code.
-- Staff challenges bind to a specific user, canonical phone and OTP generation.
-  Admin, Doctor, Partner and Volunteer cannot authenticate through patient two-factor sign-in.
-  They also cannot use the legacy password login to obtain an authenticated
-  session. Staff registration no longer issues pre-2FA tokens. Existing legacy
-  staff tokens are rejected by HTTP and socket authentication.
-- Staff password attempts are limited to 10 per email and 30 per IP per hour,
-  including unknown accounts. A dummy bcrypt comparison handles unknown users.
-  Generic errors and a dummy hash reduce enumeration signals; they do not claim
-  constant-time behavior across network, database and SMS operations.
+- Email codes are six digits, expire after five minutes and are single use.
+  The send cooldown is 30 seconds, and five wrong attempts lock verification for
+  15 minutes. The backend stores a keyed hash and sends the code only by email.
+- Registration and sign-in use separate challenges and quotas. Sign-in checks
+  the password and approval status before sending a code to the account email.
+  Verification also checks that the email and password have not changed.
+- Failed passwords are limited to 10 per email and 30 per IP per hour,
+  including unknown accounts.
 - All provisioning, rotation, device eviction, replay revocation and audit
   writes use MongoDB transactions. A write to the shared User document serializes
   concurrent session operations. At most five active refresh families remain;
@@ -95,18 +94,10 @@ failures during a request propagate to the existing Express error handler.
   serialize refresh attempts; there is no replay grace window. Already-issued
   access JWTs remain valid for their remaining 15-minute lifetime. Access checks
   do not require Redis, but still check the MongoDB account's approval/activity.
-- Redis outages block admission to new OTP, staff and refresh operations. There
-  is no in-memory production fallback. A Redis/database/SMS failure after OTP
-  consumption requires requesting a fresh OTP; failures are never silently
-  converted into successful sessions.
-- Legacy patient email/password responses are preserved, including their
-  existing token format. Those stateless legacy tokens are not members of the
-  new refresh-family system, and the new `/refresh` endpoint does not accept
-  them. Migrating that separate login flow is outside this change.
-- No recycled-number recovery policy is invented. This implementation does not
-  invalidate or reassign patient records based on 90-day inactivity.
+- Redis outages block new challenges and refresh operations in production.
+  If session creation fails after consuming the code, request a fresh code.
 
-## SMS
+## SMS for password recovery and other features
 
 `SMS_DRIVER=console` prints OTPs and keeps a capped five-minute development inbox.
 Use the in-process `authModule.sms.getDevInbox()` for development tooling; there

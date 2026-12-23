@@ -18,8 +18,7 @@ export async function notifyRegistration(user, status) {
   const application = 'Your Oeja SwasthSetu ' + role + ' application';
   const messages = {
     Pending: ['is under review', reviewPendingMessage],
-    Approved: ['has been approved', 'You can now sign in to Oeja SwasthSetu with your registered email and password.'
-      + (user.role === 'Doctor' ? ' Enter the verification code sent to your registered mobile number to complete sign-in.' : '')],
+    Approved: ['has been approved', 'You can now sign in to OejaSwasthSetu with your registered email and password. Enter the verification code sent to your email to complete sign-in.'],
     Rejected: ['has been rejected', 'You cannot sign in with this account. Please contact support if you have questions about the decision.'],
   };
   const [result, instructions] = messages[status];

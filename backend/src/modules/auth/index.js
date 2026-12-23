@@ -11,6 +11,7 @@ import { SmsAdapter } from './sms.adapter.js';
 import { OtpStore } from './otp.store.js';
 import { SessionService } from './session.service.js';
 import { RefreshToken, AuthAudit } from './models.js';
+import { sendEmailCode } from './emailVerification.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createDevResilientRedis } from './dev.redis.js';
 
@@ -64,7 +65,7 @@ export function createAuthModule(env = process.env) {
         redis: authRedis, 
         otpStore, 
         sessions, 
-        sms,
+        emailOtpStore: new OtpStore(authRedis, { sendOtp: sendEmailCode }, env.OTP_SECRET),
         dummyPasswordHash: bcrypt.hashSync(opaqueToken(), 12) 
     });
     return { router, redis: authRedis, sms };

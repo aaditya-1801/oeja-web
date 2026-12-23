@@ -95,7 +95,7 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
         await otp.verify(phone, sent.get(phone), 'staff', 'challenge-one');
     });
 
-    const patientRoles = new Set(['Patient']);
+    const signIn = (user) => sessions.email(user._id, user.email, sha256(user.password), device);
     const patientAccount = phone => User.create({
         phone, role: 'Patient', firstName: 'Test', lastName: 'Patient',
         email: phone.slice(1) + '@example.test', password: 'test-password', status: 'Approved'
@@ -105,7 +105,7 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
         const phone = '+919000000006';
         const patient = await patientAccount(phone);
         const results = await Promise.all(Array.from({ length: 7 }, () =>
-            sessions.staff(patient._id, phone, device, patientRoles)));
+            signIn(patient)));
         const userId = results[0].user._id;
         assert.equal(await User.countDocuments({ phone }), 1);
         assert.equal(await RefreshToken.countDocuments({ userId, state: 'active' }), 5);
@@ -128,15 +128,15 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
 
     await t.test('concurrent refresh of one token detects replay and revokes all families', async () => {
         const patient = await patientAccount('+919000000007');
-        const first = await sessions.staff(patient._id, patient.phone, device, patientRoles);
-        await sessions.staff(patient._id, patient.phone, device, patientRoles);
+        const first = await signIn(patient);
+        await signIn(patient);
         const results = await Promise.allSettled([sessions.refresh(first.refreshToken), sessions.refresh(first.refreshToken)]);
         assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
         assert.equal(results.filter(result => result.reason?.code === 'TOKEN_REUSED').length, 1);
         assert.equal(await RefreshToken.countDocuments({ userId: first.user._id, state: 'active' }), 0);
     });
 
-    await t.test('all staff roles are denied patient login and require staff issuance', async () => {
+    await t.test('staff sessions require the verified email and the password version from the challenge', async () => {
         let number = 10;
         for (const role of STAFF_ROLES) {
             const phone = `+9190000000${number++}`;
@@ -144,9 +144,10 @@ test('real Redis atomic operations and MongoDB transaction races', { skip: !enab
                 phone, role, firstName: 'Test', lastName: 'Staff',
                 email: `${role.toLowerCase()}@example.test`, password: 'test-password', status: 'Approved'
             });
-            await assert.rejects(sessions.staff(user._id, phone, device, patientRoles), error => error.code === 'AUTH_INVALID');
+            await assert.rejects(sessions.email(user._id, 'other@example.com', sha256(user.password), device), error => error.code === 'AUTH_INVALID');
+            await assert.rejects(sessions.email(user._id, user.email, sha256('old-password-hash'), device), error => error.code === 'AUTH_INVALID');
             assert.equal(await RefreshToken.countDocuments({ userId: user._id }), 0);
-            const result = await sessions.staff(user._id, phone, device);
+            const result = await signIn(user);
             assert.equal(result.user.role, role);
             assert.equal((await RefreshToken.findOne({ userId: user._id })).mfa, true);
         }

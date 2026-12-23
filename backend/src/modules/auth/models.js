@@ -6,6 +6,7 @@ const refreshSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   state: { type: String, enum: ['active', 'rotated', 'revoked'], required: true, default: 'active' },
   mfa: { type: Boolean, required: true },
+  verifiedEmail: String,
   deviceInfo: { userAgent: String, ip: String },
   familyCreatedAt: { type: Date, required: true },
   expiresAt: { type: Date, required: true },

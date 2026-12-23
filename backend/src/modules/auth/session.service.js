@@ -3,8 +3,8 @@ import mongoose from 'mongoose';
 import User from '../../../models/User.js';
 import { AuthAudit, RefreshToken } from './models.js';
 import { AuthError } from './otp.store.js';
-import { opaqueToken, sha256, signAccess, STAFF_ROLES } from './crypto.js';
-import { canonicalPhone } from './phone.js';
+import { opaqueToken, sha256, signAccess } from './crypto.js';
+import { registrationStatus } from '../../../services/registrationReview.service.js';
 
 import logger from '../../../utils/logger.js';
 
@@ -31,8 +31,8 @@ const transaction = async (callback) => {
     throw error;
   }
 };
-const allowed = (user, mfa) => {
-  if (!user || !user.isActive || user.status !== 'Approved' || (STAFF_ROLES.has(user.role) && !mfa)) {
+const allowed = async user => {
+  if (!user?.isActive || (await registrationStatus(user)) !== 'Approved') {
     throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
   }
 };
@@ -41,7 +41,7 @@ export const safeUser = user => ({
   email: user.email, phone: user.phone, role: user.role, status: user.status,
 });
 
-async function createFamily(user, deviceInfo, mfa, session) {
+async function createFamily(user, deviceInfo, session) {
   // Every operation touching a user's sessions writes this same User document
   // first. MongoDB retries write conflicts; a Redis lease cannot safely do this.
   await User.updateOne({ _id: user._id }, { $inc: { authSessionSerial: 1 } }, { session });
@@ -54,7 +54,7 @@ async function createFamily(user, deviceInfo, mfa, session) {
   const expiresAt = new Date(Date.now() + THIRTY_DAYS);
   await RefreshToken.create([{
     tokenHash: sha256(refreshToken), familyId: crypto.randomUUID(), userId: user._id,
-    deviceInfo, mfa, expiresAt, familyCreatedAt: new Date(),
+    deviceInfo, mfa: true, verifiedEmail: user.email, expiresAt, familyCreatedAt: new Date(),
   }], { session });
   return { refreshToken, expiresAt };
 }
@@ -69,13 +69,14 @@ export class SessionService {
     });
   }
 
-  /** Session after a verified SMS code (mfa = true). `roles` is STAFF_ROLES for staff, or the patient set for patient 2FA. */
-  async staff(userId, phone, deviceInfo, roles = STAFF_ROLES) {
+  async email(userId, email, passwordVersion, deviceInfo) {
     const result = await transaction(async session => {
       const user = await User.findById(userId).session(session);
-      allowed(user, true);
-      if (!roles.has(user.role) || canonicalPhone(user.phone) !== phone) throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
-      return { user, ...await createFamily(user, deviceInfo, true, session) };
+      await allowed(user);
+      if (user.email !== email || !user.password || sha256(user.password) !== passwordVersion || user.authMethod === 'phone') {
+        throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
+      }
+      return { user, ...await createFamily(user, deviceInfo, session) };
     });
     return { ...result, accessToken: signAccess(result.user, true) };
   }
@@ -87,7 +88,7 @@ export class SessionService {
     const result = await transaction(async session => {
       const user = await User.findOneAndUpdate({ _id: hint.userId }, { $inc: { authSessionSerial: 1 } }, { new: true, session });
       const current = await RefreshToken.findOne({ tokenHash }).session(session);
-      if (!current) return { invalid: true };
+      if (!current || current.expiresAt <= new Date() || !current.verifiedEmail || current.verifiedEmail !== user?.email || user.authMethod === 'phone') return { invalid: true };
       // Commit the revocation and audit before returning the HTTP 401. Throwing
       // here would abort the transaction and undo the security response.
       if (current.state !== 'active') {
@@ -95,21 +96,20 @@ export class SessionService {
         await AuthAudit.create([{ event: 'TOKEN_REUSED', userId: hint.userId, familyId: current.familyId }], { session });
         return { reused: true };
       }
-      if (current.expiresAt <= new Date()) return { invalid: true };
-      allowed(user, current.mfa);
+      await allowed(user);
       current.state = 'rotated';
       await current.save({ session });
       const refreshToken = opaqueToken();
       await RefreshToken.create([{
         tokenHash: sha256(refreshToken), familyId: current.familyId, userId: current.userId,
-        deviceInfo: current.deviceInfo, mfa: current.mfa, familyCreatedAt: current.familyCreatedAt,
+        deviceInfo: current.deviceInfo, mfa: true, verifiedEmail: current.verifiedEmail, familyCreatedAt: current.familyCreatedAt,
         // Absolute family lifetime: retain all replay tombstones until expiry.
         expiresAt: current.expiresAt,
       }], { session });
-      return { user, refreshToken, expiresAt: current.expiresAt, mfa: current.mfa };
+      return { user, refreshToken, expiresAt: current.expiresAt };
     });
     if (result.reused) throw new AuthError(401, 'TOKEN_REUSED', 'Session revoked');
     if (result.invalid) throw new AuthError(401, 'REFRESH_INVALID', 'Invalid refresh token');
-    return { ...result, accessToken: signAccess(result.user, result.mfa) };
+    return { ...result, accessToken: signAccess(result.user, true) };
   }
 }

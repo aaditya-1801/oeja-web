@@ -16,7 +16,9 @@ import { hashOtp, equalHash, signAccess, verifyAccess, STAFF_ROLES } from '../cr
 import { attachActorFromToken } from '../access.js';
 import { randomOejaId } from '../utils/oejaId.generator.js';
 import { canonicalPhone } from '../phone.js';
-import { loginUser } from '../../../../controllers/auth.controller.js';
+import transporter from '../../../../config/emailConfig.js';
+import { sendEmailCode } from '../emailVerification.js';
+import authRoutes from '../../../../routes/auth.routes.js';
 
 process.env.JWT_ACCESS_SECRET = 'test-access-secret-that-is-not-a-production-secret';
 process.env.JWT_SECRET = 'test-legacy-secret';
@@ -52,11 +54,12 @@ test('password-verified OTP requests recover after 30 seconds on a shared IP', a
 
 async function harness(t, overrides = {}) {
   const calls = [];
+  const redis = createDevResilientRedis();
   const dependencies = {
-    redis: { status: 'ready', ping: async () => 'PONG', eval: async () => 1,
-      set: async (...args) => calls.push(['set', ...args]), get: async () => null, del: async () => 1 },
+    redis: { ...redis, status: 'ready' },
+    emailOtpStore: new OtpStore(redis, { sendOtp: sendEmailCode }, 'email-test-secret'),
     otpStore: { send: async (...args) => calls.push(['send', ...args]), verify: async (...args) => calls.push(['verify', ...args]) },
-    sessions: { staff: async () => ({ ...sessionResult, user: { ...user, role: 'Admin' } }), refresh: async () => sessionResult },
+    sessions: { email: async () => ({ ...sessionResult, user: { ...user, role: 'Admin' } }), refresh: async () => sessionResult },
     dummyPasswordHash: await bcrypt.hash('dummy-password', 4),
     ...overrides,
   };
@@ -64,7 +67,8 @@ async function harness(t, overrides = {}) {
   const app = express();
   app.use(express.json());
   app.use('/api/auth', createAuthRouter(dependencies));
-  app.post('/api/auth/login', (req, res) => res.json({ legacy: true }));
+  app.locals.authRedis = dependencies.redis;
+  app.use('/api/auth', authRoutes);
   app.use((error, req, res, next) => { errors.push(error); res.status(res.statusCode === 200 ? 500 : res.statusCode).json({ error: 'handled' }); });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -155,29 +159,15 @@ test('existing patient tokens still work, but legacy staff tokens cannot bypass 
   }
 });
 
-test('two-factor routes do not replace existing email/password login', async t => {
-  const { post, dependencies } = await harness(t);
-  dependencies.redis.status = 'reconnecting';
-  const response = await post('/login', { email: 'patient@example.test', password: 'test' });
-  assert.deepEqual(await response.json(), { legacy: true });
-});
-
-test('actual legacy login retains patient tokens and redirects staff to 2FA', async t => {
-  let account = { ...user, email: 'patient@example.test', matchPassword: async () => true };
-  t.mock.method(User, 'findOne', async () => account);
-  const req = { body: { email: 'patient@example.test', password: 'password' } };
-  const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
-  await loginUser(req, res);
-  assert.equal(res.statusCode, 200);
-  assert.equal(jwt.verify(res.body.token, process.env.JWT_SECRET).id, user._id);
-  assert.equal(typeof res.body.refreshToken, 'string');
-  for (const role of STAFF_ROLES) {
-    account = { ...account, role };
-    await loginUser(req, res);
-    assert.equal(res.statusCode, 403);
-    assert.equal(res.body.code, 'STAFF_2FA_REQUIRED');
-    assert.equal(res.body.token, undefined);
+test('legacy password and SMS login issue no sessions', async t => {
+  const { post } = await harness(t);
+  for (const path of ['/login', '/staff/login', '/staff/otp', '/patient/login', '/patient/otp']) {
+    const response = await post(path, validBody);
+    assert.equal(response.status, 410);
+    assert.equal((await response.json()).code, 'EMAIL_LOGIN_REQUIRED');
+    assert.equal(response.headers.get('set-cookie'), null);
   }
+  assert.equal((await post('/refresh')).status, 403);
 });
 
 test('phone alone cannot request a login code or obtain a patient session', async t => {
@@ -187,8 +177,8 @@ test('phone alone cannot request a login code or obtain a patient session', asyn
     assert.equal(response.status, 404);
     assert.equal(response.headers.get('set-cookie'), null);
   }
-  assert.equal((await post('/patient/login', validBody)).status, 400);
-  assert.equal((await post('/patient/otp', validBody)).status, 400);
+  assert.equal((await post('/email/login', validBody)).status, 400);
+  assert.equal((await post('/email/login/verify', validBody)).status, 400);
   assert.deepEqual(calls, []);
 });
 
@@ -196,13 +186,13 @@ async function requestPatientChallenge(t, post) {
   const password = 'test-password';
   const hash = await bcrypt.hash(password, 4);
   t.mock.method(User, 'findOne', async () => ({ ...user, password: hash }));
-  return post('/patient/login', { email: 'patient@example.test', password });
+  return post('/email/login', { email: 'patient@example.test', password });
 }
 
 test('Redis outage blocks new authentication and refresh', async t => {
   const { post, dependencies, calls } = await harness(t);
   dependencies.redis.status = 'reconnecting';
-  for (const path of ['/staff/login', '/staff/otp', '/patient/login', '/patient/otp', '/refresh']) {
+  for (const path of ['/email/login', '/email/login/verify', '/email/registration', '/email/registration/verify', '/refresh']) {
     assert.equal((await post(path, validBody)).status, 503);
   }
   assert.equal(calls.length, 0);
@@ -210,7 +200,7 @@ test('Redis outage blocks new authentication and refresh', async t => {
 
 test('unexpected delivery errors reach the Express error handler', async t => {
   const failure = new Error('provider unavailable');
-  const { post, errors } = await harness(t, { otpStore: { send: async () => { throw failure; } } });
+  const { post, errors } = await harness(t, { emailOtpStore: { send: async () => { throw failure; } } });
   assert.equal((await requestPatientChallenge(t, post)).status, 500);
   assert.equal(errors[0], failure);
 });
@@ -230,7 +220,7 @@ test('refresh requires CSRF header, rejects duplicate cookies and clears replay 
 });
 
 test('lockout is returned with millisecond retryAfter and HTTP seconds', async t => {
-  const { post } = await harness(t, { otpStore: { send: async () => { throw new AuthError(429, 'OTP_LOCKED', 'OTP_LOCKED', 900000); } } });
+  const { post } = await harness(t, { emailOtpStore: { send: async () => { throw new AuthError(429, 'OTP_LOCKED', 'OTP_LOCKED', 900000); } } });
   const response = await requestPatientChallenge(t, post);
   assert.equal(response.status, 429);
   assert.equal(response.headers.get('retry-after'), '900');
@@ -248,92 +238,92 @@ test('OTP verification binds the constant-time result to the observed generation
   assert.deepEqual(calls[1].slice(-3), [stored, 'challenge-hash', '0']);
 });
 
-test('staff login verifies password and sends a challenge only for approved staff', async t => {
-  const passwordHash = await bcrypt.hash('correct-password', 4);
-  let current = { ...user, role: 'Admin', password: passwordHash };
-  t.mock.method(User, 'findOne', async () => current);
-  const { post, calls } = await harness(t);
-  const credentials = { email: 'staff@example.test', password: 'correct-password' };
-  assert.equal((await post('/staff/login', { ...credentials, password: 'wrong' })).status, 401);
-  current = { ...current, role: 'Patient' };
-  assert.equal((await post('/staff/login', credentials)).status, 401);
-  current = { ...current, role: 'Admin' };
-  const response = await post('/staff/login', credentials);
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.match(body.challengeToken, /^[a-f0-9]{64}$/);
-  assert.equal(body.expiresIn, 300);
-  assert.equal(body.accessToken, undefined);
-  assert.equal(response.headers.get('set-cookie'), null);
-  assert.equal(calls.find(call => call[0] === 'send')[3], 'staff');
-});
-
-test('staff OTP resolves only its challenge and cannot issue on failed verification', async t => {
-  const { post, dependencies, calls } = await harness(t);
-  const body = { challengeToken: 'c'.repeat(64), otp: '123456' };
-  assert.equal((await post('/staff/otp', body)).status, 400);
-  dependencies.redis.get = async () => JSON.stringify({ userId: user._id, phone: user.phone });
+test('login emails a six-digit code only after valid credentials and issues one session after verification', async t => {
+  const password = 'correct-password';
+  const hash = await bcrypt.hash(password, 4);
+  const email = 'patient@example.com';
+  let account = { ...user, email, password: hash, status: 'Pending' };
+  t.mock.method(User, 'findOne', async ({ email: address }) => address === email ? account : null);
+  const messages = [];
+  t.mock.method(transporter, 'sendMail', async message => {
+    messages.push(message);
+    return { accepted: [message.to.address] };
+  });
   let issued = 0;
-  dependencies.sessions.staff = async (id, phone) => {
-    issued++; assert.equal(id, user._id); assert.equal(phone, user.phone);
-    return { ...sessionResult, user: { ...user, role: 'Admin' } };
-  };
-  const response = await post('/staff/otp', body);
-  assert.equal(response.status, 200);
-  assert.equal(issued, 1);
-  const verification = calls.find(call => call[0] === 'verify');
-  assert.equal(verification[3], 'staff');
-  assert.equal(verification[4], crypto.createHash('sha256').update(body.challengeToken).digest('hex'));
-  dependencies.otpStore.verify = async () => { throw new AuthError(429, 'OTP_LOCKED'); };
-  assert.equal((await post('/staff/otp', body)).status, 429);
-  assert.equal(issued, 1);
-});
-
-test('patient login sends a challenge only for approved patients and never issues a session', async t => {
-  const passwordHash = await bcrypt.hash('correct-password', 4);
-  let current = { ...user, role: 'Patient', password: passwordHash };
-  t.mock.method(User, 'findOne', async () => current);
-  const { post, calls } = await harness(t);
-  const credentials = { email: 'patient@example.test', password: 'correct-password' };
-  assert.equal((await post('/patient/login', { ...credentials, password: 'wrong' })).status, 401);
-  current = { ...current, role: 'Admin' };
-  assert.equal((await post('/patient/login', credentials)).status, 401);
-  current = { ...current, role: 'Patient' };
-  const response = await post('/patient/login', credentials);
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.match(body.challengeToken, /^[a-f0-9]{64}$/);
-  assert.equal(body.accessToken, undefined);
-  assert.equal(response.headers.get('set-cookie'), null);
-  assert.equal(calls.find(call => call[0] === 'send')[3], 'staff');
-});
-
-test('patient and staff challenges cannot be redeemed at each other\'s routes', async t => {
   const { post, dependencies } = await harness(t);
-  const stored = new Map();
-  dependencies.redis.set = async (key, value) => { stored.set(key, value); };
-  dependencies.redis.get = async key => stored.get(key) ?? null;
-  const passwordHash = await bcrypt.hash('correct-password', 4);
-  t.mock.method(User, 'findOne', async () => ({ ...user, role: 'Patient', password: passwordHash }));
-  const login = await post('/patient/login', { email: 'patient@example.test', password: 'correct-password' });
-  const { challengeToken } = await login.json();
-  // The patient challenge is unknown to the staff route.
-  assert.equal((await post('/staff/otp', { challengeToken, otp: '123456' })).status, 400);
-  let issuedFor;
-  dependencies.sessions.staff = async (id, phone, info, roles) => {
-    issuedFor = roles;
-    return { ...sessionResult, user: { ...user, role: 'Patient' } };
+  dependencies.sessions.email = async (id, address, passwordVersion) => {
+    issued++;
+    assert.equal(id, user._id);
+    assert.equal(address, email);
+    assert.equal(passwordVersion, crypto.createHash('sha256').update(hash).digest('hex'));
+    return sessionResult;
   };
-  const verified = await post('/patient/otp', { challengeToken, otp: '123456' });
+  assert.equal((await post('/email/login', { email, password: 'wrong' })).status, 401);
+  assert.equal((await post('/email/login', { email: 'unknown@example.com', password })).status, 401);
+  assert.equal((await post('/email/login', { email, password })).status, 403);
+  assert.equal(messages.length, 0);
+
+  account = { ...account, status: 'Approved' };
+  const response = await post('/email/login', { email: email.toUpperCase(), password });
+  assert.equal(response.status, 200);
+  const { challengeToken, expiresIn, ...other } = await response.json();
+  assert.deepEqual(other, {});
+  assert.equal(expiresIn, 300);
+  assert.equal(response.headers.get('set-cookie'), null);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].to.address, email);
+  const otp = messages[0].text.match(/\b\d{6}\b/)[0];
+  assert.equal((await post('/email/login/verify', { challengeToken, otp: '000000' })).status, 400);
+  assert.equal((await post('/email/registration/verify', { challengeToken, otp })).status, 400);
+  assert.equal(issued, 0);
+
+  const verified = await post('/email/login/verify', { challengeToken, otp });
   assert.equal(verified.status, 200);
-  const body = await verified.json();
-  assert.equal(body.accessToken, sessionResult.accessToken);
-  assert.equal(body.refreshToken, undefined);
-  assert.equal(body.user.password, undefined);
+  const session = await verified.json();
+  assert.equal(session.accessToken, sessionResult.accessToken);
+  assert.equal(session.refreshToken, undefined);
   assert.match(verified.headers.get('set-cookie'), /HttpOnly/);
   assert.match(verified.headers.get('set-cookie'), /SameSite=Lax/);
-  assert.equal(issuedFor.has('Patient'), true);
-  assert.equal(issuedFor.has('Admin'), false);
+  assert.equal((await post('/email/login/verify', { challengeToken, otp })).status, 400);
+  assert.equal(issued, 1);
+});
+
+test('registration proof is required for every role and stays bound to the verified email and role', async t => {
+  const { post, dependencies } = await harness(t);
+  const email = 'new-patient@example.com';
+  t.mock.method(transporter, 'sendMail', async () => ({ accepted: [] }));
+  const failure = await post('/email/registration', { email: 'undeliverable@example.com', kind: 'patient' });
+  assert.equal(failure.status, 503);
+  assert.equal((await failure.json()).code, 'EMAIL_DELIVERY_FAILED');
+  for (const path of ['/register', '/register-doctor', '/register-partner', '/register-helper']) {
+    assert.equal((await post(path, {})).status, 403);
+  }
+  const messages = [];
+  transporter.sendMail = async mail => {
+    messages.push(mail);
+    return { accepted: [mail.to.address] };
+  };
+  const started = await post('/email/registration', { email, kind: 'patient' });
+  assert.equal(started.status, 200);
+  const { challengeToken } = await started.json();
+  const otp = messages[0].text.match(/\b\d{6}\b/)[0];
+  assert.equal((await post('/email/login/verify', { challengeToken, otp })).status, 400);
+  const verified = await post('/email/registration/verify', { challengeToken, otp });
+  assert.equal(verified.status, 200);
+  const { verificationToken } = await verified.json();
+  const headers = { 'X-Registration-Verification': verificationToken };
+  assert.equal((await post('/register-doctor', { email }, headers)).status, 403);
+  const payload = { email, role: 'Patient', firstName: 'Test', lastName: 'Patient', password: 'Password123', phone: '9876543210' };
+  assert.equal((await post('/register', { ...payload, email: 'other@example.com' }, headers)).status, 403);
+  t.mock.method(User, 'findOne', async () => null);
+  t.mock.method(User, 'create', async body => ({ ...user, ...body }));
+  t.mock.method(Patient, 'create', async () => ({}));
+  const submitted = await post('/register', payload, headers);
+  assert.equal(submitted.status, 201);
+  assert.equal((await submitted.json()).token, undefined);
+  assert.equal((await post('/email/registration/verify', { challengeToken, otp })).status, 400);
+  dependencies.redis.status = 'reconnecting';
+  assert.equal((await post('/register', payload, headers)).status, 503);
 });
 
 test('forgot password gives the same answer for known and unknown emails and sends a code only for real accounts', async t => {

@@ -22,8 +22,8 @@ export function verifyAccess(token) {
     algorithms: ['HS256'], issuer: 'oeja-auth', audience: 'oeja-api',
   });
   if (typeof decoded.sub !== 'string' || !/^[a-f0-9]{24}$/i.test(decoded.sub) ||
-      !['Patient', ...STAFF_ROLES].includes(decoded.role) ||
-      (STAFF_ROLES.has(decoded.role) && decoded.mfa !== true)) {
+      !['Patient', 'Helper', 'Researcher', ...STAFF_ROLES].includes(decoded.role) ||
+      (decoded.role !== 'Patient' && decoded.mfa !== true)) {
     throw new jwt.JsonWebTokenError('Invalid access claims');
   }
   return decoded;

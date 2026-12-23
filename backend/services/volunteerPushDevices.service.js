@@ -12,10 +12,10 @@ export const updateVolunteerPushDevice = async (refreshToken, expoToken) => {
     const refresh = await RefreshToken.findOne({
       tokenHash: sha256(refreshToken), state: 'active', mfa: true, expiresAt: { $gt: new Date() },
     }).session(session);
-    if (!refresh) throw new AuthError(401, 'REFRESH_INVALID', 'Sign in again to manage phone alerts');
+    if (!refresh?.verifiedEmail) throw new AuthError(401, 'REFRESH_INVALID', 'Sign in again to manage phone alerts');
 
     const allowed = await User.exists({
-      _id: refresh.userId, role: 'Volunteer', status: 'Approved', isActive: true,
+      _id: refresh.userId, email: refresh.verifiedEmail, role: 'Volunteer', status: 'Approved', isActive: true,
     }).session(session);
     if (!allowed) throw new AuthError(403, 'VOLUNTEER_REQUIRED', 'Only volunteers can register for dispatch alerts');
 

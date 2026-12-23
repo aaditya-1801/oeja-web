@@ -1,3 +1,4 @@
+import { registrationStatus } from '../../services/registrationReview.service.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
@@ -5,7 +6,7 @@ import transporter from '../../config/emailConfig.js';
 import User from '../../models/User.js';
 import Doctor from '../../models/Doctor.js';
 import Helper from '../../models/Helper.js';
-import { registerDoctor, loginUser } from '../../controllers/auth.controller.js';
+import { registerDoctor } from '../../controllers/auth.controller.js';
 import { registerHelper } from '../../controllers/helperAuth.controller.js';
 import { approveDoctor, rejectDoctor } from '../../controllers/admin.controller.js';
 import { approveHelper, rejectHelper } from '../../controllers/adminHelper.controller.js';
@@ -60,11 +61,7 @@ test('Doctor and Helper registration, restricted login, decisions and email', { 
       assert.match(sent.at(-1).text, /email you the decision/);
       const user = await User.findOne({ email: credentials.email });
       const profile = await (doctor ? Doctor : Helper).findOne({ user: user._id });
-      const signIn = () => call(loginUser, { body: credentials });
-      const pending = await signIn();
-      assert.equal(pending.statusCode, 403);
-      assert.equal(pending.body.code, 'APPLICATION_PENDING');
-      assert.equal(pending.body.token, undefined);
+      assert.equal(await registrationStatus(user), 'Pending');
       const reviewer = doctor ? (approval ? approveDoctor : rejectDoctor) : (approval ? approveHelper : rejectHelper);
       const review = () => call(reviewer, {
         user: admin, params: { [doctor ? 'doctorId' : 'helperId']: profile.id },
@@ -79,15 +76,11 @@ test('Doctor and Helper registration, restricted login, decisions and email', { 
       assert.equal(sent.at(-1).to, credentials.email);
       assert.match(sent.at(-1).subject, new RegExp(decision.toLowerCase()));
       assert.doesNotMatch(sent.at(-1).text, /Test note/);
-      const login = await signIn();
+      assert.equal(await registrationStatus(await User.findById(user.id)), decision);
       if (approval) {
         assert.match(sent.at(-1).text, /can now sign in/);
-        if (doctor) assert.equal(login.body.code, 'STAFF_2FA_REQUIRED');
-        else assert.ok(login.body.token && login.body.refreshToken);
+        assert.match(sent.at(-1).text, /verification code sent to your email/);
       } else {
-        assert.equal(login.statusCode, 403);
-        assert.equal(login.body.code, 'APPLICATION_REJECTED');
-        assert.equal(login.body.token, undefined);
         assert.match(sent.at(-1).text, /cannot sign in/);
       }
     }

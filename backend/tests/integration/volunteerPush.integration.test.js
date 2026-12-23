@@ -1,3 +1,4 @@
+import { sha256 } from '../../src/modules/auth/crypto.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -62,8 +63,8 @@ test('volunteer push alerts are queued, retried, private and linked to an active
     lastLocationUpdatedAt: new Date(),
     notificationPreferences: { inAppEnabled: false, smsEnabled: false, emailEnabled: false },
   });
-  const session = await sessions.staff(volunteerUser._id, volunteerUser.phone, {});
-  const otherSession = await sessions.staff(otherUser._id, otherUser.phone, {});
+  const session = await sessions.email(volunteerUser._id, volunteerUser.email, sha256(volunteerUser.password), {});
+  const otherSession = await sessions.email(otherUser._id, otherUser.email, sha256(otherUser.password), {});
   const devicePath = '/auth/phone/volunteer/push-device';
   const expoToken = 'ExpoPushToken[volunteer-test-only]';
   const register = (refreshToken, csrf) => request(devicePath, {

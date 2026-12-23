@@ -1,3 +1,4 @@
+import { registrationProofKey } from '../src/modules/auth/emailVerification.js';
 import transporter from '../config/emailConfig.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -125,6 +126,13 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   });
 
   const app = express();
+  const doctorToken = 'a'.repeat(64);
+  const partnerToken = 'b'.repeat(64);
+  const proofs = new Map([
+    [registrationProofKey(doctorToken), JSON.stringify({ kind: 'doctor', email: 'riya.doctor@example.com' })],
+    [registrationProofKey(partnerToken), JSON.stringify({ kind: 'partner', email: 'partner@example.com' })],
+  ]);
+  app.locals.authRedis = { status: 'ready', get: async key => proofs.get(key) ?? null };
   app.use('/api/auth', authRoutes);
   app.use('/api/upload', uploadRoutes);
   app.use('/api/medical-records', medicalRecordRoutes);
@@ -171,10 +179,16 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   assert.equal(cloudinaryCalls.length, 1, 'The retired medical-record upload must not reach storage');
 
   const invalidDoctorForm = new FormData();
+  const unverifiedRegistration = await fetch(`${server.url}/api/auth/register-doctor`, {
+    method: 'POST', body: formWithFile('medicalLicense', 'unverified.pdf'),
+  });
+  assert.equal(unverifiedRegistration.status, 403);
+  assert.equal(cloudinaryCalls.length, 1, 'verification must run before document upload');
+  invalidDoctorForm.append('email', 'riya.doctor@example.com');
   invalidDoctorForm.append('medicalLicense', new Blob([pdf], { type: 'application/pdf' }), 'medical-license.pdf');
   invalidDoctorForm.append('degreeCertificate', new Blob([pdf], { type: 'application/pdf' }), 'degree.pdf');
   invalidDoctorForm.append('governmentIdProof', new Blob([pdf], { type: 'application/pdf' }), 'government-id.pdf');
-  const invalidDoctorResponse = await fetch(`${server.url}/api/auth/register-doctor`, { method: 'POST', body: invalidDoctorForm });
+  const invalidDoctorResponse = await fetch(`${server.url}/api/auth/register-doctor`, { method: 'POST', headers: { 'X-Registration-Verification': doctorToken }, body: invalidDoctorForm });
   assert.equal(invalidDoctorResponse.status, 400);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(cleanedCloudinaryIds.length, 3, 'registration validation failures must delete uploaded documents');
@@ -190,7 +204,7 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   doctorForm.append('medicalLicense', new Blob([pdf], { type: 'application/pdf' }), 'medical-license.pdf');
   doctorForm.append('degreeCertificate', new Blob([pdf], { type: 'application/pdf' }), 'degree.pdf');
   doctorForm.append('governmentIdProof', new Blob([pdf], { type: 'application/pdf' }), 'government-id.pdf');
-  const doctorResponse = await fetch(`${server.url}/api/auth/register-doctor`, { method: 'POST', body: doctorForm });
+  const doctorResponse = await fetch(`${server.url}/api/auth/register-doctor`, { method: 'POST', headers: { 'X-Registration-Verification': doctorToken }, body: doctorForm });
   assert.equal(doctorResponse.status, 201, await doctorResponse.text());
   assert.equal(savedDoctors.length, 1);
   for (const document of Object.values(savedDoctors[0].registrationDocuments)) {
@@ -205,7 +219,7 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   });
   partnerForm.append('governmentIdProof', new Blob([pdf], { type: 'application/pdf' }), 'partner-id.pdf');
   partnerForm.append('medicalRegistrationCert', new Blob([pdf], { type: 'application/pdf' }), 'partner-registration.pdf');
-  const partnerResponse = await fetch(`${server.url}/api/auth/register-partner`, { method: 'POST', body: partnerForm });
+  const partnerResponse = await fetch(`${server.url}/api/auth/register-partner`, { method: 'POST', headers: { 'X-Registration-Verification': partnerToken }, body: partnerForm });
   assert.equal(partnerResponse.status, 201, await partnerResponse.text());
   assert.equal(savedPartners.length, 1);
   assert.match(savedPartners[0].registrationDocuments.governmentIdProof.url, /^https:\/\/res\.cloudinary\.com\//);

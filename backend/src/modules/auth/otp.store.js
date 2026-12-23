@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { equalHash, hashOtp } from './crypto.js';
+import { equalHash, hashOtp, sha256 } from './crypto.js';
 
 export const OTP_COOLDOWN_SECONDS = 30;
 const PUBLIC_SEND_WINDOW_SECONDS = 3600;
@@ -70,28 +70,31 @@ const checked = ([code, ttl]) => {
 };
 
 export class OtpStore {
-  constructor(redis, sms, secret) { this.redis = redis; this.sms = sms; this.secret = secret; }
-  keys(phone, scope) {
+  constructor(redis, delivery, secret) { this.redis = redis; this.delivery = delivery; this.secret = secret; }
+  identity(recipient, scope) {
+    return scope.startsWith('email-') ? `${scope}:${sha256(recipient)}` : recipient;
+  }
+  keys(recipient, scope) {
     const prefix = scope === 'patient' ? 'otp' : 'staff:otp';
-    return [`otp:lock:${phone}`, `${prefix}:hash:${phone}`, `${prefix}:attempts:${phone}`, `${prefix}:generation:${phone}`];
+    const identity = this.identity(recipient, scope);
+    return [`otp:lock:${identity}`, `${prefix}:hash:${identity}`, `${prefix}:attempts:${identity}`, `${prefix}:generation:${identity}`];
   }
-  async send(phone, ip, scope = 'patient', generation = crypto.randomUUID()) {
+  async send(recipient, ip, scope = 'patient', generation = crypto.randomUUID()) {
     const otp = String(crypto.randomInt(100000, 1000000));
-    const [lock, hash, attempts, version] = this.keys(phone, scope);
-    // Both email sign-in routes use the challenge scope after verifying the password.
+    const [lock, hash, attempts, version] = this.keys(recipient, scope);
+    const identity = this.identity(recipient, scope);
     const passwordVerified = scope === 'staff';
-    const countPrefix = passwordVerified ? 'otp:challenge:count' : 'otp:count';
+    const countPrefix = scope.startsWith('email-') ? `otp:count:${scope}` : passwordVerified ? 'otp:challenge:count' : 'otp:count';
     const sendWindow = passwordVerified ? OTP_COOLDOWN_SECONDS : PUBLIC_SEND_WINDOW_SECONDS;
-    checked(await this.redis.eval(SEND_LUA, 7, lock, `otp:cooldown:${phone}`,
-      `${countPrefix}:phone:${phone}`, `${countPrefix}:ip:${ip}`, hash, attempts, version,
-      hashOtp(phone, otp, this.secret), generation, sendWindow));
-    // A failed delivery retains limits and propagates to the error handler.
-    await this.sms.sendOtp(phone, otp);
+    checked(await this.redis.eval(SEND_LUA, 7, lock, `otp:cooldown:${identity}`,
+      `${countPrefix}:phone:${identity}`, `${countPrefix}:ip:${ip}`, hash, attempts, version,
+      hashOtp(identity, otp, this.secret), generation, sendWindow));
+    await this.delivery.sendOtp(recipient, otp, scope);
   }
-  async verify(phone, otp, scope = 'patient', generation) {
-    const keys = this.keys(phone, scope);
+  async verify(recipient, otp, scope = 'patient', generation) {
+    const keys = this.keys(recipient, scope);
     const [stored, version] = await this.redis.mget(keys[1], keys[3]);
-    const matches = equalHash(stored, hashOtp(phone, otp, this.secret));
+    const matches = equalHash(stored, hashOtp(this.identity(recipient, scope), otp, this.secret));
     checked(await this.redis.eval(VERIFY_LUA, 4, ...keys, stored || '',
       generation || version || '', matches ? '1' : '0'));
   }

@@ -92,6 +92,7 @@ app.set('trust proxy', trustProxy);
 // ── Security Headers ─────────────────────────────────────────────────────────
 // Helmet sets a collection of HTTP response headers to help protect against
 // common web vulnerabilities (clickjacking, MIME-sniffing, XSS, etc.).
+app.locals.authRedis = authModule.redis;
 app.locals.askDocOtp = createAskDocOtpStore(authModule.redis, authModule.sms, process.env.OTP_SECRET);
 app.use(helmet());
 
