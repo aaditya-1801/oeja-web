@@ -1,7 +1,7 @@
+import { RegistrationEmailCode } from './RegistrationEmailCode';
+import { useRegistrationEmailCode } from './useRegistrationEmailCode';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
-import { setCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import Footer from '../../components/common/Footer';
 import { User, UserRound, Users, Building2, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
@@ -12,22 +12,23 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  const dispatch = useDispatch();
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+
+  const verification = useRegistrationEmailCode(formData.email, 'patient');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      const response = await api.post('/auth/register', { ...formData, role });
-      const token = response.data.token;
-      const user = response.data.user ? response.data.user : response.data;
-      dispatch(setCredentials({ user, token, refreshToken: response.data.refreshToken }));
-      localStorage.setItem('token', token);
-      navigate(user.role === 'Volunteer' ? '/volunteer/dashboard' : '/patient/dashboard');
+      const verificationToken = await verification.verify();
+      if (!verificationToken) return;
+      const headers = { 'X-Registration-Verification': verificationToken };
+      await api.post('/auth/register', { ...formData, role }, { headers });
+      navigate('/login', { replace: true, state: { registered: true } });
     } catch (err) {
+      if (err.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') verification.reset();
       setError(err.response?.data?.message || 'Failed to create account. Ensure all fields are filled.');
     } finally {
       setLoading(false);
@@ -230,8 +231,9 @@ const Register = () => {
                   </div>
                 </div>
 
+                <RegistrationEmailCode verification={verification} disabled={loading} className="reg-input" />
                 <button type="submit" disabled={loading} className="reg-submit" style={{ marginTop: 4 }}>
-                  {loading ? <Loader2 size={18} className="spin" /> : <> Create Account <ArrowRight size={16} /> </>}
+                  {loading ? <Loader2 size={18} className="spin" /> : <> {verification.awaitingCode ? 'Verify and create account' : 'Create Account'} <ArrowRight size={16} /> </>}
                 </button>
               </form>
 

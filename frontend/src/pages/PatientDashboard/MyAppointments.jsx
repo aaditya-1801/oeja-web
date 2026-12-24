@@ -1,3 +1,4 @@
+import { startOfVisit, liveVisit, upcomingVisit } from '../../utils/visitTime';
 import { useLiveRevision } from '../../services/useLiveRevision';
 import { zoomLink } from '../../utils/zoomLink';
 import { useState, useEffect } from 'react';
@@ -10,7 +11,21 @@ const MyAppointments = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const liveRevision = useLiveRevision('appointments askdoc');
+  const [past, setPast] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [historyError, setHistoryError] = useState(false);
+  const liveRevision = useLiveRevision('appointments askdoc records');
+  useEffect(() => {
+    if (!past) return;
+    let active = true;
+    api.get('/prescriptions/history').then(({ data }) => {
+      if (active) { setHistory(data); setHistoryError(false); }
+    }).catch(() => { if (active) setHistoryError(true); });
+    return () => { active = false; };
+  }, [past, liveRevision]);
+  const now = Date.now();
+  const shown = appointments.filter(visit => past !== (upcomingVisit(visit, now) || liveVisit(visit, now)))
+    .sort((a, b) => (past ? -1 : 1) * (startOfVisit(a) - startOfVisit(b)));
   useEffect(() => {
     let mounted = true;
     let loading = false;
@@ -54,13 +69,13 @@ const MyAppointments = () => {
       case 'Scheduled':
         return (
           <span className="px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider" style={badgeStyle('#e8f2ff', '#0047ab')}>
-            Scheduled
+            Awaiting doctor approval
           </span>
         );
       case 'Accepted':
         return (
           <span className="px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider" style={badgeStyle('#e9eefb', '#10265f')}>
-            Accepted
+            Confirmed
           </span>
         );
       case 'Completed':
@@ -119,19 +134,24 @@ const MyAppointments = () => {
               </p>
             </div>
 
+            <div className="mb-6 flex gap-2">
+              {[false, true].map(value => <button key={String(value)} aria-pressed={past === value}
+                className={'rounded-xl p-3 font-bold ' + (past === value ? 'bg-[#0047ab] text-white' : 'bg-white text-[#0047ab]')}
+                onClick={() => setPast(value)}>{value ? 'Past appointments' : 'Upcoming appointments'}</button>)}
+            </div>
             {error ? (
               <div className="p-4 rounded-xl border" style={{ background: 'rgba(225,29,72,0.06)', borderColor: 'rgba(225,29,72,0.2)', color: '#e11d48' }}>
                 {error}
               </div>
-            ) : appointments.length === 0 ? (
+            ) : shown.length === 0 ? (
               <div className="py-20 text-center bg-white/86 backdrop-blur border-2 border-dashed rounded-2xl" style={{ borderColor: '#cfe0f3' }}>
                 <Calendar className="w-12 h-12 mx-auto text-slate-300 mb-4" />
                 <h3 className="text-lg font-bold text-[#07112e]">No appointments found</h3>
-                <p className="mt-1 text-sm text-slate-500">You haven't booked any consultations yet.</p>
+                <p className="mt-1 text-sm text-slate-500">No visits in this section.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {appointments.map((apt) => (
+                {shown.map((apt) => (
                   <div
                     key={apt._id}
                     className="bg-white/86 backdrop-blur border rounded-2xl p-6 hover:shadow-[0_24px_60px_rgba(0,71,171,0.13)] transition-shadow flex flex-col"
@@ -159,13 +179,13 @@ const MyAppointments = () => {
                       <div className="flex items-center text-sm text-slate-600">
                         <Calendar className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
                         <span className="font-medium">
-                          {new Date(apt.date).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
+                          {new Date(apt.date).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
                         </span>
                       </div>
 
                       <div className="flex items-center text-sm text-slate-600">
                         <Clock className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
-                        <span className="font-medium">{apt.timeSlot}{apt.durationMinutes ? ` · ${apt.durationMinutes} min` : ''}</span>
+                        <span className="font-medium">{apt.timeSlot} IST{apt.durationMinutes ? ` · ${apt.durationMinutes} min` : ''}</span>
                       </div>
                       {apt.durationMinutes && typeof apt.consultationFee === 'number' && (
                         <div className="flex items-center text-sm text-slate-600">
@@ -184,14 +204,14 @@ const MyAppointments = () => {
                         </div>
                       )}
 
-                      {apt.doctor?.workingLocation && (
+                      {apt.mode === 'Offline' && (apt.doctor?.clinicAddress || apt.doctor?.workingLocation) && (
                         <div className="flex items-center text-sm text-slate-600">
                           <MapPin className="w-4 h-4 mr-3" style={{ color: '#0047ab' }} />
-                          <span className="font-medium">{apt.doctor?.workingLocation}</span>
+                          <span className="font-medium">{apt.doctor?.clinicAddress || apt.doctor?.workingLocation}</span>
                         </div>
                       )}
 
-                      {apt.doctor?.consultationFee && (
+                      {apt.consultationFee == null && !!apt.doctor?.consultationFee && (
                         <div className="flex items-center text-sm text-slate-600">
                           <IndianRupee className="w-4 h-4 mr-3" style={{ color: '#14a397' }} />
                           <span className="font-bold" style={{ color: '#14a397' }}>₹{apt.doctor?.consultationFee}</span>
@@ -199,13 +219,27 @@ const MyAppointments = () => {
                       )}
                     </div>
 
-                    {apt.mode === 'Online' && ['Accepted', 'Scheduled'].includes(apt.status) && apt.videoReady && zoomLink(apt.meetingLink) && (
+                    <details className="mb-4 text-sm text-slate-700">
+                      <summary className="cursor-pointer font-bold text-[#0047ab]">Visit details</summary>
+                      <p>{apt.mode === 'Online' ? 'Online consultation' : 'Clinic visit'} {apt.doctor?.clinicName}</p>
+                      <p>Reference {apt._id}</p>
+                      {apt.demoPayment && <p>Demo payment {apt.demoPayment.reference}</p>}
+                      {past && (historyError ? <p>Could not load prescriptions.</p> :
+                        history.filter(rx => (rx.appointment?._id || rx.appointment) === apt._id).map(rx => (
+                          <div key={rx._id} className="mt-2 rounded-lg bg-blue-50 p-3">
+                            <strong>{rx.diagnosis}</strong>
+                            {rx.medicines?.map((med, i) => <p key={i}>{[med.name, med.dosage, med.frequency, med.duration, med.instructions].filter(Boolean).join(' / ')}</p>)}
+                            <p>{rx.advice}</p>
+                            {rx.followUpDate && <p>Follow-up {rx.followUpDate.slice(0, 10)}</p>}
+                          </div>)))}
+                    </details>
+                    {liveVisit(apt, now) && apt.videoReady && zoomLink(apt.meetingLink) && (
                       <a href={zoomLink(apt.meetingLink)} target="_blank" rel="noreferrer"
                         className="mb-4 inline-flex w-fit rounded-md bg-[#0047ab] px-4 py-2 text-sm font-semibold text-white">
-                        Join Zoom
+                        Go For Consultation
                       </a>
                     )}
-                    {apt.mode === 'Online' && apt.status === 'Scheduled' && !apt.videoReady && (
+                    {!past && apt.mode === 'Online' && apt.status === 'Scheduled' && !apt.videoReady && (
                       <p className="mb-4 text-sm text-slate-600">{apt.paymentVerified || apt.demoPayment ? 'Your Zoom link is being prepared. Refresh this page shortly.' : 'Your Zoom link will appear when the doctor accepts the appointment.'}</p>
                     )}
                     {/* Footer with Status */}

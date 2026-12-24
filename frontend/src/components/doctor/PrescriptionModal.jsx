@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Plus, Trash2, Pill, FileText, Send, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import api from '../../services/api';
 
@@ -12,6 +12,20 @@ const PrescriptionModal = ({ isOpen, onClose, patientId, patientName }) => {
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
 
+    const [visits, setVisits] = useState([]);
+    const [visitId, setVisitId] = useState('');
+    useEffect(() => {
+        if (!isOpen) return;
+        let active = true;
+        setVisitId('');
+        setVisits([]);
+        api.get('/appointments/doctor-schedule').then(({ data }) => {
+            if (active) setVisits(data.filter(v => v.patient?._id === patientId && ['Accepted', 'Completed'].includes(v.status)));
+        }).catch(() => {
+            if (active) setMessage({ type: 'error', text: 'Could not load visits. Reopen to attach a prescription.' });
+        });
+        return () => { active = false; };
+    }, [isOpen, patientId]);
     if (!isOpen) return null;
 
     const handleAddMedication = () => {
@@ -36,7 +50,9 @@ const PrescriptionModal = ({ isOpen, onClose, patientId, patientName }) => {
         setMessage({ type: '', text: '' });
 
         try {
-            await api.post('/medical-records', {
+            if (visitId) {
+                await api.post('/prescriptions', { appointmentId: visitId, diagnosis, medicines: medications, advice: doctorNotes });
+            } else await api.post('/medical-records', {
                 patientId,
                 diagnosis,
                 medications,
@@ -93,6 +109,13 @@ const PrescriptionModal = ({ isOpen, onClose, patientId, patientName }) => {
 
                     <form id="rx-form" onSubmit={handleSubmit} className="space-y-6">
 
+                        <label className="block text-sm font-bold text-slate-700">Appointment
+                            <select className="mt-2 block w-full rounded-lg border p-3" value={visitId} onChange={e => setVisitId(e.target.value)}>
+                                <option value="">General patient record</option>
+                                {visits.map(v => <option key={v._id} value={v._id}>{v.date.slice(0, 10)} {v.timeSlot} IST / {v.mode}</option>)}
+                            </select>
+                            {visitId && <span>Sending this prescription completes the selected visit.</span>}
+                        </label>
                         {/* Diagnosis */}
                         <div>
                             <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2 tracking-widest">Primary Diagnosis</label>
@@ -166,7 +189,7 @@ const PrescriptionModal = ({ isOpen, onClose, patientId, patientName }) => {
                     <button
                         type="submit"
                         form="rx-form"
-                        disabled={loading}
+                        disabled={loading || message.type === 'success'}
                         className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 flex items-center disabled:opacity-70"
                     >
                         {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}

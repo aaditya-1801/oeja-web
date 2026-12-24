@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { setCredentials, setPhoneCredentials } from '../../store/slices/authSlice';
+import { setPhoneCredentials } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import Footer from '../../components/common/Footer';
 import { Mail, Lock, ArrowRight, Loader2, AlertCircle, ChevronLeft } from 'lucide-react';
@@ -10,9 +10,10 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [staffChallengeToken, setStaffChallengeToken] = useState('');
-  const [staffOtp, setStaffOtp] = useState('');
+  const { state } = useLocation();
+  const [notice, setNotice] = useState(state?.registered ? 'Your account is ready. Sign in to continue.' : '');
+  const [challengeToken, setChallengeToken] = useState('');
+  const [otp, setOtp] = useState('');
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
@@ -55,7 +56,7 @@ const Login = () => {
     navigateForRole(user);
   };
 
-  const formatStaffAuthError = (err, fallback) => {
+  const formatEmailAuthError = (err, fallback) => {
     const data = err.response?.data;
     const waitMs = Number(data?.retryAfter) || Number(err.response?.headers?.['retry-after']) * 1000 || 0;
     const waitSeconds = Math.max(1, Math.ceil(waitMs / 1000));
@@ -76,7 +77,7 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (staffChallengeToken && !/^\d{6}$/.test(staffOtp)) {
+    if (challengeToken && !/^\d{6}$/.test(otp)) {
       setError('Enter the six-digit verification code.');
       return;
     }
@@ -84,56 +85,19 @@ const Login = () => {
     setError('');
     setNotice('');
     try {
-      if (staffChallengeToken) {
-        const { data } = await api.post('/auth/phone/staff/otp', {
-          challengeToken: staffChallengeToken,
-          otp: staffOtp,
-        });
+      if (challengeToken) {
+        const { data } = await api.post('/auth/phone/email/login/verify', { challengeToken, otp });
         dispatch(setPhoneCredentials(data));
-        setStaffChallengeToken('');
+        setChallengeToken('');
         navigateAfterLogin(data.user);
         return;
       }
-
-      const payload = { ...formData, email: formData.email.trim() };
-      const response = await api.post('/auth/login', payload);
-      const token = response.data.token;
-      const user = response.data.user ? response.data.user : response.data;
-
-      // Guard: Doctors and Partners must be approved by Admin before dashboard access
-      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Pending') {
-        setError('Your account is pending Admin approval. You will be notified once your application has been reviewed.');
-        setLoading(false);
-        return;
-      }
-
-      if ((user.role === 'Doctor' || user.role === 'Partner') && user.status === 'Rejected') {
-        setError('Your application has been rejected. Please contact support for more information.');
-        setLoading(false);
-        return;
-      }
-
-      dispatch(setCredentials({ user, token, refreshToken: response.data.refreshToken }));
-      localStorage.setItem('token', token);
-      navigateAfterLogin(user);
+      const { data } = await api.post('/auth/phone/email/login', { ...formData, email: formData.email.trim() });
+      setChallengeToken(data.challengeToken);
+      setOtp('');
+      setFormData(current => ({ ...current, password: '' }));
     } catch (err) {
-      if (!staffChallengeToken && err.response?.data?.code === 'STAFF_2FA_REQUIRED') {
-        try {
-          const payload = { ...formData, email: formData.email.trim() };
-          const { data } = await api.post('/auth/phone/staff/login', payload);
-          setStaffChallengeToken(data.challengeToken);
-          setStaffOtp(data.devOtp || '');
-          setNotice(
-            data.devOtp
-              ? `A verification code was sent to your staff phone. Dev OTP: ${data.devOtp}`
-              : 'A verification code was sent to the phone number on your staff account.'
-          );
-        } catch (challengeError) {
-          setError(formatStaffAuthError(challengeError, 'Staff sign-in is temporarily unavailable. Please try again.'));
-        }
-      } else {
-        setError(formatStaffAuthError(err, 'Something went wrong. Please try again.'));
-      }
+      setError(formatEmailAuthError(err, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -235,14 +199,15 @@ const Login = () => {
                   <span style={{ fontSize: '.82rem', color: '#be123c', fontWeight: 500 }}>{error}</span>
                 </div>
               )}
-              {notice && <p role="status" style={{ padding: '12px 16px', background: '#e8f2ff', border: '1.5px solid #a9c8ef', borderRadius: 10, marginBottom: 24, fontSize: '.82rem', color: '#12345f' }}>{notice}</p>}
+              {(challengeToken || notice) && <p role="status" style={{ padding: '12px 16px', background: '#e8f2ff', border: '1.5px solid #a9c8ef', borderRadius: 10, marginBottom: 24, fontSize: '.82rem', color: '#12345f' }}>{challengeToken ? 'We sent a verification code to your email.' : notice}</p>}
 
               <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {staffChallengeToken ? (
+                {challengeToken ? (
                   <div>
-                    <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }}>Staff verification code</label>
+                    <label style={{ display: 'block', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#536274', marginBottom: 8 }} htmlFor="login-code">6-digit email verification code</label>
                     <input
-                      name="staffOtp"
+                      id="login-code"
+                      name="otp"
                       type="text"
                       inputMode="numeric"
                       autoComplete="one-time-code"
@@ -250,12 +215,11 @@ const Login = () => {
                       maxLength={6}
                       placeholder="000000"
                       className="login-input"
-                      value={staffOtp}
-                      onChange={(event) => setStaffOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                      value={otp}
+                      onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
                     />
-                    <p style={{ fontSize: '.78rem', color: '#7a8fa3', marginTop: 8 }}>Enter the six-digit code sent to your registered staff phone.</p>
-                    <button type="button" onClick={() => { setStaffChallengeToken(''); setStaffOtp(''); setError(''); setNotice(''); }} style={{ marginTop: 8, border: 0, background: 'none', color: '#0047ab', cursor: 'pointer', fontSize: '.8rem', fontWeight: 600 }}>
-                      Use a different account
+                    <button type="button" onClick={() => { setChallengeToken(''); setOtp(''); setError(''); setNotice(''); }} style={{ marginTop: 8, border: 0, background: 'none', color: '#0047ab', cursor: 'pointer', fontSize: '.8rem', fontWeight: 600 }}>
+                      Back to sign in
                     </button>
                   </div>
                 ) : <>
@@ -277,7 +241,7 @@ const Login = () => {
                 </>}
 
                 <button type="submit" disabled={loading} className="login-submit" style={{ marginTop: 4 }}>
-                  {loading ? <Loader2 size={18} className="spin" /> : <>{staffChallengeToken ? 'Verify and sign in' : 'Sign in'} <ArrowRight size={16} /></>}
+                  {loading ? <Loader2 size={18} className="spin" /> : <>{challengeToken ? 'Verify and sign in' : 'Sign in'} <ArrowRight size={16} /></>}
                 </button>
               </form>
 

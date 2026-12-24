@@ -37,6 +37,7 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
 
   const socketRef = useRef(null);
   const pollRef = useRef(null);
+  const trackingVersion = useRef(0);
 
   const cooldownActive = useMemo(() => Date.now() < cooldownUntil, [cooldownUntil]);
 
@@ -52,6 +53,7 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
   };
 
   const resetLiveStatus = () => {
+    trackingVersion.current += 1;
     if (pollRef.current) {
       clearInterval(pollRef.current);
       pollRef.current = null;
@@ -90,11 +92,14 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
 
   const startStatusTracking = (emergencyId, trackingKey) => {
     resetLiveStatus();
+    const version = trackingVersion.current;
+    let sequence = 0;
 
     if (isAuthenticated && user?._id) {
       const socket = createEmergencyStatusSocket(token, user._id);
       socket.on('emergency.status', (payload) => {
-        if (payload?.emergencyId !== emergencyId) return;
+        if (payload?.emergencyId !== emergencyId || version !== trackingVersion.current) return;
+        sequence += 1;
         setStatusInfo((prev) => ({
           ...prev,
           emergencyId,
@@ -104,14 +109,18 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
           notifiedCount: payload.estimatedNotifiedCount ?? prev?.notifiedCount,
         }));
       });
+      socket.on('app:changed', topic => { if (topic === 'emergency') void refreshStatus(); });
+      socket.on('connect', () => { void refreshStatus(); });
       socketRef.current = socket;
     }
 
-    pollRef.current = setInterval(async () => {
+    async function refreshStatus() {
+      const request = ++sequence;
       try {
         const response = await api.get(`/emergencies/${emergencyId}/status`, {
           headers: trackingKey ? { 'x-emergency-tracking-key': trackingKey } : {},
         });
+        if (request !== sequence || version !== trackingVersion.current) return;
         const data = response.data;
         setStatusInfo((prev) => ({
           ...prev,
@@ -125,7 +134,8 @@ const EmergencyTrigger = ({ className = '', fullWidth = false, showServiceDiscla
       } catch {
         // Keep polling silent to avoid alert spam.
       }
-    }, 8000);
+    }
+    pollRef.current = setInterval(refreshStatus, 8000);
   };
 
   const submitEmergency = async () => {

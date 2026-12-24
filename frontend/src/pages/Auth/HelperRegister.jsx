@@ -1,3 +1,5 @@
+import { RegistrationEmailCode } from './RegistrationEmailCode';
+import { useRegistrationEmailCode } from './useRegistrationEmailCode';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Loader2, ShieldCheck } from 'lucide-react';
@@ -30,6 +32,8 @@ const HelperRegister = () => {
     setRequestedServices((cur) => cur.includes(code) ? cur.filter((item) => item !== code) : [...cur, code]);
   };
 
+  const verification = useRegistrationEmailCode(form.email, 'helper');
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
@@ -46,12 +50,16 @@ const HelperRegister = () => {
 
     setLoading(true);
     try {
-      await registerHelper(payload);
+      const verificationToken = await verification.verify();
+      if (!verificationToken) return;
+      const headers = { 'X-Registration-Verification': verificationToken };
+      await registerHelper(payload, { headers });
       setForm({});
       setKycDocument(null);
       setPoliceDocument(null);
       setSubmitted(true);
     } catch (submitError) {
+      if (submitError.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') verification.reset();
       setError(submitError.response?.data?.message || 'Unable to submit your Helper application.');
     } finally {
       setLoading(false);
@@ -134,8 +142,9 @@ const HelperRegister = () => {
               <label className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">Police verification document<input className={fileClass} type="file" accept="application/pdf,image/jpeg,image/png" required onChange={(event) => setPoliceDocument(event.target.files?.[0] || null)} /></label>
             </div>
             <p className="text-xs leading-5 text-slate-500">Documents are stored privately and only made available to authorized Admin reviewers through temporary links.</p>
+            <RegistrationEmailCode verification={verification} disabled={loading} className="w-full rounded-xl border px-3 py-2" />
             <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0047ab] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#003987] disabled:opacity-60">
-              {loading ? <Loader2 size={18} className="animate-spin" /> : <>Submit application <ArrowRight size={17} /></>}
+              {loading ? <Loader2 size={18} className="animate-spin" /> : <>{verification.awaitingCode ? 'Verify and submit' : 'Submit application'} <ArrowRight size={17} /></>}
             </button>
           </form>
           <p className="mt-6 text-center text-sm text-slate-500">Already registered? <Link to="/login" className="font-bold text-[#0047ab]">Sign in</Link></p>

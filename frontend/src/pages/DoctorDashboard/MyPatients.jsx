@@ -281,7 +281,7 @@ const MyPatients = () => {
         onClose={() => setIsModalOpen(false)}
         patientId={selectedPatientId}
       />
-      <PrescriptionModal
+      <PrescriptionModal key={isRxModalOpen ? selectedPatientId : 'closed'}
         isOpen={isRxModalOpen}
         onClose={() => setIsRxModalOpen(false)}
         patientId={selectedPatientId}

@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -121,6 +122,7 @@ const Navbar = () => {
         } catch (e) { console.error(e); }
     }, []);
 
+    const notificationRevision = useLiveRevision('notifications', { enabled: isAuthenticated && !!token && !isAuthPage });
     useEffect(() => {
         let mounted = true;
         const fetchNotifs = async () => {
@@ -131,7 +133,7 @@ const Navbar = () => {
         };
         if (isAuthenticated && token && !isAuthPage) fetchNotifs();
         return () => { mounted = false; };
-    }, [isAuthenticated, token, isAuthPage]);
+    }, [isAuthenticated, token, isAuthPage, notificationRevision]);
 
     useEffect(() => {
         const handler = (e) => {

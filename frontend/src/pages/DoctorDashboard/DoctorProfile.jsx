@@ -227,7 +227,7 @@ const DoctorProfile = () => {
           <form onSubmit={(event) => handleSubmit(event, true)} className="mt-6 rounded-lg border border-[#cfe0f3] bg-white/90 p-6 md:p-8">
             <div className="mb-5">
               <h2 className="flex items-center gap-2 text-lg font-black text-[#07112e]"><IndianRupee className="h-5 w-5" /> Appointment pricing</h2>
-              <p className="mt-1 text-sm text-[#60748f]">Each add-on is added to the first 5 minutes. Clear an add-on to stop offering that duration. Your appointment slot length must fit the full visit.</p>
+              <p className="mt-1 text-sm text-[#60748f]">Online consultations last five minutes. Add-ons apply to longer clinic visits. Clear an add-on to stop offering that duration. Your appointment slot length must fit the full visit.</p>
             </div>
             <div className="grid gap-4 md:grid-cols-3">
               {[

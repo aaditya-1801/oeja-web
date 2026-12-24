@@ -1,4 +1,5 @@
 
+import { useLiveRevision } from '../../services/useLiveRevision';
 import { createElement, useEffect, useState } from 'react';
 import Sidebar from '../../components/common/Sidebar';
 import api from '../../services/api';
@@ -20,32 +21,50 @@ const VolunteerHome = () => {
   const [assignment, setAssignment] = useState(null);
   const [locationInput, setLocationInput] = useState('');
 
-  const loadData = async () => {
+  const [retired, setRetired] = useState(false);
+  const [alerts, setAlerts] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const liveRevision = useLiveRevision('emergency notifications');
+
+  const loadData = async (isCurrent = () => true, background = false) => {
     const [profileRes, assignmentRes] = await Promise.all([
       api.get('/volunteers/profile'),
       api.get('/volunteers/active-assignment'),
     ]);
 
+    if (!isCurrent()) return;
     setProfile(profileRes.data.volunteer);
     setAssignment(assignmentRes.data.assignment);
 
-    if (profileRes.data.volunteer?.location?.coordinates?.length === 2) {
+    if (!background && profileRes.data.volunteer?.location?.coordinates?.length === 2) {
       const [lng, lat] = profileRes.data.volunteer.location.coordinates;
       setLocationInput(`${lng},${lat}`);
     }
   };
 
   useEffect(() => {
-    const run = async () => {
-      try {
-        await loadData();
-      } finally {
-        setLoading(false);
+    let current = true;
+    async function read() {
+      if (!retired) {
+        try {
+          await loadData(() => current, liveRevision > 0);
+          return;
+        } catch (error) {
+          if (!current) return;
+          if (error.response?.status !== 410) throw error;
+          setRetired(true);
+          return;
+        }
       }
-    };
-
-    run();
-  }, []);
+      // Legacy volunteer writes are retired. Only read alerts sent to this account.
+      const { data } = await api.get('/notifications');
+      if (current) setAlerts(data.filter(item => item.type === 'Emergency'));
+    }
+    setLoadError('');
+    read().catch(() => { if (current) setLoadError('Could not refresh volunteer updates.'); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [liveRevision, retired]);
 
   const updateAvailability = async (next) => {
     setSaving(true);
@@ -103,6 +122,28 @@ const VolunteerHome = () => {
       setSaving(false);
     }
   };
+
+  if (!loading && (retired || loadError)) {
+    return (
+      <div className="flex min-h-screen bg-slate-50">
+        <Sidebar />
+        <main className="mx-auto w-full max-w-3xl p-6">
+          <h1 className="text-2xl font-bold text-slate-900">Emergency alerts</h1>
+          {retired && <p className="my-4 text-slate-600">The volunteer dashboard has closed. Visit requests now go to approved Rekha Helpers.</p>}
+          {loadError && <p role="alert">{loadError}</p>}
+          <section aria-live="polite" className="space-y-3">
+            {alerts.map(item => (
+              <article key={item._id} className="rounded-xl border bg-white p-4">
+                <p>{item.message}</p>
+                {item.createdAt && <time className="text-sm text-slate-500" dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>}
+              </article>
+            ))}
+            {!loadError && !alerts.length && <p>No recent emergency alerts.</p>}
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

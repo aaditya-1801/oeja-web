@@ -74,6 +74,7 @@ const DoctorSchedule = () => {
       const { data } = await api.get(`/appointments/${id}/zoom-host-link`);
       const url = zoomLink(data.url);
       if (!url) throw new Error('Invalid Zoom link');
+      if (data.manualEnd) window.alert('Automatic ending is unavailable. Please use End Meeting for All after five minutes.');
       window.location.assign(url);
     } catch (error) {
       setMessage({ type: 'error', text: error.response?.data?.message || 'Could not start Zoom.' });

@@ -1,3 +1,5 @@
+import { RegistrationEmailCode } from './RegistrationEmailCode';
+import { useRegistrationEmailCode } from './useRegistrationEmailCode';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
@@ -78,11 +80,16 @@ const DoctorRegister = () => {
     setError(''); return true;
   };
   const handleNextStep = () => { if (validateStep(step)) setStep(step + 1); };
+  const verification = useRegistrationEmailCode(formData.email, 'doctor');
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateStep(step)) return;
     setLoading(true); setError('');
     try {
+      const verificationToken = await verification.verify();
+      if (!verificationToken) return;
+      const headers = { 'X-Registration-Verification': verificationToken };
       const fd = new FormData();
       fd.append('firstName', formData.firstName); fd.append('lastName', formData.lastName);
       fd.append('email', formData.email); fd.append('password', formData.password);
@@ -95,9 +102,10 @@ const DoctorRegister = () => {
       fd.append('medicalLicense', documents.medicalLicense);
       fd.append('degreeCertificate', documents.degreeCertificate);
       fd.append('governmentIdProof', documents.governmentIdProof);
-      await api.post('/auth/register-doctor', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await api.post('/auth/register-doctor', fd, { headers });
       setIsPendingApproval(true);
     } catch (err) {
+      if (err.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') verification.reset();
       setError(err.response?.data?.message || 'Registration failed. Please try again.');
       window.scrollTo(0, 0);
     } finally { setLoading(false); }
@@ -415,13 +423,14 @@ const DoctorRegister = () => {
                 )}
 
                 {/* Nav buttons */}
+                {step === 4 && <RegistrationEmailCode verification={verification} disabled={loading} className="dr-input" />}
                 <div style={{ display: 'flex', gap: 12, marginTop: 36 }}>
                   {step > 1 && <button type="button" onClick={() => setStep(step - 1)} className="dr-btn-back">← Back</button>}
                   {step < 4 ? (
                     <button type="button" onClick={handleNextStep} className="dr-btn-next">Next Step →</button>
                   ) : (
                     <button type="submit" disabled={loading} className="dr-btn-next" style={loading ? { opacity: .65, cursor: 'not-allowed' } : {}}>
-                      {loading ? <><Loader2 size={16} className="spin" /> Submitting...</> : <>Submit Registration <ArrowRight size={16} /></>}
+                      {loading ? <><Loader2 size={16} className="spin" /> Submitting...</> : <>{verification.awaitingCode ? 'Verify and submit' : 'Submit Registration'} <ArrowRight size={16} /></>}
                     </button>
                   )}
                 </div>

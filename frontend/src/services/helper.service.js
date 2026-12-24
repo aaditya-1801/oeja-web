@@ -1,6 +1,6 @@
 import api from './api';
 
-export const registerHelper = (formData) => api.post('/auth/register-helper', formData);
+export const registerHelper = (formData, config) => api.post('/auth/register-helper', formData, config);
 
 export const getMyHelperProfile = () => api.get('/rekha/helpers/me');
 export const updateMyHelperProfile = (payload) => api.put('/rekha/helpers/me/profile', payload);

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
+import { getAccessToken } from './phoneSession';
 
 // Use this counter as a dependency of read effects only. Never resubmit a form on an event.
 export function useLiveRevision(topics, { guestToken, doctorId, enabled = true } = {}) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!enabled) return;
-    const readToken = () => guestToken ?? localStorage.getItem('token');
+    const readToken = () => guestToken ?? getAccessToken();
     if (!readToken()) return;
     const interested = new Set(topics.split(' '));
     let timer, authenticatedWith, connectedBefore = false;

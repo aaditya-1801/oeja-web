@@ -77,7 +77,8 @@ const BookAppointment = () => {
     setDuration(5);
   };
 
-  const pricingOptions = availability?.pricingOptions ?? [];
+  const online = selectedMode === 'Online' || (availability?.modes?.length === 1 && availability.modes[0] === 'Online');
+  const pricingOptions = (availability?.pricingOptions ?? []).filter(item => !online || item.durationMinutes === 5);
   const price = (selectedMode || availability?.modes?.length === 1) && pricingOptions.find((option) => option.durationMinutes === duration);
   const modes = availability?.modes ?? [];
   const mode = modes.length === 1 ? modes[0] : selectedMode;
@@ -103,7 +104,7 @@ const BookAppointment = () => {
         expectedFee: price.totalFee,
       });
       
-      setMessage({ type: 'success', text: 'Appointment booked successfully!' });
+      setMessage({ type: 'success', text: 'Your request is partially submitted. Your doctor must approve it to confirm the appointment.' });
       
       selectDoctor('');
 
@@ -254,14 +255,14 @@ const BookAppointment = () => {
                 <fieldset disabled={booking} className="space-y-4">
                   <label className="block space-y-2 text-sm font-bold text-[#07112e]">
                     <span>Appointment type</span>
-                    <select className={fieldClass} value={mode} onChange={(e) => { setAvailability(null); setSelectedMode(e.target.value); }}>
+                    <select className={fieldClass} value={mode} onChange={(e) => { setAvailability(null); setDuration(5); setSelectedMode(e.target.value); }}>
                       <option value="" disabled>Choose an appointment type</option>
                       {modes.map((item) => <option key={item} value={item}>{item === 'Online' ? 'Online consultation' : 'Visit clinic'}</option>)}
                     </select>
                   </label>
                   {mode && (pricingOptions.length ? (
                     <fieldset className="space-y-2">
-                      <legend className="text-sm font-bold text-[#07112e]">Consultation length</legend>
+                      <legend className="text-sm font-bold text-[#07112e]">Consultation Duration</legend>
                       <div className="grid gap-2 sm:grid-cols-3">
                         {pricingOptions.map((option) => (
                           <label key={option.durationMinutes} className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#cfe0f3] px-3 py-2 text-sm has-[:checked]:border-[#0047ab] has-[:checked]:bg-[#e8f2ff]">

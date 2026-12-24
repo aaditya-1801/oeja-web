@@ -1,3 +1,4 @@
+import { upcomingVisit } from '../../utils/visitTime';
 import { useLiveRevision } from '../../services/useLiveRevision';
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
@@ -19,11 +20,14 @@ const ACCENTS = {
 const PatientHome = () => {
   const { user, token } = useSelector((state) => state.auth);
 
-  const [stats, setStats] = useState({
-    upcoming: 0,
-    prescriptions: 0, // Placeholder until Medical Records is built
-    reports: 0        // Placeholder until Medical Records is built
-  });
+  const [visits, setVisits] = useState([]);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const upcoming = visits.filter(visit => upcomingVisit(visit, now));
+  const stats = { upcoming: upcoming.length, prescriptions: 0, reports: 0 };
   const [loading, setLoading] = useState(true);
   const [liveEmergencyText, setLiveEmergencyText] = useState('');
 
@@ -33,23 +37,7 @@ const PatientHome = () => {
       try {
         // Fetch patient's appointments
         const res = await api.get('/appointments/my-appointments');
-        const appointments = res.data || [];
-
-        // Calculate "Upcoming Appointments" (Date is today or future, status is Scheduled or Accepted)
-        const today = new Date();
-        today.setHours(0, 0, 0, 0); // Reset time to start of day for accurate comparison
-
-        const upcomingAppointments = appointments.filter(apt => {
-          const aptDate = new Date(apt.date);
-          return aptDate >= today && ['Scheduled', 'Accepted'].includes(apt.status);
-        });
-
-        // Update state
-        setStats(prev => ({
-          ...prev,
-          upcoming: upcomingAppointments.length
-        }));
-
+        setVisits(res.data || []);
       } catch (error) {
         console.error("Failed to fetch dashboard stats:", error);
       } finally {
@@ -92,7 +80,7 @@ const PatientHome = () => {
       to: '/patient/appointments',
       cta: 'View Appointments',
       accent: 'cobalt',
-      note: 'Confirmed and pending sessions on your calendar',
+      note: 'Online consultation: ' + upcoming.filter(v => v.mode === 'Online').length + '  |  Clinic visit: ' + upcoming.filter(v => v.mode === 'Offline').length,
     },
     {
       label: 'Active Prescriptions',
