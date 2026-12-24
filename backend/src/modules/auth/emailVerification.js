@@ -13,13 +13,15 @@ export const normalizeEmail = input => {
 export const registrationProofKey = token => `email:registration:proof:${sha256(token)}`;
 
 export async function sendEmailCode(email, otp, scope) {
-  const signingIn = scope === 'email-login';
+  const purpose = scope === 'email-password-reset'
+    ? { subject: 'Your OejaSwasthSetu password reset code', label: 'password reset code' }
+    : { subject: scope === 'email-login' ? 'Your OejaSwasthSetu sign-in code' : 'Verify your OejaSwasthSetu email', label: 'verification code' };
   try {
     const result = await transporter.sendMail({
       from: { name: 'OejaSwasthSetu', address: process.env.EMAIL_USER },
       to: { address: email, name: '' },
-      subject: signingIn ? 'Your OejaSwasthSetu sign-in code' : 'Verify your OejaSwasthSetu email',
-      text: `Your verification code is ${otp}. It expires in 5 minutes. If you did not request it, you can ignore this email.`,
+      subject: purpose.subject,
+      text: `Your ${purpose.label} is ${otp}. It expires in 5 minutes. If you did not request it, you can ignore this email.`,
     });
     if (!result.accepted?.length) throw new Error('Recipient was not accepted');
   } catch {

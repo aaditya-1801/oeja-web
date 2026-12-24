@@ -85,18 +85,16 @@ test('invalid input returns 400 before any account is created', async () => {
   });
 });
 
-test('duplicate email or phone returns 409 without creating an account', async () => {
-  for (const [taken, message] of [['email', /Email/], ['phone', /phone/]]) {
-    await withStubs([
-      [User, 'findOne', async (filter) => (Object.hasOwn(filter, taken) ? { _id: 'existing' } : null)],
-      [User, 'create', async () => { throw new Error('must not create'); }],
-    ], async () => {
-      const res = responseMock();
-      await registerPartner({ body: validBody(), files }, res);
-      assert.equal(res.statusCode, 409);
-      assert.match(res.body.message, message);
-    });
-  }
+test('duplicate email returns 409 without creating an account', async () => {
+  await withStubs([
+    [User, 'findOne', async filter => Object.hasOwn(filter, 'email') ? { _id: 'existing' } : null],
+    [User, 'create', async () => { throw new Error('must not create'); }],
+  ], async () => {
+    const res = responseMock();
+    await registerPartner({ body: validBody(), files }, res);
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /Email/);
+  });
 });
 
 test('a failed partner profile removes the new login and maps the error', async () => {
@@ -128,11 +126,11 @@ test('a duplicate-key race on the user returns 409', async () => {
   });
 });
 
-test('successful registration stores normalised values and returns 201', async () => {
+test('successful registration permits a shared phone and stores normalised values', async () => {
   let storedUser;
   let storedPartner;
   await withStubs([
-    [User, 'findOne', async () => null],
+    [User, 'findOne', async filter => Object.hasOwn(filter, 'phone') ? { _id: 'existing' } : null],
     [User, 'create', async (doc) => { storedUser = doc; return { _id: 'new-user', status: 'Pending', ...doc }; }],
     [Partner, 'create', async (doc) => { storedPartner = doc; return { _id: 'new-partner', ...doc }; }],
   ], async () => {

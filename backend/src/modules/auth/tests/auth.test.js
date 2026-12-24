@@ -8,6 +8,7 @@ import User from '../../../../models/User.js';
 import Patient from '../../../../models/Patient.js';
 import { createAuthRouter, readRefreshCookie } from '../auth.routes.js';
 import { createAuthModule } from '../index.js';
+import { dropUniqueContactIndexes } from '../contactIndexes.js';
 import { SmsAdapter } from '../sms.adapter.js';
 import { AuthError, OtpStore } from '../otp.store.js';
 import { createDevResilientRedis } from '../dev.redis.js';
@@ -53,12 +54,10 @@ test('password-verified OTP requests recover after 30 seconds on a shared IP', a
 });
 
 async function harness(t, overrides = {}) {
-  const calls = [];
   const redis = createDevResilientRedis();
   const dependencies = {
     redis: { ...redis, status: 'ready' },
     emailOtpStore: new OtpStore(redis, { sendOtp: sendEmailCode }, 'email-test-secret'),
-    otpStore: { send: async (...args) => calls.push(['send', ...args]), verify: async (...args) => calls.push(['verify', ...args]) },
     sessions: { email: async () => ({ ...sessionResult, user: { ...user, role: 'Admin' } }), refresh: async () => sessionResult },
     dummyPasswordHash: await bcrypt.hash('dummy-password', 4),
     ...overrides,
@@ -76,7 +75,7 @@ async function harness(t, overrides = {}) {
   const post = (path, body, headers = {}) => fetch(`http://127.0.0.1:${server.address().port}/api/auth${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
   });
-  return { post, dependencies, calls, errors };
+  return { post, dependencies, errors };
 }
 
 test('OTP HMAC uses phone binding and rejects missing or malformed hashes', () => {
@@ -171,7 +170,8 @@ test('legacy password and SMS login issue no sessions', async t => {
 });
 
 test('phone alone cannot request a login code or obtain a patient session', async t => {
-  const { post, calls } = await harness(t);
+  const mail = t.mock.method(transporter, 'sendMail', async () => ({ accepted: [] }));
+  const { post } = await harness(t);
   for (const path of ['/otp/send', '/otp/verify']) {
     const response = await post(path, validBody);
     assert.equal(response.status, 404);
@@ -179,7 +179,7 @@ test('phone alone cannot request a login code or obtain a patient session', asyn
   }
   assert.equal((await post('/email/login', validBody)).status, 400);
   assert.equal((await post('/email/login/verify', validBody)).status, 400);
-  assert.deepEqual(calls, []);
+  assert.equal(mail.mock.callCount(), 0);
 });
 
 async function requestPatientChallenge(t, post) {
@@ -190,12 +190,13 @@ async function requestPatientChallenge(t, post) {
 }
 
 test('Redis outage blocks new authentication and refresh', async t => {
-  const { post, dependencies, calls } = await harness(t);
+  const mail = t.mock.method(transporter, 'sendMail', async () => ({ accepted: [] }));
+  const { post, dependencies } = await harness(t);
   dependencies.redis.status = 'reconnecting';
   for (const path of ['/email/login', '/email/login/verify', '/email/registration', '/email/registration/verify', '/refresh']) {
     assert.equal((await post(path, validBody)).status, 503);
   }
-  assert.equal(calls.length, 0);
+  assert.equal(mail.mock.callCount(), 0);
 });
 
 test('unexpected delivery errors reach the Express error handler', async t => {
@@ -326,38 +327,63 @@ test('registration proof is required for every role and stays bound to the verif
   assert.equal((await post('/register', payload, headers)).status, 503);
 });
 
-test('forgot password gives the same answer for known and unknown emails and sends a code only for real accounts', async t => {
-  let account = { ...user, email: 'a@example.test', isActive: true, authMethod: 'password' };
-  t.mock.method(User, 'findOne', async () => account);
-  const { post, calls } = await harness(t);
-  const known = await post('/password/forgot', { email: 'a@example.test' });
-  const knownBody = await known.json();
-  assert.equal(calls.filter(call => call[0] === 'send').length, 1);
-  assert.equal(calls.find(call => call[0] === 'send')[3], 'reset');
-  account = null;
+test('forgot password sends a branded email and gives known and unknown accounts the same response', async t => {
+  const mail = [];
+  t.mock.method(transporter, 'sendMail', async message => { mail.push(message); return { accepted: [message.to.address] }; });
+  const account = { ...user, email: 'a@example.test', authMethod: 'password', password: 'hashed-password' };
+  t.mock.method(User, 'findOne', async ({ email }) => email === account.email ? account : null);
+  const { post } = await harness(t);
+  const known = await post('/password/forgot', { email: ' A@EXAMPLE.TEST ' });
   const unknown = await post('/password/forgot', { email: 'nobody@example.test' });
+  assert.equal(known.status, 200);
   assert.equal(unknown.status, known.status);
-  assert.deepEqual(await unknown.json(), knownBody);
-  assert.equal(calls.filter(call => call[0] === 'send').length, 1);
+  assert.deepEqual(await unknown.json(), await known.json());
+  assert.equal(mail.length, 1);
+  assert.equal(mail[0].to.address, account.email);
+  assert.equal(mail[0].subject, 'Your OejaSwasthSetu password reset code');
+  assert.match(mail[0].text, /password reset code is \d{6}\. It expires in 5 minutes/);
 });
 
-test('password reset needs a valid code, saves the new password and revokes sessions', async t => {
-  let saved = 0;
-  const account = { ...user, email: 'a@example.test', isActive: true, authMethod: 'password', authSessionSerial: 0, save: async () => { saved++; } };
-  t.mock.method(User, 'findOne', async () => account);
+test('password reset is isolated by email for accounts sharing a phone and revokes only the reset account sessions', async t => {
+  const a = { ...user, email: 'a@example.test', authMethod: 'password', password: 'password-hash-a', save: async () => {} };
+  const b = { ...a, email: 'b@example.test', _id: '507f1f77bcf86cd799439012', password: 'password-hash-b' };
+  const accounts = new Map([[a.email, a], [b.email, b]]);
+  const sent = new Map();
+  t.mock.method(transporter, 'sendMail', async message => {
+    sent.set(message.to.address, message.text.match(/\b\d{6}\b/)[0]);
+    return { accepted: [message.to.address] };
+  });
+  t.mock.method(User, 'findOne', async ({ email }) => accounts.get(email));
   const revoked = [];
   t.mock.method(RefreshToken, 'updateMany', async (...args) => { revoked.push(args); return {}; });
-  const { post, dependencies } = await harness(t);
-  const body = { email: 'a@example.test', otp: '123456', newPassword: 'NewPassw0rd!' };
+  const { post } = await harness(t);
+  assert.equal((await post('/password/forgot', { email: a.email })).status, 200);
+  const body = { email: a.email, otp: sent.get(a.email), newPassword: 'NewPassw0rd!' };
   assert.equal((await post('/password/reset', { ...body, newPassword: 'short' })).status, 400);
-  dependencies.otpStore.verify = async () => { throw new AuthError(400, 'OTP_INVALID'); };
-  assert.equal((await post('/password/reset', body)).status, 400);
-  assert.equal(saved, 0);
-  dependencies.otpStore.verify = async () => {};
+  assert.equal((await post('/password/reset', { ...body, email: b.email })).status, 400);
+  assert.equal(b.password, 'password-hash-b');
   assert.equal((await post('/password/reset', body)).status, 200);
-  assert.equal(saved, 1);
-  assert.equal(account.password, 'NewPassw0rd!');
-  assert.equal(revoked.length, 1);
+  assert.equal((await post('/password/reset', body)).status, 400);
+  assert.equal(a.password, 'NewPassw0rd!');
+  assert.deepEqual(revoked.map(([filter]) => filter), [{ userId: a._id }]);
+});
+
+test('contact migration removes only unique single-field contact indexes and can run again', async () => {
+  const indexes = new Map([
+    ['phone_1', { key: { phone: 1 }, unique: true }],
+    ['auth_phone_identity', { key: { authPhone: 1 }, unique: true }],
+    ['auth_email_unique', { key: { email: 1 }, unique: true }],
+    ['compound', { key: { phone: 1, role: 1 }, unique: true }],
+    ['user_contact_phone', { key: { phone: 1 } }],
+  ]);
+  const collection = {
+    indexes: async () => [...indexes].map(([name, index]) => ({ name, ...index })),
+    dropIndex: async name => { assert.ok(indexes.delete(name)); },
+  };
+  await dropUniqueContactIndexes(collection);
+  await dropUniqueContactIndexes(collection);
+  assert.deepEqual([...indexes.keys()], ['auth_email_unique', 'compound', 'user_contact_phone']);
+  assert.equal(User.schema.indexes().some(([keys, options]) => (keys.phone || keys.authPhone) && options.unique), false);
 });
 
 test('production session cookies carry Secure and HTTP-only flags', async t => {

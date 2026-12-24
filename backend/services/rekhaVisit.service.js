@@ -427,7 +427,7 @@ export const cancelAcceptedJobByWorker = async ({
 
 export const getAuthorizedPatientMeetingCode = async ({ bookingId, patientIds, BookingModel = RekhaBooking }) => {
   if (!mongoose.isValidObjectId(bookingId)) return null;
-  const booking = await BookingModel.findOne({ _id: bookingId, patient: { $in: patientIds }, status: 'confirmed', visitStatus: { $in: ['assigned', 'on_the_way', 'met_patient', 'checked_in', 'at_hospital', 'in_queue', 'in_progress', 'test_done', 'leaving', 'service_ended', 'completed'] } })
+  const booking = await BookingModel.findOne({ _id: bookingId, patient: { $in: patientIds }, status: 'confirmed', visitStatus: { $in: ['assigned', 'on_the_way'] } })
     .select('+meetingCodeEncrypted visitStatus helper').lean();
   if (!booking?.helper || !booking.meetingCodeEncrypted) return null;
   return { meetingCode: decryptMeetingCode(booking.meetingCodeEncrypted), visitStatus: booking.visitStatus };

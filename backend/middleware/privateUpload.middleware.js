@@ -2,6 +2,7 @@ import multer from 'multer';
 
 const allowedTypes = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const maxFileSize = 10 * 1024 * 1024;
+const fileSizeMessage = 'Each verification document must be 10 MB or smaller.';
 
 let activeHelperUploads = 0;
 
@@ -30,7 +31,9 @@ export const helperUploadCapacity = (req, res, next) => {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxFileSize, files: 2, fields: 5 },
+  // Busboy marks a file truncated as soon as it reaches the configured limit.
+  // The registration schema allows five required and seven optional text fields.
+  limits: { fileSize: maxFileSize + 1, files: 2, fields: 12 },
   fileFilter: (req, file, callback) => {
     if (!allowedTypes.has(file.mimetype)) {
       const error = new Error('Only PDF, JPEG, or PNG verification documents are accepted.');
@@ -50,7 +53,7 @@ export const handlePrivateUploadError = (error, req, res, next) => {
   if (error.status === 400) return res.status(400).json({ message: error.message });
   if (error instanceof multer.MulterError) {
     if (error.code === 'LIMIT_FILE_SIZE') {
-      return res.status(413).json({ message: 'Each verification document must be 10 MB or smaller.' });
+      return res.status(413).json({ message: fileSizeMessage });
     }
     return res.status(400).json({ message: `Verification upload error: ${error.message}` });
   }
@@ -60,6 +63,9 @@ export const handlePrivateUploadError = (error, req, res, next) => {
 export const parseHelperVerificationUpload = (req, res, next) => {
   helperVerificationUpload(req, res, (error) => {
     if (error) return handlePrivateUploadError(error, req, res, next);
+    if (Object.values(req.files || {}).flat().some(file => file.size > maxFileSize)) {
+      return res.status(413).json({ message: fileSizeMessage });
+    }
     return next();
   });
 };

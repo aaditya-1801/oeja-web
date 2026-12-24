@@ -1,13 +1,13 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import User from '../../../models/User.js';
+import logger from '../../../utils/logger.js';
 import { AuthError, FAIL_LUA, LIMIT_LUA } from './otp.store.js';
 import { RefreshToken } from './models.js';
 import { OPAQUE_TOKEN, OTP, opaqueToken, sha256 } from './crypto.js';
 import { safeUser } from './session.service.js';
 import { normalizeEmail, registrationKinds, registrationProofKey } from './emailVerification.js';
 import { registrationStatus, reviewPendingMessage, reviewRejectedMessage } from '../../../services/registrationReview.service.js';
-import { canonicalPhone } from './phone.js';
 import { EXPO_PUSH_TOKEN, updateVolunteerPushDevice } from '../../../services/volunteerPushDevices.service.js';
 
 const CODE_TTL_SECONDS = 300;
@@ -24,7 +24,7 @@ export function readRefreshCookie(header) {
   return OPAQUE_TOKEN.test(token) ? token : null;
 }
 
-export function createAuthRouter({ redis, otpStore, emailOtpStore, sessions, dummyPasswordHash }) {
+export function createAuthRouter({ redis, emailOtpStore, sessions, dummyPasswordHash }) {
   const router = express.Router();
   const run = handler => async (req, res, next) => {
     try {
@@ -136,46 +136,39 @@ export function createAuthRouter({ redis, otpStore, emailOtpStore, sessions, dum
     res.status(410).json({ code: 'EMAIL_LOGIN_REQUIRED', message: 'Update the app to sign in with an email verification code.' });
   });
 
-  /**
-   * Forgot password (every role). The answer never says whether the email has an account: a code is sent only when it does,
-   * and send failures (cooldown, quota, SMS errors) for a real account are swallowed so they cannot reveal it either.
-   * The code goes to the mobile number registered on the account. Resetting also revokes every cookie session.
-   */
-  const emailOk = email => typeof email === 'string' && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  const resetGeneration = email => sha256(`reset:${email}`);
+  // Scope recovery to the registered mailbox and invalidate outstanding codes when the password changes.
+  const resetScope = 'email-password-reset';
+  const resetGeneration = user => sha256(`reset:${user._id}:${user.password}`);
 
   router.post('/password/forgot', run(async (req, res) => {
-    const { email } = req.body || {};
-    validate(emailOk(email), 'A valid email is required');
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = normalizeEmail(req.body?.email);
+    validate(normalizedEmail, 'A valid email is required');
     const permitted = await redis.eval(LIMIT_LUA, 2, `reset:forgot:email:${sha256(normalizedEmail)}`, `reset:forgot:ip:${req.ip}`, 5, 30);
     if (!permitted) throw new AuthError(429, 'RESET_RATE_LIMITED', 'Too many password reset requests');
     const user = await User.findOne({ email: normalizedEmail });
-    if (user && user.isActive && user.authMethod !== 'phone') {
-      try {
-        const phone = canonicalPhone(user.phone);
-        await otpStore.send(phone, req.ip, 'reset', resetGeneration(normalizedEmail));
-      } catch (error) {
-        req.log?.warn?.('Password reset code not sent', { code: error?.code });
-      }
+    if (user?.isActive && user.password && user.authMethod !== 'phone') {
+      // Keep the generic response independent of SMTP delivery time and outcome.
+      void emailOtpStore.send(user.email, req.ip, resetScope, resetGeneration(user)).catch(error => {
+        if (error?.code === 'EMAIL_DELIVERY_FAILED' || !error?.code) {
+          logger.warn('Password reset code not sent', { code: error?.code });
+        }
+      });
     }
-    res.status(200).json({ success: true, message: 'If an account exists for this email, a code has been sent to its registered mobile number.' });
+    res.set('Cache-Control', 'no-store').json({ success: true, message: 'If an account exists for this email, a password reset code was sent to that address.' });
   }));
 
   router.post('/password/reset', run(async (req, res) => {
     const { email, otp, newPassword } = req.body || {};
-    validate(emailOk(email) && typeof otp === 'string' && OTP.test(otp) &&
+    const normalizedEmail = normalizeEmail(email);
+    validate(normalizedEmail && typeof otp === 'string' && OTP.test(otp) &&
       typeof newPassword === 'string' && newPassword.length >= 8 && Buffer.byteLength(newPassword, 'utf8') <= 72,
     'A valid email, six-digit otp string and a new password of 8 to 72 bytes are required');
-    const normalizedEmail = email.toLowerCase().trim();
     const permitted = await redis.eval(LIMIT_LUA, 2, `reset:submit:email:${sha256(normalizedEmail)}`, `reset:submit:ip:${req.ip}`, 10, 30);
     if (!permitted) throw new AuthError(429, 'RESET_RATE_LIMITED', 'Too many password reset attempts');
     const user = await User.findOne({ email: normalizedEmail });
     // An unknown account gets the same answer as a wrong code.
-    if (!user || !user.isActive || user.authMethod === 'phone') throw new AuthError(400, 'OTP_INVALID', 'OTP expired or invalid');
-    let phone;
-    try { phone = canonicalPhone(user.phone); } catch { throw new AuthError(400, 'OTP_INVALID', 'OTP expired or invalid'); }
-    await otpStore.verify(phone, otp, 'reset', resetGeneration(normalizedEmail));
+    if (!user?.isActive || !user.password || user.authMethod === 'phone') throw new AuthError(400, 'OTP_INVALID', 'OTP expired or invalid');
+    await emailOtpStore.verify(user.email, otp, resetScope, resetGeneration(user));
     user.password = newPassword; // hashed by the model's pre-save hook
     user.authSessionSerial = (user.authSessionSerial || 0) + 1;
     await user.save();

@@ -121,6 +121,7 @@ test('Patient meeting-code lookup is scoped to authorized Patient IDs and confir
   const BookingModel = { findOne(where) { query = where; return { select() { return this; }, async lean() { return { helper: helperId, visitStatus: 'assigned', meetingCodeEncrypted: encrypted }; } }; } };
   const result = await getAuthorizedPatientMeetingCode({ bookingId, patientIds: ['patient-authorized'], BookingModel });
   assert.equal(result.meetingCode, '7314');
+  assert.deepEqual(query.visitStatus.$in, ['assigned', 'on_the_way']);
   assert.equal(query.patient.$in[0], 'patient-authorized');
   assert.equal(query.status, 'confirmed');
 }));

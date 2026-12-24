@@ -6,31 +6,30 @@ A password and an emailed verification code are required to start a session.
 ## Configuration and rollout
 
 Set the backend's existing EMAIL_USER and EMAIL_PASS for Gmail SMTP. EMAIL_PASS
-is the sender's app password. Registration and login always use this SMTP
+is the sender's app password. Registration, login, and password recovery use this SMTP
 transport, including in development. Failed delivery stops the challenge.
 
 Keep JWT_SECRET for AskDoc guest access and unexpired legacy access tokens.
 OTP_SECRET, JWT_ACCESS_SECRET, and REDIS_URL are required at boot. Production
 requires NODE_ENV=production, APP_ENV=production, and MSG91 for SMS features
-such as password recovery. Deploy with updated Android and web clients.
+such as AskDoc guest verification. Deploy with updated Android and web clients.
 Pre-existing access tokens can run to expiry, then users sign in with email
 verification. Refresh tokens from older login flows cannot mint access tokens.
 
 Set `AUTH_LEGACY_PHONE_COUNTRY_CODE=91` **only after confirming that historical
 ten-digit phone values are Indian numbers**. This explicit setting also lets
 the existing ten-digit registration form continue working. E.164 numbers need
-no mapping. Startup backfills the additive `User.authPhone` identity field;
-existing `phone` fields are preserved. Ambiguous/unsupported phone formats and
-duplicate identities cause startup to fail, rather than merging patient records.
-Resolve such data conflicts before rollout. Keep this country setting consistent
+no mapping. Startup backfills the canonical `User.authPhone` contact field while preserving
+`phone`. Accounts with different registered emails may share either contact value.
+Ambiguous or unsupported phone formats still need to be corrected before rollout. Keep this country setting consistent
 across all application instances.
 
 MongoDB must support transactions (replica set or Atlas; MongoDB 5.0+ for index
-migration compatibility). Startup builds unique phone/canonical-phone, patient
-user, OejaID, and token-hash indexes. It builds a partial unique email index before
+migration compatibility). Startup removes the legacy unique single-field phone indexes and builds non-unique
+contact indexes. Patient user, OejaID, and token-hash indexes remain unique. It builds a partial unique email index before
 removing the old `email_1` index, retaining uniqueness for actual email values
-while preserving historical patients without an email. Roll out with legacy writers
-stopped so they cannot insert unindexed canonical identities during migration.
+while preserving historical patients without an email. Roll out with legacy backend instances stopped so they cannot recreate the old
+unique contact indexes.
 No migration or application startup was run against the project's database as
 part of implementation.
 
@@ -53,7 +52,7 @@ are returned only as the `refreshToken` HTTP-only cookie, scoped to `/api/auth/p
 | `/api/auth/phone/email/login/verify` | `{ "challengeToken": "...", "otp": "123456" }` | `user`, `accessToken`, refresh cookie |
 | `/api/auth/phone/email/registration` | `{ "email": "user@example.com", "kind": "patient" }` | `challengeToken`, `expiresIn: 300` |
 | `/api/auth/phone/email/registration/verify` | `{ "challengeToken": "...", "otp": "123456" }` | `verificationToken` |
-| `/api/auth/phone/password/forgot` | `{ "email": "user@example.com" }` | Always the same generic message; the SMS code goes only to a real account's mobile |
+| `/api/auth/phone/password/forgot` | `{ "email": "user@example.com" }` | Always the same generic message; the reset code goes only to the registered email |
 | `/api/auth/phone/password/reset` | `{ "email": "...", "otp": "123456", "newPassword": "..." }` | Password updated and all sessions revoked |
 | `/api/auth/phone/refresh` | `{}` | `user`, `accessToken`, replacement refresh cookie |
 
@@ -97,7 +96,7 @@ failures during a request propagate to the existing Express error handler.
 - Redis outages block new challenges and refresh operations in production.
   If session creation fails after consuming the code, request a fresh code.
 
-## SMS for password recovery and other features
+## SMS for AskDoc and other phone-based features
 
 `SMS_DRIVER=console` prints OTPs and keeps a capped five-minute development inbox.
 Use the in-process `authModule.sms.getDevInbox()` for development tooling; there

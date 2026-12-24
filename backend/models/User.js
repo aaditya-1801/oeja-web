@@ -62,8 +62,8 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ email: 1 }, { name: 'auth_email_unique', unique: true, partialFilterExpression: { email: { $type: 'string' } } });
-userSchema.index({ phone: 1 }, { name: 'auth_phone_unique', unique: true });
-userSchema.index({ authPhone: 1 }, { name: 'auth_phone_identity', unique: true, partialFilterExpression: { authPhone: { $type: 'string' } } });
+userSchema.index({ phone: 1 }, { name: 'user_contact_phone' });
+userSchema.index({ authPhone: 1 }, { name: 'user_canonical_contact_phone' });
 
 userSchema.pre('validate', function () {
   if (this.authMethod === 'phone' && (this.isNew || this.isModified('authMethod'))) {

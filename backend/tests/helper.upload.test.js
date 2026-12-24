@@ -64,6 +64,28 @@ test('Helper upload HTTP middleware rejects unsupported MIME types and oversized
   assert.equal(oversized.status, 413);
 });
 
+test('Helper upload accepts both proof documents with the mobile registration fields', async (t) => {
+  const server = await startServer(createUploadApp());
+  t.after(() => server.close());
+
+  const kyc = Buffer.alloc(HELPER_VERIFICATION_MAX_FILE_SIZE);
+  kyc.write('%PDF-1.7');
+  const form = formWithFile('kycDocument', kyc);
+  form.append('policeVerificationDocument', new Blob([Buffer.from('%PDF-1.7')], { type: 'application/pdf' }), 'police.pdf');
+  for (const [key, value] of Object.entries({
+    requestedServices: 'hospital_visit,report_pickup',
+    firstName: 'Test',
+    lastName: 'Helper',
+    email: 'helper@example.test',
+    phone: '9876543210',
+    password: 'Example123!',
+  })) form.append(key, value);
+
+  const response = await fetch(`${server.url}/`, { method: 'POST', body: form });
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { fileCount: 2 });
+});
+
 test('Helper upload concurrency cap rejects excess in-flight requests and releases capacity', async (t) => {
   process.env.REKHA_UPLOAD_MAX_CONCURRENT = '1';
   const server = await startServer(createUploadApp({ delayMs: 80 }));

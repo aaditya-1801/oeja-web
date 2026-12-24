@@ -439,7 +439,7 @@ export const getMyRekhaMeetingCode = async (req, res) => {
     const canTrackPatientIds = await getAuthorizedPatientIds({ userId: req.user._id, permission: 'canTrack' });
     const result = await getAuthorizedPatientMeetingCode({ bookingId: req.params.bookingId, patientIds: canTrackPatientIds });
     if (!result) return res.status(404).json({ message: 'Meeting code is not available for this booking.' });
-    return res.json(result);
+    return res.set('Cache-Control', 'no-store').json(result);
   } catch (error) {
     logger.error('getMyRekhaMeetingCode failed', { bookingId: req.params.bookingId, userId: req.user?._id, error });
     return res.status(500).json({ message: 'Meeting code is temporarily unavailable.' });

@@ -221,9 +221,6 @@ export const registerPartner = async (req, res) => {
     if (await User.findOne({ email: formData.contactEmail })) {
       return res.status(409).json({ message: 'Email is already registered' });
     }
-    if (await User.findOne({ phone: formData.contactPhone })) {
-      return res.status(409).json({ message: 'An account with this phone number already exists' });
-    }
 
     // 4. Create the Base User
     const user = await User.create({

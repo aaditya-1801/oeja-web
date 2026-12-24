@@ -14,6 +14,7 @@ import { RefreshToken, AuthAudit } from './models.js';
 import { sendEmailCode } from './emailVerification.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createDevResilientRedis } from './dev.redis.js';
+import { dropUniqueContactIndexes } from './contactIndexes.js';
 
 export function createAuthModule(env = process.env) {
     for (const key of ['OTP_SECRET', 'JWT_ACCESS_SECRET', 'REDIS_URL']) {
@@ -54,16 +55,9 @@ export function createAuthModule(env = process.env) {
     const isProduction = env.NODE_ENV === 'production' || env.APP_ENV === 'production';
     const authRedis = isProduction ? redis : createDevResilientRedis(redis);
 
-    const otpStore = new OtpStore(
-        authRedis, 
-        sms, 
-        env.OTP_SECRET
-    );
-
     const sessions = new SessionService();
     const router = createAuthRouter({ 
         redis: authRedis, 
-        otpStore, 
         sessions, 
         emailOtpStore: new OtpStore(authRedis, { sendOtp: sendEmailCode }, env.OTP_SECRET),
         dummyPasswordHash: bcrypt.hashSync(opaqueToken(), 12) 
@@ -85,10 +79,11 @@ export async function initializeAuthDatabase() {
     }
 
 
+    await User.createCollection();
+    await dropUniqueContactIndexes(User.collection);
     await User.createIndexes();
-    // Add an indexed canonical identity without rewriting existing phone fields.
-    // Missing country configuration or duplicate identities fail startup; no
-    // records are merged. Concurrent startups perform the same idempotent writes.
+    // Backfill the canonical contact value without rewriting existing phone fields.
+    // Concurrent startups perform the same idempotent writes.
     for await (const user of User.find().select('_id phone +authPhone').cursor()) {
         const authPhone = canonicalPhone(user.phone);
         if (user.authPhone !== authPhone) {
