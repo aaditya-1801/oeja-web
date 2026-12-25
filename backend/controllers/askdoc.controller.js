@@ -118,6 +118,7 @@ export const readAvailableDoctors = async (req, res) => {
 export const readCheckout = async (req, res) => {
   try {
     const actor = await askDocActor(req);
+    res.set('Cache-Control', 'no-store');
     if (isAskDocPreview()) return res.json({
       preview: true, available: false, checkout: null, demo: await latestDemoConsultation(actor, req.params.id),
     });
@@ -127,7 +128,8 @@ export const readCheckout = async (req, res) => {
 
 export const createDemoConsultation = async (req, res) => {
   try {
-    return res.json({ demo: await startDemoConsultation(await askDocActor(req), req.body ?? {}) });
+    const demo = await startDemoConsultation(await askDocActor(req), req.body ?? {});
+    return res.set('Cache-Control', 'no-store').json({ demo });
   } catch (error) { return fail(res, error); }
 };
 

@@ -31,18 +31,20 @@ test('AskDoc schedules one patient meeting two minutes ahead and retries without
   let checkout;
   let appointment;
   const calls = [];
+  let failZoom = false;
   const link = 'https://us01web.zoom.us/j/123456789?pwd=example';
   const previous = axios.defaults.adapter;
   t.after(() => { axios.defaults.adapter = previous; });
   axios.defaults.adapter = async config => {
     if (config.url.endsWith('/oauth/token')) return { data: { access_token: 'fixture' } };
+    if (failZoom) throw new Error("Fixture Zoom unavailable");
     calls.push(JSON.parse(config.data));
     return { data: { id: 123456789, join_url: link, start_url: 'host-only' } };
   };
   t.mock.method(AskDocCheckout, 'init', async () => {});
   t.mock.method(AskDocCheckout, 'updateMany', async () => {});
   t.mock.method(AskDocCheckout, 'findOne', filter => {
-    if (filter.startsAt) return { sort: async () => filter.owner === actor.owner ? checkout : null };
+    if (filter.$or) return { sort: async () => filter.owner === actor.owner ? checkout : null };
     return checkout ?? null;
   });
   t.mock.method(AskDocCheckout, 'create', async data => {
@@ -57,7 +59,8 @@ test('AskDoc schedules one patient meeting two minutes ahead and retries without
   });
   t.mock.method(AskDocCheckout, 'updateOne', async (filter, update) => {
     assert.equal(filter.lease, checkout.lease);
-    checkout.set(update.$set);
+    checkout.set(update.$set || {});
+    for (const key of Object.keys(update.$unset || {})) checkout.set(key, undefined);
     return { matchedCount: 1 };
   });
   t.mock.method(Doctor, 'findOne', () => ({
@@ -79,8 +82,22 @@ test('AskDoc schedules one patient meeting two minutes ahead and retries without
   await assert.rejects(startDemoConsultation(actor, { ...input, expectedFee: 100 }), { code: 'ASKDOC_FEE_CHANGED' });
   assert.equal(mail.mock.callCount(), 0);
   const before = Date.now();
-  const first = await startDemoConsultation(actor, input);
+  const verified = await startDemoConsultation(actor, { ...input, prepare: false });
   const after = Date.now();
+  assert.equal(verified.status, 'preparing');
+  assert.equal(verified.reference, input.reference);
+  assert.equal(verified.amount, 42500);
+  assert.equal(calls.length, 0);
+  assert.equal((await latestDemoConsultation(actor)).id, verified.id);
+  failZoom = true;
+  const unavailable = await startDemoConsultation(actor, input);
+  assert.equal(unavailable.id, verified.id);
+  assert.equal(unavailable.startsAt, verified.startsAt);
+  assert.ok(unavailable.setupError);
+  assert.equal(mail.mock.callCount(), 0);
+  failZoom = false;
+  const first = await startDemoConsultation(actor, input);
+  assert.equal(first.id, verified.id);
   assert.ok(Date.parse(first.startsAt) >= before + 120_000 && Date.parse(first.startsAt) <= after + 120_000);
   assert.equal(calls[0].start_time, first.startsAt);
   assert.equal(calls[0].duration, 30);

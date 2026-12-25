@@ -185,7 +185,7 @@ export async function getCheckout(actor, id) {
 async function expireDemoReservations(actor, doctorId) {
   await AskDocCheckout.updateMany({
     active: true, demoReference: { $exists: true }, expiresAt: { $lte: new Date() },
-    $or: [{ owner: actor.owner }, { doctor: doctorId }],
+    $and: [noLease(), { $or: [{ owner: actor.owner }, { doctor: doctorId }] }],
   }, { $set: { active: false, status: 'expired' } });
 }
 
@@ -276,64 +276,79 @@ async function notifyAskDocDoctor(user, appointment, demo) {
   sendRealTimeNotification(String(user._id), message);
 }
 
-async function demoView(checkout) {
-  if (!checkout || checkout.startsAt.getTime() + VIDEO_MINUTES * MINUTE <= Date.now()) return null;
+async function demoView(checkout, setupError) {
+  if (!checkout) return null;
   const view = await checkoutView(checkout);
-  if (!view.appointment?.meetingLink) return null;
+  const startsAt = checkout.startsAt ?? new Date(checkout.createdAt.getTime() + 2 * MINUTE);
   return { ...view, reference: checkout.demoReference, method: checkout.demoMethod,
-    startsAt: checkout.startsAt.toISOString(), serverTime: new Date().toISOString() };
+    completedAt: checkout.createdAt.toISOString(), startsAt: startsAt.toISOString(), serverTime: new Date().toISOString(),
+    ...(setupError && { setupError }) };
 }
 
 export async function latestDemoConsultation(actor, id) {
   if (id && !objectId(id)) return null;
   const current = await AskDocCheckout.findOne({
     owner: actor.owner, ...(id && { _id: id }), demoReference: { $exists: true },
-    status: 'confirmed', startsAt: { $gt: new Date(Date.now() - VIDEO_MINUTES * MINUTE) },
+    $or: [
+      { status: 'confirmed', startsAt: { $gt: new Date(Date.now() - VIDEO_MINUTES * MINUTE) } },
+      { status: 'preparing', active: true, expiresAt: { $gt: new Date() } },
+    ],
   }).sort({ createdAt: -1 });
-  return demoView(current);
+  const result = await demoView(current);
+  return result?.status === 'confirmed' && !result.appointment?.meetingLink ? null : result;
 }
 
-// Preview receipts never enter the paid state or call the Razorpay API.
-export async function startDemoConsultation(actor, { doctorId, symptoms = '', method, reference, expectedFee }) {
+// Simulation is recorded before Zoom setup. It never enters the real paid state or calls Razorpay.
+export async function startDemoConsultation(actor, { doctorId, symptoms = '', method, reference, expectedFee, prepare = true }) {
   if (!isAskDocPreview()) throw failure(403, 'ASKDOC_DEMO_DISABLED', 'Demo checkout is disabled.');
-  if (!objectId(doctorId) || typeof symptoms !== 'string' || symptoms.length > 500 ||
+  if (!objectId(doctorId) || typeof symptoms !== 'string' || symptoms.length > 500 || typeof prepare !== 'boolean' ||
       !['upi', 'card', 'netbanking'].includes(method) || typeof reference !== 'string' ||
       !/^demo-[a-zA-Z0-9-]{8,80}$/.test(reference) || !Number.isFinite(expectedFee)) {
     throw failure(400, 'ASKDOC_INVALID_DEMO', 'Check the doctor, fee and demo payment method.');
   }
   await AskDocCheckout.init();
   await expireDemoReservations(actor, doctorId);
-  let checkout = await AskDocCheckout.findOne({ owner: actor.owner, demoReference: reference });
+  const identity = { owner: actor.owner, demoReference: reference };
+  let checkout = await AskDocCheckout.findOne(identity);
   if (!checkout) {
-    if (!zoomConfigured()) throw failure(503, 'ZOOM_UNAVAILABLE', 'Zoom is unavailable. No money was charged.');
     const details = await consultationDetails(actor, doctorId, symptoms);
     if (details.amount !== Math.round(expectedFee * 100)) {
       throw failure(409, 'ASKDOC_FEE_CHANGED', 'The fee changed. Go back to review the new fee.');
     }
+    const verifiedAt = Date.now();
     try {
       checkout = await AskDocCheckout.create({ ...details, demoReference: reference, demoMethod: method,
-        expiresAt: new Date(Date.now() + 5 * MINUTE) });
+        startsAt: new Date(verifiedAt + 2 * MINUTE), expiresAt: new Date(verifiedAt + 5 * MINUTE) });
     } catch (error) {
       if (error.code !== 11000) throw error;
-      throw failure(409, 'ASKDOC_BUSY', 'A consultation is already being prepared. Refresh or retry.');
+      checkout = await AskDocCheckout.findOne(identity);
+      if (!checkout) throw failure(409, 'ASKDOC_BUSY', 'A consultation is already being prepared. Refresh or retry.');
     }
   }
   if (String(checkout.doctor) !== doctorId || checkout.demoMethod !== method || checkout.amount !== Math.round(expectedFee * 100)) {
     throw failure(409, 'ASKDOC_DEMO_MISMATCH', 'Choose the original consultation or start a new demo.');
   }
   if (checkout.status === 'confirmed') return demoView(checkout);
+  if (!checkout.active || checkout.expiresAt <= new Date()) {
+    return demoView(checkout, 'This consultation has expired. Return to AskDoc to choose a doctor again.');
+  }
+  if (!prepare) return demoView(checkout);
   const lease = randomUUID();
   const claimed = await AskDocCheckout.findOneAndUpdate({
-    _id: checkout._id, active: true, status: 'preparing', ...noLease(),
+    _id: checkout._id, active: true, status: 'preparing', expiresAt: { $gt: new Date() }, ...noLease(),
   }, { $set: { lease, leaseUntil: new Date(Date.now() + LEASE_MS) } }, { new: true });
-  if (!claimed) throw failure(409, 'ASKDOC_BUSY', 'Checkout is busy or expired. Refresh your consultation.');
+  if (!claimed) {
+    const current = await AskDocCheckout.findOne(identity);
+    return demoView(current || checkout);
+  }
   try {
     const doctor = await Doctor.findOne({ _id: doctorId, ...online }).populate('user', '_id email');
-    if (!doctor?.user) throw failure(409, 'ASKDOC_DOCTOR_UNAVAILABLE', 'The doctor is offline. Please choose another doctor.');
-    const startsAt = claimed.startsAt ?? new Date(Date.now() + 2 * MINUTE);
+    if (!doctor?.user) throw failure(409, 'ASKDOC_DOCTOR_UNAVAILABLE', 'The doctor is offline. Retry when they return or choose another doctor.');
+    if (!zoomConfigured()) throw failure(503, 'ZOOM_UNAVAILABLE', 'Zoom is unavailable. You can still download your receipt.');
+    const startsAt = claimed.startsAt ?? new Date(claimed.createdAt.getTime() + 2 * MINUTE);
     let meeting = claimed.meeting;
-    if (!isZoomUrl(meeting?.joinUrl)) {
-      const created = await createZoomMeeting({ startTime: startsAt, durationMinutes: VIDEO_MINUTES });
+    if (!isZoomUrl(meeting?.joinUrl) || !/^\d+$/.test(meeting?.id || '')) {
+      const created = await createZoomMeeting({ startTime: new Date(Math.max(Date.now(), startsAt.getTime())), durationMinutes: VIDEO_MINUTES });
       meeting = { id: created.meetingId, joinUrl: created.joinUrl, password: created.password };
       const write = await AskDocCheckout.updateOne({ _id: claimed._id, lease, active: true }, { $set: { startsAt, meeting } });
       if (!write.matchedCount) throw failure(409, 'ASKDOC_BUSY', 'Refresh your consultation.');
@@ -345,11 +360,11 @@ export async function startDemoConsultation(actor, { doctorId, symptoms = '', me
       void notifyAskDocDoctor(doctor.user, appointment, true)
         .catch(() => logger.warn('AskDoc demo notification failed'));
     }
-    return demoView(confirmed);
+    return demoView(confirmed || await AskDocCheckout.findOne(identity) || claimed);
   } catch (error) {
     await AskDocCheckout.updateOne({ _id: claimed._id, lease }, { $unset: releaseLease });
-    if (error instanceof AuthError) throw error;
-    throw failure(503, 'ASKDOC_DEMO_RETRY', 'Could not prepare Zoom. Retry with the same demo payment.');
+    logger.warn('AskDoc demo meeting setup failed', { code: error.code, errorName: error.name });
+    return demoView(claimed, error instanceof AuthError ? error.message : 'Could not prepare Zoom. Retry meeting setup.');
   }
 }
 

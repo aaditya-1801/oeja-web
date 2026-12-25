@@ -6,7 +6,7 @@ import RekhaPayment from '../models/RekhaPayment.js';
 import WebhookEvent from '../models/WebhookEvent.js';
 import LedgerJournal from '../models/LedgerJournal.js';
 import RefundOperation from '../models/RefundOperation.js';
-import { createBookingPriceSnapshot, INITIAL_REKHA_PRICES_PAISE, isBookingPaymentEligible, REKHA_REFUND_POLICY_V1, toPublicPricing } from '../services/rekhaPricing.service.js';
+import { calculateFinalTripBill, createHourlyBookingPriceSnapshot, createBookingPriceSnapshot, INITIAL_REKHA_PRICES_PAISE, isBookingPaymentEligible, REKHA_REFUND_POLICY_V1, toPublicPricing } from '../services/rekhaPricing.service.js';
 import { validateBalancedJournal } from '../services/ledger.service.js';
 import { assertMongoTransactionCapability, getMissingPaymentIndexes, REQUIRED_PAYMENT_INDEXES } from '../services/paymentDatabaseReadiness.service.js';
 import { publishPricingSchema } from '../validations/rekhaPricing.validation.js';
@@ -25,12 +25,32 @@ test('booking price snapshots use only the selected duration component and integ
   });
   assert.deepEqual(snapshot, {
     pricingConfigVersion: 7,
-    components: [{ code: 'REKHA_FULL', amountPaise: 25123 }],
+    pricingModel: 'package',
+    components: [{ code: 'REKHA_FULL', label: 'Full-day hospital visit', amountPaise: 25123 }],
     totalAmountPaise: 25123,
     currency: 'INR',
     refundPolicyVersion: 2,
   });
   await assert.rejects(createBookingPriceSnapshot('extra_30'), { code: 'REKHA_PRICE_UNAVAILABLE' });
+});
+
+test('fixed packages keep their saved total and hourly service fees add up to the quote', async () => {
+  const startAt = new Date('2030-01-10T03:30:00Z');
+  for (const [capacity, amount] of [[3.5, 14900], [8, 24900]]) {
+    const bill = calculateFinalTripBill({ bookedHours: capacity, startedAt: startAt,
+      endedAt: new Date(startAt.getTime() + 9 * 3600000), packageFeePaise: amount,
+      upfrontPaidPaise: amount, includeTripProtectionFee: false });
+    assert.equal(bill.totalAmountPaise, amount);
+    assert.equal(bill.billableMinutes, capacity * 60);
+    assert.equal(bill.balanceDuePaise, 0);
+  }
+  const { snapshot, quote } = await createHourlyBookingPriceSnapshot({ startAt, expectedHours: 5,
+    serviceType: 'report_pickup', addons: ['park_walk'], getCurrent: async () => null });
+  assert.equal(snapshot.totalAmountPaise, quote.upfrontTotalPaise);
+  assert.equal(snapshot.estimatedFullTotalPaise, quote.estimatedFullTotalPaise);
+  assert.equal(snapshot.components.reduce((sum, line) => sum + line.amountPaise, 0), quote.upfrontTotalPaise);
+  assert.deepEqual(snapshot.components.filter(line => line.code === 'REKHA_ADDON').map(line => line.label),
+    quote.addons.filter(addon => addon.amountPaise > 0).map(addon => addon.label));
 });
 
 test('legacy bookings without snapshots and non-held bookings are not payment-eligible', () => {

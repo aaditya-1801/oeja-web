@@ -10,7 +10,7 @@ import { appendVisitStep, recordVisitStepDirect } from './visitStep.service.js';
 import { createMeetingCode, decryptMeetingCode, encryptMeetingCode, hashMeetingCode, verifyMeetingCode } from './rekhaMeetingCode.service.js';
 import { withMongoTransaction } from './ledger.service.js';
 import { activateTripCover, deactivateTripCover } from './rekhaInsurance.service.js';
-import { calculateFinalTripBill, getCurrentPricingConfig, getEffectiveHourlyConfig } from './rekhaPricing.service.js';
+import { calculateFinalTripBill, getBookingPricingConfig, getCurrentPricingConfig, getEffectiveHourlyConfig } from './rekhaPricing.service.js';
 import { emitRekhaEvent, notifyRekhaMilestone, recipientUser } from './rekhaNotification.service.js';
 import { REKHA_TRAVEL_MODES } from '../constants/rekha.js';
 
@@ -242,12 +242,14 @@ export const advanceBlueprintVisitStatus = async ({
     updates.completedAt = occurredAt;
     updates.insurance = await deactivateTripCover({ booking, now: occurredAt });
 
-    const currentConfig = await getCurrentPricingConfig().catch(() => null);
+    const snapshot = booking.priceSnapshot;
+    const pricing = await getBookingPricingConfig(snapshot);
+    const packageFeePaise = ["half_day", "full_day"].includes(booking.durationCode) ? snapshot?.totalAmountPaise : null;
     const capturedPayments = await RekhaPayment.find({ booking: booking._id, captureState: 'captured' }).lean().catch(() => []);
     const upfrontPaidPaise = capturedPayments.reduce((sum, p) => sum + (p.capturedAmountPaise || 0), 0)
-      || booking.priceSnapshot?.totalAmountPaise
+      || snapshot?.totalAmountPaise
       || 0;
-    const bookedHours = booking.expectedHours || Math.max(1, Math.round((booking.durationMinutes || 60) / 60));
+    const bookedHours = booking.durationMinutes > 0 ? booking.durationMinutes / 60 : booking.expectedHours || 1;
 
     const bill = calculateFinalTripBill({
       bookedHours,
@@ -256,8 +258,9 @@ export const advanceBlueprintVisitStatus = async ({
       offsetMinutes: booking.slotOffsetMinutes ?? 330,
       addons: booking.addons || [],
       upfrontPaidPaise,
-      includeTripProtectionFee: booking.priceSnapshot?.pricingModel === 'hourly_v2',
-      config: currentConfig,
+      includeTripProtectionFee: snapshot?.pricingModel === 'hourly_v2',
+      packageFeePaise,
+      config: pricing,
     });
 
     updates.finalBill = {

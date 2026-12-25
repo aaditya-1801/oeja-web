@@ -166,6 +166,7 @@ export const calculateFinalTripBill = ({
   addons = [],
   upfrontPaidPaise = 0,
   includeTripProtectionFee = true,
+  packageFeePaise = null,
   config = null,
 }) => {
   const hc = getEffectiveHourlyConfig(config);
@@ -178,12 +179,13 @@ export const calculateFinalTripBill = ({
 
   const bookedMinutes = Math.round(hours * 60);
   const actualMinutes = Math.max(1, Math.ceil((endMs - startMs) / 60_000));
-  const graceMinutesApplied = getGraceMinutesForHours(hours, hc);
+  const fixedPackage = Number.isSafeInteger(packageFeePaise) && packageFeePaise > 0;
+  const graceMinutesApplied = fixedPackage ? 0 : getGraceMinutesForHours(hours, hc);
   const blockSize = hc.extraBlockMinutes || 30;
 
   let extraHalfHourBlocks = 0;
   let billableMinutes = bookedMinutes;
-  if (actualMinutes > bookedMinutes + graceMinutesApplied) {
+  if (!fixedPackage && actualMinutes > bookedMinutes + graceMinutesApplied) {
     const excessMinutes = actualMinutes - (bookedMinutes + graceMinutesApplied);
     extraHalfHourBlocks = Math.ceil(excessMinutes / blockSize);
     billableMinutes = bookedMinutes + (extraHalfHourBlocks * blockSize);
@@ -202,7 +204,7 @@ export const calculateFinalTripBill = ({
     nightEndHour: hc.nightEndHour,
   });
 
-  const serviceFeePaise = computeSplitAmountPaise({
+  const serviceFeePaise = fixedPackage ? packageFeePaise : computeSplitAmountPaise({
     dayMinutes,
     nightMinutes,
     dayRatePaise,
@@ -273,6 +275,11 @@ export const getCurrentPricingConfig = async ({ ConfigModel = PricingConfig, Sta
   return ConfigModel.findOne({ version: state.currentVersion }).lean();
 };
 
+// Billing uses the pricing version recorded when the booking was quoted.
+export const getBookingPricingConfig = (snapshot) => Number.isSafeInteger(snapshot?.pricingConfigVersion)
+  ? PricingConfig.findOne({ version: snapshot.pricingConfigVersion }).lean()
+  : getCurrentPricingConfig();
+
 export const toPublicPricing = (config) => ({
   version: config.version,
   currency: 'INR',
@@ -296,7 +303,8 @@ export const createBookingPriceSnapshot = async (durationCode, { getCurrent = ge
   if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) throw Object.assign(new Error('Rekha pricing must be a positive integer number of paise.'), { code: 'REKHA_PRICE_UNAVAILABLE' });
   return {
     pricingConfigVersion: config.version,
-    components: [{ code, amountPaise }],
+    pricingModel: 'package',
+    components: [{ code, label: durationCode === 'half_day' ? 'Half-day hospital visit' : 'Full-day hospital visit', amountPaise }],
     totalAmountPaise: amountPaise,
     currency: 'INR',
     refundPolicyVersion: config.refundPolicy.version,
@@ -328,17 +336,13 @@ export const createHourlyBookingPriceSnapshot = async ({
   const components = [
     {
       code: 'REKHA_HOURLY_UPFRONT',
-      label: `Rekha Care (${quote.upfrontHours}h upfront @ ${quote.tier === 'over_3_hours' ? '₹80/₹100' : '₹100/₹125'}/hr)`,
+      label: `Rekha care (${quote.upfrontHours} h charged upfront)`,
       amountPaise: quote.upfrontServiceFeePaise,
     },
   ];
-  if (quote.addonsPaise > 0) {
-    components.push({
-      code: 'REKHA_ADDON',
-      label: quote.addons.map((item) => item.label).join(', '),
-      amountPaise: quote.addonsPaise,
-    });
-  }
+  components.push(...quote.addons.filter(item => item.amountPaise > 0).map(item => ({
+    code: 'REKHA_ADDON', label: item.label, amountPaise: item.amountPaise,
+  })));
   if (quote.tripProtectionFeePaise > 0) {
     components.push({
       code: 'REKHA_TRIP_PROTECTION',
