@@ -15,7 +15,7 @@ export const registrationProofKey = token => `email:registration:proof:${sha256(
 export async function sendEmailCode(email, otp, scope) {
   const purpose = scope === 'email-password-reset'
     ? { subject: 'Your OejaSwasthSetu password reset code', label: 'password reset code' }
-    : { subject: scope === 'email-login' ? 'Your OejaSwasthSetu sign-in code' : 'Verify your OejaSwasthSetu email', label: 'verification code' };
+    : { subject: scope === 'email-login' ? 'Your OejaSwasthSetu sign-in code' : scope === 'email-askdoc-guest' ? 'Your Oeja SwasthSetu AskDoc verification code' : 'Verify your OejaSwasthSetu email', label: 'verification code' };
   try {
     const result = await transporter.sendMail({
       from: { name: 'OejaSwasthSetu', address: process.env.EMAIL_USER },

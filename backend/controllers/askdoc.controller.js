@@ -1,8 +1,10 @@
+import { OPAQUE_TOKEN, opaqueToken } from '../src/modules/auth/crypto.js';
+import { normalizeEmail } from '../src/modules/auth/emailVerification.js';
 import User from '../models/User.js';
 import GuestUser from '../models/GuestUser.js';
 import generateToken from '../utils/generateToken.js';
 import { AuthError } from '../src/modules/auth/otp.store.js';
-import { ASKDOC_OTP_COOLDOWN_MS, ASKDOC_OTP_TTL_MS, isAskDocPreview } from '../services/askdocOtp.service.js';
+import { ASKDOC_EMAIL_SCOPE, ASKDOC_OTP_COOLDOWN_MS, ASKDOC_OTP_TTL_MS, isAskDocPreview } from '../services/askdocOtp.service.js';
 import {
   askDocActor, askDocCheckoutAvailable, availableAskDocDoctors, cancelCheckout, confirmCheckout,
   getCheckout, startCheckout, verifyCheckoutCallback, startDemoConsultation, latestDemoConsultation,
@@ -10,7 +12,6 @@ import {
 import logger from '../utils/logger.js';
 
 const otpTiming = { expiresInMs: ASKDOC_OTP_TTL_MS, resendAfterMs: ASKDOC_OTP_COOLDOWN_MS };
-const validId = (value) => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
 const normalize = (value) => {
   if (typeof value !== 'string') return '';
   if (/^[6-9]\d{9}$/.test(value)) return `+91${value}`;
@@ -29,52 +30,64 @@ function fail(res, error) {
   return res.status(503).json({ code: 'ASKDOC_TEMPORARILY_UNAVAILABLE', message: 'AskDoc is temporarily unavailable. Please try again.' });
 }
 
-const lookupAccount = (phone) => User.exists({ $or: [{ authPhone: phone }, { phone: { $in: [phone, phone.slice(3)] } }] });
+const lookupAccount = (email) => User.exists({ email });
+const challengeKey = (challengeId) => `askdoc:guest-challenge:${challengeId}`;
+const CHALLENGE_TTL_SECONDS = 900;
+
+async function findChallenge(req) {
+  const challengeId = req.body?.guestId;
+  const raw = typeof challengeId === 'string' && OPAQUE_TOKEN.test(challengeId)
+    ? await req.app.locals.authRedis.get(challengeKey(challengeId)) : null;
+  if (!raw) throw new AuthError(404, 'ASKDOC_GUEST_MISSING', 'Guest session not found. Start again.');
+  const contact = JSON.parse(raw);
+  if (await lookupAccount(contact.email)) throw new AuthError(409, 'ASKDOC_REGISTERED', 'Sign in with your existing account to continue.');
+  return { challengeId, contact };
+}
 
 export async function initAskDoc(req, res) {
   try {
     const phone = normalize(req.body?.phone);
+    const email = normalizeEmail(req.body?.email);
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    if (!phone || name.length < 2 || name.length > 80) {
-      return res.status(400).json({ message: 'Enter your full name and a valid Indian mobile number.' });
+    if (!phone || !email || name.length < 2 || name.length > 80) {
+      return res.status(400).json({ message: 'Enter your full name, a valid mobile number and email address.' });
     }
-    if (await lookupAccount(phone)) {
+    if (await lookupAccount(email)) {
       return res.json({ isRegistered: true, message: 'Sign in with your existing account to continue.' });
     }
-    const guest = await GuestUser.findOne({ phone: { $in: [phone, phone.slice(3)] } }).sort({ createdAt: 1 }) ?? new GuestUser({ phone, name });
-    await req.app.locals.askDocOtp.send(phone, req.ip, 'patient', String(guest._id));
-    guest.phone = phone;
-    guest.pendingAskDocName = name;
-    await guest.save();
-    return res.json({ isRegistered: false, guestId: guest._id, ...otpTiming, delivery: req.app.locals.askDocOtp.delivery });
+    const challengeId = opaqueToken();
+    const contact = { name, phone, email };
+    await req.app.locals.askDocOtp.send(email, req.ip, ASKDOC_EMAIL_SCOPE, challengeId);
+    await req.app.locals.authRedis.set(challengeKey(challengeId), JSON.stringify(contact), 'EX', CHALLENGE_TTL_SECONDS);
+    return res.json({ isRegistered: false, guestId: challengeId, ...otpTiming, delivery: 'email' });
   } catch (error) {
     return fail(res, error);
   }
 }
 
-async function findGuest(guestId) {
-  const guest = validId(guestId) ? await GuestUser.findById(guestId).select("+pendingAskDocName") : null;
-  const phone = normalize(guest?.phone);
-  if (!guest || !phone) throw new AuthError(404, 'ASKDOC_GUEST_MISSING', 'Guest session not found. Start again.');
-  if (await lookupAccount(phone)) throw new AuthError(409, 'ASKDOC_REGISTERED', 'Sign in with your existing account to continue.');
-  return { guest, phone };
-}
-
 export async function verifyOtp(req, res) {
   try {
-    const { guestId, otp } = req.body ?? {};
+    const { otp } = req.body ?? {};
     if (typeof otp !== 'string' || !/^\d{6}$/.test(otp)) {
       return res.status(400).json({ message: 'Enter the six-digit code.' });
     }
-    const { guest, phone } = await findGuest(guestId);
-    await req.app.locals.askDocOtp.verify(phone, otp, 'patient', String(guest._id));
-    const name = guest.pendingAskDocName || guest.name;
-    await GuestUser.updateOne({ _id: guest._id }, {
-      $set: { isVerified: true, name }, $unset: { otp: '', otpExpiresAt: '', pendingAskDocName: '' },
-    });
+    const { challengeId, contact } = await findChallenge(req);
+    await req.app.locals.askDocOtp.verify(contact.email, otp, ASKDOC_EMAIL_SCOPE, challengeId);
+    // A verified email can recover only records previously bound to that email.
+    const fields = { $set: { ...contact, isVerified: true } };
+    await GuestUser.init();
+    let guest;
+    try {
+      guest = await GuestUser.findOneAndUpdate({ email: contact.email }, fields, { upsert: true, new: true, runValidators: true });
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      guest = await GuestUser.findOneAndUpdate({ email: contact.email }, fields, { new: true, runValidators: true });
+      if (!guest) throw error;
+    }
+    await req.app.locals.authRedis.del(challengeKey(challengeId));
     return res.json({
       token: generateToken(guest._id, 'guest'), expiresInMs: 900_000,
-      guest: { _id: guest._id, name, phone },
+      guest: { _id: guest._id, ...contact },
     });
   } catch (error) {
     return fail(res, error);
@@ -83,9 +96,10 @@ export async function verifyOtp(req, res) {
 
 export async function resendOtp(req, res) {
   try {
-    const { guest, phone } = await findGuest(req.body?.guestId);
-    await req.app.locals.askDocOtp.send(phone, req.ip, 'patient', String(guest._id));
-    return res.json({ ...otpTiming, delivery: req.app.locals.askDocOtp.delivery });
+    const { challengeId, contact } = await findChallenge(req);
+    await req.app.locals.askDocOtp.send(contact.email, req.ip, ASKDOC_EMAIL_SCOPE, challengeId);
+    await req.app.locals.authRedis.set(challengeKey(challengeId), JSON.stringify(contact), 'EX', CHALLENGE_TTL_SECONDS);
+    return res.json({ ...otpTiming, delivery: 'email' });
   } catch (error) {
     return fail(res, error);
   }

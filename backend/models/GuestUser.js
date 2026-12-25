@@ -13,6 +13,7 @@ const guestUserSchema = new mongoose.Schema(
       required: [true, 'Phone number is required'],
       trim: true,
     },
+    email: { type: String, trim: true, lowercase: true },
     pendingAskDocName: { type: String, select: false },
     otp: {
       type: String,
@@ -27,6 +28,8 @@ const guestUserSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+guestUserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 
 guestUserSchema.pre('save', async function (next) {
   if (!this.isModified('otp') || !this.otp) return next();
