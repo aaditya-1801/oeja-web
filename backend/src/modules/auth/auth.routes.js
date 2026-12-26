@@ -117,6 +117,7 @@ export function createAuthRouter({ redis, emailOtpStore, sessions, dummyPassword
     const passwordMatches = await bcrypt.compare(password, user?.password || dummyPasswordHash);
     if (!passwordMatches || !user?.password || !user.isActive || user.authMethod === 'phone') {
       await redis.eval(FAIL_LUA, 2, emailKey, ipKey);
+      if (!user) throw new AuthError(401, 'EMAIL_NOT_REGISTERED', 'Please create an account before signing in.');
       throw new AuthError(401, 'AUTH_INVALID', 'Invalid email or password');
     }
     await redis.del(emailKey);

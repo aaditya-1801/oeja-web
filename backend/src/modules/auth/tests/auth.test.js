@@ -259,8 +259,12 @@ test('login emails a six-digit code only after valid credentials and issues one 
     assert.equal(passwordVersion, crypto.createHash('sha256').update(hash).digest('hex'));
     return sessionResult;
   };
-  assert.equal((await post('/email/login', { email, password: 'wrong' })).status, 401);
-  assert.equal((await post('/email/login', { email: 'unknown@example.com', password })).status, 401);
+  const wrongPassword = await post('/email/login', { email, password: 'wrong' });
+  assert.equal(wrongPassword.status, 401);
+  assert.equal((await wrongPassword.json()).code, 'AUTH_INVALID');
+  const missingEmail = await post('/email/login', { email: 'unknown@example.test', password });
+  assert.equal(missingEmail.status, 401);
+  assert.equal((await missingEmail.json()).code, 'EMAIL_NOT_REGISTERED');
   assert.equal((await post('/email/login', { email, password })).status, 403);
   assert.equal(messages.length, 0);
 
