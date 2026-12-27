@@ -6,7 +6,7 @@ import PatientFamilyInvite from '../models/PatientFamilyInvite.js';
 import User from '../models/User.js';
 import logger from '../utils/logger.js';
 
-const flagsFor = (body) => ({ canBook: Boolean(body.canBook), canTrack: Boolean(body.canTrack), canView: Boolean(body.canView) });
+const flagsFor = (body) => ({ canBook: Boolean(body.canBook), canTrack: Boolean(body.canTrack) });
 const nameFor = (user) => [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Family member';
 
 export const grantPatientFamilyAccess = async (req, res) => {
@@ -56,9 +56,9 @@ export const listPatientFamilyAccess = async (req, res) => {
     if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
     const email = req.user.email?.trim().toLowerCase();
     const [access, invitations, incomingGrants, incomingInvites] = await Promise.all([
-      PatientFamilyAccess.find({ patient: patient._id, revokedAt: null }).populate('familyUser', 'firstName lastName email').select('familyUser canBook canTrack canView grantedAt').lean(),
-      PatientFamilyInvite.find({ patient: patient._id }).select('email canBook canTrack canView createdAt').lean(),
-      PatientFamilyAccess.find({ familyUser: req.user._id, revokedAt: null }).populate('ownerUser', 'firstName lastName email').select('patient ownerUser canBook canTrack canView').lean(),
+      PatientFamilyAccess.find({ patient: patient._id, revokedAt: null }).populate('familyUser', 'firstName lastName email').select('familyUser canBook canTrack grantedAt').lean(),
+      PatientFamilyInvite.find({ patient: patient._id }).select('email canBook canTrack createdAt').lean(),
+      PatientFamilyAccess.find({ familyUser: req.user._id, revokedAt: null }).populate('ownerUser', 'firstName lastName email').select('patient ownerUser canBook canTrack').lean(),
       email ? PatientFamilyInvite.find({ email, ownerUser: { $ne: req.user._id } }).populate('ownerUser', 'firstName lastName email').select('patient ownerUser').lean() : [],
     ]);
     const familyUsers = access.map((item) => item.familyUser?._id).filter(Boolean);
@@ -68,7 +68,7 @@ export const listPatientFamilyAccess = async (req, res) => {
     for (const invite of incomingInvites) {
       if (invite.ownerUser) connections.set(String(invite.patient), {
         id: invite.patient, name: nameFor(invite.ownerUser), email: invite.ownerUser.email || '',
-        pending: true, canBook: false, canTrack: false, canView: false,
+        pending: true, canBook: false, canTrack: false,
       });
     }
     for (const grant of incomingGrants) {
@@ -93,7 +93,7 @@ export const revokePatientFamilyAccess = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.accessId)) return res.status(404).json({ message: 'Family member not found.' });
     const patient = await Patient.findOne({ user: req.user._id }).select('_id');
     if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
-    const access = await PatientFamilyAccess.findOneAndUpdate({ _id: req.params.accessId, patient: patient._id, revokedAt: null }, { $set: { revokedAt: new Date(), canBook: false, canTrack: false, canView: false } }, { new: true });
+    const access = await PatientFamilyAccess.findOneAndUpdate({ _id: req.params.accessId, patient: patient._id, revokedAt: null }, { $set: { revokedAt: new Date(), canBook: false, canTrack: false } }, { new: true });
     if (access) return res.json({ message: 'Family access revoked.' });
     const invitation = await PatientFamilyInvite.deleteOne({ _id: req.params.accessId, patient: patient._id });
     if (invitation.deletedCount) {
@@ -126,7 +126,7 @@ export const allowFamilyBooking = async (req, res) => {
     await PatientFamilyAccess.findOneAndUpdate(
       { patient: patient._id, familyUser: connected.ownerUser },
       { $set: { ownerUser: req.user._id, canBook: true, canTrack: true, revokedAt: null },
-        $setOnInsert: { patient: patient._id, familyUser: connected.ownerUser, canView: false, grantedAt: new Date() } },
+        $setOnInsert: { patient: patient._id, familyUser: connected.ownerUser, grantedAt: new Date() } },
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
     );
     const other = await User.findById(connected.ownerUser).select('email');

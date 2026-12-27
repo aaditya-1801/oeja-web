@@ -55,9 +55,15 @@ export const createPrescription = async (req, res) => {
       followUpDate,
     });
 
-    if (appointment.status !== 'Completed') appointment.completedAt = new Date();
-    appointment.status = 'Completed';
-    await appointment.save();
+    if (appointment.status !== 'Completed') {
+      const completedAt = new Date();
+      await Appointment.updateOne({ _id: appointmentId, status: 'Accepted' }, {
+        $set: {
+          status: 'Completed', completedAt,
+          ...(appointment.mode === 'Online' && { completionDueAt: completedAt }),
+        },
+      });
+    }
     notifyBookingSlots(doctor._id);
 
     // Generate e-Prescription PDF and store in Oeja Vault (source: care -> ABHA Prescription)

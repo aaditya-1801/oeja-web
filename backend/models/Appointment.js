@@ -46,6 +46,9 @@ const appointmentSchema = new mongoose.Schema({
   confirmationDueAt: { type: Date, select: false },
   confirmationSentAt: { type: Date, select: false },
   confirmationAttempts: { type: Number, select: false },
+  completionDueAt: { type: Date, select: false },
+  completionSentAt: { type: Date, select: false },
+  completionAttempts: { type: Number, select: false },
   // Simulation only. This is never a payment-provider capture or proof of a real charge.
   demoPayment: {
     type: new mongoose.Schema({
@@ -75,5 +78,6 @@ appointmentSchema.index(
 appointmentSchema.index({ zoomCheckAt: 1 }, { sparse: true });
 appointmentSchema.index({ approvalDueAt: 1 }, { sparse: true });
 appointmentSchema.index({ confirmationDueAt: 1 }, { sparse: true });
+appointmentSchema.index({ completionDueAt: 1 }, { sparse: true });
 
 export default mongoose.model('Appointment', appointmentSchema);

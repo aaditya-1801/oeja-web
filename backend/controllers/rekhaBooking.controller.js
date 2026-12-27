@@ -25,8 +25,9 @@ import { toPublicWorkerCard } from './helper.controller.js';
 
 const errorMessage = (error) => process.env.NODE_ENV === 'production' ? 'Internal Server Error' : error.message;
 
-const publicBooking = (booking) => {
+const publicBooking = (booking, includeVault = false) => {
   const result = booking?.toObject ? booking.toObject() : { ...booking };
+  if (!includeVault) delete result.abhaSync;
   if (!result.hospital && result.manualHospital) result.hospital = result.manualHospital;
   if ((result.tripTimer?.endedAt || result.completedAt) && !['service_ended', 'completed', 'closed'].includes(result.visitStatus)) result.visitStatus = 'completed';
   for (const key of [
@@ -404,7 +405,7 @@ export const listMyRekhaBookings = async (req, res) => {
     ]);
     const byBooking = new Map(unread.map(({ _id, count }) => [String(_id), count]));
     res.json({ bookings: bookings.map((item) => !tracked.has(String(item.patient)) ? bookerReceipt(item) : ({
-      ...publicBooking(item),
+      ...publicBooking(item, !!ownPatient && String(item.patient) === String(ownPatient._id)),
       chatAccess: Boolean(canChat(item)),
       chatMode: canChat(item) ? rekhaChatMode(item) : 'waiting',
       chatUnreadCount: byBooking.get(String(item._id)) || 0,
@@ -427,7 +428,7 @@ export const getMyRekhaBooking = async (req, res) => {
     const ownPatient = await Patient.findOne({ user: req.user._id }).select('_id').lean();
     const canChat = String(booking.bookedBy) === String(req.user._id) || (ownPatient && String(booking.patient) === String(ownPatient._id));
     res.json({ booking: {
-      ...publicBooking(booking),
+      ...publicBooking(booking, !!ownPatient && String(booking.patient) === String(ownPatient._id)),
       chatAccess: Boolean(canChat),
       chatMode: canChat ? rekhaChatMode(booking) : 'waiting',
     } });

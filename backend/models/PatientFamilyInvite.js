@@ -8,7 +8,6 @@ const schema = new mongoose.Schema({
   email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },
   canBook: { type: Boolean, default: false },
   canTrack: { type: Boolean, default: false },
-  canView: { type: Boolean, default: false },
 }, { timestamps: true });
 schema.index({ patient: 1, email: 1 }, { unique: true });
 schema.index({ email: 1 });

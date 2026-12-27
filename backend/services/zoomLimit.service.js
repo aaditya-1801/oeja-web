@@ -30,7 +30,7 @@ export async function checkNextMeeting(now = new Date()) {
         // Preserve an earlier cancellation or a completed prescription.
         const done = { $set: { zoomEndedAt: now }, $unset: clear };
         const result = await Appointment.updateOne({ ...lease, status: 'Accepted' },
-          { ...done, $set: { ...done.$set, status: 'Completed' } });
+          { ...done, $set: { ...done.$set, status: 'Completed', completedAt: now, completionDueAt: now } });
         if (!result.matchedCount) await save(done);
       }
     } else if (await zoomMeetingStarted(item.meetingId)) {

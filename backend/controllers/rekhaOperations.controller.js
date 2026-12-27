@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import RekhaBooking from '../models/RekhaBooking.js';
 import Helper from '../models/Helper.js';
+import Patient from '../models/Patient.js';
 import VisitStep from '../models/VisitStep.js';
 import MedicalRecord from '../models/MedicalRecord.js';
 import RekhaChatMessage from '../models/RekhaChatMessage.js';
@@ -34,6 +35,8 @@ import { recordVisitStepDirect } from '../services/visitStep.service.js';
 import { ingestBufferToVault } from '../services/vaultIngest.service.js';
 import logger from '../utils/logger.js';
 
+const isVisitRecipient = (booking, user) => Patient.exists({ _id: booking.patient, user: user._id });
+
 const sendErr = (res, error, fallback = 'Operation failed.') => {
   const status = error.status || (error.code === 'PATIENT_NEVER_LEFT_ALONE' || error.code === 'OVERLAP_IN_PROGRESS' ? 409 : 500);
   if (status >= 500) logger.error(fallback, { error });
@@ -48,11 +51,12 @@ const sendErr = (res, error, fallback = 'Operation failed.') => {
 export const getBookingTimeline = async (req, res) => {
   try {
     const { booking } = await assertChatParticipant({ bookingId: req.params.bookingId, user: req.user, helperId: req.helper?._id });
-    const [steps, shifts, emergencies, ratings] = await Promise.all([
+    const [steps, shifts, emergencies, ratings, recipient] = await Promise.all([
       VisitStep.find({ booking: booking._id }).sort({ occurredAt: 1 }).lean(),
       getBookingShifts(booking._id),
       RekhaEmergencyIncident.find({ booking: booking._id }).sort({ createdAt: -1 }).lean(),
       RekhaRating.find({ booking: booking._id }).lean(),
+      req.user.role !== 'Patient' || isVisitRecipient(booking, req.user),
     ]);
     return res.json({
       bookingId: booking._id,
@@ -61,7 +65,7 @@ export const getBookingTimeline = async (req, res) => {
       tripTimer: booking.tripTimer || null,
       insurance: booking.insurance || null,
       finalBill: booking.finalBill || null,
-      abhaSync: booking.abhaSync || null,
+      abhaSync: recipient ? booking.abhaSync || null : null,
       hasActiveEmergency: Boolean(booking.hasActiveEmergency),
       steps,
       shifts,
@@ -103,6 +107,9 @@ export const syncBookingReportsToAbha = async (req, res) => {
       return res.status(400).json({ message: 'Explicit user consent is required before saving reports to ABHA and Oeja Vault.' });
     }
     const { booking } = await assertChatParticipant({ bookingId: req.params.bookingId, user: req.user });
+    if (!await isVisitRecipient(booking, req.user)) {
+      return res.status(403).json({ message: 'Only the visit recipient can save reports to their Vault.' });
+    }
     const queueOejaScan = Boolean(req.body?.queueOejaScan);
 
     const reportMessages = await RekhaChatMessage.find({
@@ -704,6 +711,9 @@ export const uploadRekhaVisitPhotoToVault = async (req, res) => {
       helperId: req.helper?._id,
     });
 
+    if (req.user.role === 'Patient' && !await isVisitRecipient(booking, req.user)) {
+      return res.status(403).json({ message: 'Only the visit recipient can save photos to their Vault.' });
+    }
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ message: 'Visit photo file (JPEG or PNG) is required.' });
     }

@@ -76,6 +76,9 @@ export const rekhaChatMode = (booking) => {
 // Tracking permission alone does not grant conversation access. The booker,
 // actual recipient and current assigned helper are conversation participants.
 const patientChatUsers = (booking) => [...new Set([booking.bookedBy, booking.patient?.user].filter(Boolean).map(String))];
+const clinicalMessageTypes = ['report', 'slip'];
+const isFamilyBooker = (booking, user) => user.role === 'Patient' && String(user._id) !== String(booking.patient?.user);
+
 const canManagePayments = (booking, user) => user.role === 'Admin' || (user.role === 'Patient' && String(booking.bookedBy) === String(user._id));
 export const assertConversation = async ({ bookingId, user, session }) => {
   if (!objectId(bookingId)) throw failure(404, 'Booking not found.');
@@ -91,7 +94,7 @@ export const assertConversation = async ({ bookingId, user, session }) => {
 };
 
 const publicMessage = (message, booking) => {
-  const { attachmentKey, attachmentUrl, requestFingerprint, qrPayment, ...fields } = message;
+  const { attachmentKey, attachmentUrl, requestFingerprint, qrPayment, savedMedicalRecordId, ...fields } = message;
   const result = { ...fields, hasAttachment: Boolean(attachmentKey) };
   if (qrPayment) {
     const { imageKey, receiptKey, qrImageUrl, receiptUrl, upiUri, ...qr } = qrPayment;
@@ -114,7 +117,10 @@ export const listBookingChatMessages = async ({ bookingId, user, before }) => {
   if (mode === 'waiting' && user.role !== 'Admin') {
     return { mode, serviceType: booking.serviceType, visitStatus: booking.visitStatus, canManagePayments: canManagePayments(booking, user), messages: [], unreadCount: 0, unreadMessageIds: [], pendingQrCount: 0, nextCursor: null };
   }
-  const query = { booking: booking._id };
+  const query = {
+    booking: booking._id,
+    ...(isFamilyBooker(booking, user) && { messageType: { $nin: clinicalMessageTypes } }),
+  };
   if (before !== undefined) {
     if (!objectId(before)) throw failure(400, 'Invalid chat cursor.');
     const cursor = await RekhaChatMessage.findOne({ ...query, _id: before }).select('createdAt').lean();
@@ -263,7 +269,10 @@ export const sendBookingChatMessage = async ({
       ...(resolvedQr ? { qrPayment: { ...resolvedQr, imageKey } } : {}),
     }], { session });
     const primary = user.role === 'Helper' ? booking.bookedBy : booking.helper?.user;
-    const recipients = [...new Set([primary, ...patientChatUsers(booking)].filter(Boolean).map(String))].filter((id) => id !== String(user._id));
+    const recipients = [...new Set([primary, ...patientChatUsers(booking)].filter(Boolean).map(String))]
+      .filter(id => id !== String(user._id) && (
+        !clinicalMessageTypes.includes(messageType) || id === String(booking.patient?.user) || id === String(booking.helper?.user)
+      ));
     if (recipients.length) {
       await Notification.create(recipients.map((recipient, index) => ({
         _id: index === 0 ? created._id : extraNotificationId(created._id, recipient),
@@ -338,6 +347,9 @@ export const getBookingChatAttachment = async ({ bookingId, messageId, part, use
   if (rekhaChatMode(booking) === 'waiting' && user.role !== 'Admin') throw failure(404, 'Attachment not found.');
   if (!objectId(messageId)) throw failure(404, 'Attachment not found.');
   const message = await RekhaChatMessage.findOne({ _id: messageId, booking: booking._id }).lean();
+  if (isFamilyBooker(booking, user) && clinicalMessageTypes.includes(message?.messageType)) {
+    throw failure(404, 'Attachment not found.');
+  }
   const files = {
     attachment: [message?.attachmentKey, message?.attachmentName],
     qr: [message?.qrPayment?.imageKey, 'Payment QR'],

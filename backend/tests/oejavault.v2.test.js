@@ -24,7 +24,6 @@ import {
   parseIncomingAbdmFhirBundle,
   renderSummaryPdfBuffer,
 } from '../services/abdm/abdmFhir.service.js';
-import { canUserViewPatientVault } from '../services/patientFamilyAccess.service.js';
 
 test('verifyMagicBytes accepts valid PDF/JPEG/PNG and rejects spoofed buffers', () => {
   const pdfBuf = Buffer.from('%PDF-1.4\nhello world');
@@ -217,22 +216,4 @@ test('ABDM FHIR builder maps Scan, Care, and Upload/Partner records accurately a
   });
   assert.equal(parsedIncoming.mimeType, 'application/pdf');
   assert.equal(verifyMagicBytes(parsedIncoming.buffer, 'application/pdf').valid, true);
-});
-
-test('Family canView permission grants read access only when explicitly enabled', async () => {
-  const query = (val) => ({ select() { return this; }, async lean() { return val; } });
-  const allowed = await canUserViewPatientVault({
-    userId: 'fam-user',
-    targetPatientId: 'parent-patient',
-    patientModel: { findOne: () => query({ _id: 'fam-patient' }) },
-    accessModel: { find: (f) => query(f.canView ? [{ patient: 'parent-patient' }] : []) },
-  });
-  const denied = await canUserViewPatientVault({
-    userId: 'fam-user',
-    targetPatientId: 'stranger-patient',
-    patientModel: { findOne: () => query({ _id: 'fam-patient' }) },
-    accessModel: { find: () => query([{ patient: 'parent-patient' }]) },
-  });
-  assert.equal(allowed, true);
-  assert.equal(denied, false);
 });

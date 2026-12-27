@@ -1,6 +1,6 @@
 /**
  * scan.controller.js
- * Patient & Linked Family controller implementing Build Plan Steps 1, 2, 3, 4, 10, 11.
+ * Patient controller implementing Build Plan Steps 1, 2, 3, 4, 10, 11.
  */
 
 import path from 'path';
@@ -11,7 +11,6 @@ import ScanIdentityVault from '../models/ScanIdentityVault.js';
 import RadiologyReport from '../models/RadiologyReport.js';
 import MedicalRecord from '../models/MedicalRecord.js';
 import Patient from '../models/Patient.js';
-import PatientFamilyAccess from '../models/PatientFamilyAccess.js';
 import CareContext from '../models/CareContext.js';
 import Consent from '../models/Consent.js';
 import ScanOpsTask from '../models/ScanOpsTask.js';
@@ -35,10 +34,10 @@ import { recordScanAuditEvent } from '../services/scanAudit.service.js';
 import { OEJA_SCAN_ELEVEN_STEPS, OEJA_SCAN_COMPARISON_META } from '../constants/oejaScan.js';
 
 /**
- * Helper: verify if req.user is allowed to view/act on a scanCase (owner, permitted family, or staff).
+ * Helper: verify if req.user is allowed to view/act on a scanCase (owner or clinical staff).
  * Researchers are STRICTLY blocked from clinical cases.
  */
-async function checkCaseAccess(scanCase, user, requiredFamilyPerm = 'canTrack') {
+function checkCaseAccess(scanCase, user) {
   if (!user) return { allowed: false, actorRole: 'anonymous' };
   if (user.role === 'Researcher') {
     return { allowed: false, actorRole: 'Researcher', reason: 'Researchers cannot access clinical cases.' };
@@ -49,53 +48,17 @@ async function checkCaseAccess(scanCase, user, requiredFamilyPerm = 'canTrack') 
   if (['Admin', 'Doctor'].includes(user.role)) {
     return { allowed: true, actorRole: user.role, isStaff: true };
   }
-  // Check PatientFamilyAccess permission for linked family member
-  const patientProfile = scanCase.patientProfile
-    ? await Patient.findById(scanCase.patientProfile)
-    : await Patient.findOne({ user: scanCase.patient });
-
-  if (patientProfile) {
-    const familyAccess = await PatientFamilyAccess.findOne({
-      patient: patientProfile._id,
-      familyUser: user._id,
-      revokedAt: null,
-    });
-    if (familyAccess && familyAccess[requiredFamilyPerm]) {
-      return { allowed: true, actorRole: 'Family', isFamily: true, familyAccess };
-    }
-  }
-  return { allowed: false, actorRole: user.role, reason: 'No family or ownership permission for this case.' };
+  return { allowed: false, actorRole: user.role, reason: 'No permission for this case.' };
 }
 
 /**
  * GET /api/scan/bootstrap
- * Returns active ScanConfig, bilingual versioned DPDP consent policies,
- * and linked family members who granted 'canBook' permission.
+ * Returns the active ScanConfig and bilingual consent policies.
  */
 export const getIntakeBootstrap = async (req, res) => {
   try {
     const config = await getActiveScanConfig();
     const policies = await ensureConsentPolicies();
-
-    let bookableFamily = [];
-    if (req.user && req.user.role === 'Patient') {
-      const links = await PatientFamilyAccess.find({
-        familyUser: req.user._id,
-        canBook: true,
-        revokedAt: null,
-      })
-        .populate('ownerUser', 'firstName lastName gender phone')
-        .populate('patient', 'dateOfBirth abhaAddress abhaNumber');
-
-      bookableFamily = links.map((l) => ({
-        accessId: l._id,
-        patientProfileId: l.patient?._id,
-        ownerUserId: l.ownerUser?._id,
-        fullName: `${l.ownerUser?.firstName || ''} ${l.ownerUser?.lastName || ''}`.trim(),
-        gender: l.ownerUser?.gender || '',
-        canTrack: l.canTrack,
-      }));
-    }
 
     res.json({
       success: true,
@@ -104,7 +67,7 @@ export const getIntakeBootstrap = async (req, res) => {
       policies,
       steps: OEJA_SCAN_ELEVEN_STEPS,
       comparisonMeta: OEJA_SCAN_COMPARISON_META,
-      bookableFamily,
+      bookableFamily: [],
       residency: storageService.getResidencyProof(),
     });
   } catch (err) {
@@ -114,7 +77,7 @@ export const getIntakeBootstrap = async (req, res) => {
 
 /**
  * POST /api/scan/cases
- * Step 1: Create case (self or linked family with 'canBook'), 3 intake questions,
+ * Step 1: Create case, 3 intake questions,
  * turnaround tier (24h/1h), optional ABHA M1 verification, and optional Razorpay hold.
  */
 function creationResponse(scanCase) {
@@ -151,6 +114,9 @@ export const createCase = async (req, res) => {
       paidVaultRequested = false,
     } = req.body;
 
+    if (familyAccessId) {
+      return res.status(403).json({ message: 'Linked family permissions apply only to Oeja Rekha.' });
+    }
     if (clientRequestId !== undefined) {
       if (typeof clientRequestId !== 'string' || !/^[a-z0-9-]{15,80}$/.test(clientRequestId)) {
         return res.status(400).json({ message: 'Invalid scan request reference.' });
@@ -158,47 +124,17 @@ export const createCase = async (req, res) => {
       requestId = clientRequestId;
       if (req.user.role !== 'Patient') return res.status(403).json({ message: 'OejaScan intake requires a patient account.' });
       await ScanCase.init();
-      const previous = await ScanCase.findOne({ bookedBy: req.user._id, clientRequestId: requestId });
+      const previous = await ScanCase.findOne({ patient: req.user._id, bookedBy: req.user._id, clientRequestId: requestId });
       if (previous) return res.json(creationResponse(previous));
     }
 
-    let targetPatientUserId = req.user._id;
-    let targetPatientProfile = await Patient.findOne({ user: req.user._id });
-    let resolvedFamilyAccess = null;
-
-    // Verify linked family permission ('canBook') when booking for a linked Oeja member
-    if (familyAccessId) {
-      const access = await PatientFamilyAccess.findOne({
-        _id: familyAccessId,
-        familyUser: req.user._id,
-        canBook: true,
-        revokedAt: null,
-      });
-      if (!access) {
-        return res.status(403).json({
-          message: "You do not have 'can book for me' permission for this linked family member.",
-        });
-      }
-      targetPatientUserId = access.ownerUser;
-      targetPatientProfile = await Patient.findById(access.patient);
-      resolvedFamilyAccess = access;
-    }
+    const targetPatientUserId = req.user._id;
+    const targetPatientProfile = await Patient.findOne({ user: targetPatientUserId });
 
     // Optional ABHA M1 verification (never blocks service if omitted!)
     const abhaCheck = verifyAbhaM1({ abhaAddress, abhaNumber });
 
     if (requestId && !targetPatientProfile) return res.status(403).json({ message: 'The patient profile is unavailable.' });
-    let identity = actingFor;
-    if (resolvedFamilyAccess) {
-      const owner = await User.findById(targetPatientUserId).select('firstName lastName gender');
-      const dob = targetPatientProfile?.dateOfBirth;
-      const age = dob ? Math.max(0, Math.floor((Date.now() - dob.getTime()) / (365.25 * 86400000))) : undefined;
-      identity = {
-        isActingForOther: true, relationship: 'family',
-        patientName: [owner?.firstName, owner?.lastName].filter(Boolean).join(' '),
-        patientGender: owner?.gender || '', patientAge: age, isMinor: age !== undefined && age < 18,
-      };
-    }
     const config = await getActiveScanConfig();
     if (requestId && !config.acceptedModalities.includes(expectedModality)) {
       return res.status(400).json({ message: 'That imaging modality is unavailable.' });
@@ -236,8 +172,7 @@ export const createCase = async (req, res) => {
       patient: targetPatientUserId,
       patientProfile: targetPatientProfile?._id,
       bookedBy: req.user._id,
-      familyAccessId: resolvedFamilyAccess?._id,
-      actingFor: identity || { isActingForOther: false, relationship: 'self' },
+      actingFor: actingFor || { isActingForOther: false, relationship: 'self' },
       reason: reason || intakeAnswers?.q1Symptoms || '',
       intakeAnswers: {
         q1Symptoms: intakeAnswers?.q1Symptoms || reason || '',
@@ -330,7 +265,7 @@ export const createCase = async (req, res) => {
       actorUser: req.user._id,
       actorRole: req.user.role,
       copyType: 'clinical',
-      reason: 'Patient/family started OejaScan case',
+      reason: 'Patient started OejaScan case',
       ipAddress: req.ip,
       device: req.headers['user-agent'] || '',
       metadata: { turnaroundTier: effectiveTier, redFlagTriggered: redFlagPrecheck.triggered },
@@ -339,7 +274,7 @@ export const createCase = async (req, res) => {
     res.status(201).json(creationResponse(scanCase));
   } catch (err) {
     if (err.code === 11000 && requestId) {
-      const previous = await ScanCase.findOne({ bookedBy: req.user._id, clientRequestId: requestId });
+      const previous = await ScanCase.findOne({ patient: req.user._id, bookedBy: req.user._id, clientRequestId: requestId });
       if (previous) return res.json(creationResponse(previous));
     }
     res.status(err.statusCode || 500).json({ message: err.statusCode ? err.message : 'Could not create the scan case.' });
@@ -354,7 +289,7 @@ export const authorizePaymentHold = async (req, res) => {
   try {
     const scanCase = await ScanCase.findById(req.params.id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
-    const access = await checkCaseAccess(scanCase, req.user, 'canBook');
+    const access = checkCaseAccess(scanCase, req.user);
     if (!access.allowed) return res.status(403).json({ message: 'Access denied' });
     const result = req.method === 'GET' ? await scanPaymentStatus(scanCase)
       : req.body?.action === 'start' ? await startScanPayment(scanCase) : await verifyScanPayment(scanCase, req.body);
@@ -390,7 +325,7 @@ export const uploadCaseFiles = async (req, res) => {
     const scanCase = await ScanCase.findById(id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
 
-    const access = await checkCaseAccess(scanCase, req.user, 'canBook');
+    const access = checkCaseAccess(scanCase, req.user);
     if (!access.allowed) return res.status(403).json({ message: access.reason || 'Access denied' });
 
     const files = req.files || (req.file ? [req.file] : []);
@@ -559,7 +494,7 @@ export const submitCentreLink = async (req, res) => {
     const scanCase = await ScanCase.findById(id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
 
-    const access = await checkCaseAccess(scanCase, req.user, 'canBook');
+    const access = checkCaseAccess(scanCase, req.user);
     if (!access.allowed) return res.status(403).json({ message: access.reason || 'Access denied' });
 
     const cleanUrl = String(url).trim();
@@ -633,7 +568,7 @@ export const submitCaseConsents = async (req, res) => {
     const scanCase = await ScanCase.findById(id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
 
-    const access = await checkCaseAccess(scanCase, req.user, 'canBook');
+    const access = checkCaseAccess(scanCase, req.user);
     if (!access.allowed) return res.status(403).json({ message: access.reason || 'Access denied' });
 
     if (scanCase.paymentHold?.provider === 'razorpay' &&
@@ -718,7 +653,7 @@ export const resolveIdentityMismatch = async (req, res) => {
     const scanCase = await ScanCase.findById(id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
 
-    const access = await checkCaseAccess(scanCase, req.user, 'canBook');
+    const access = checkCaseAccess(scanCase, req.user);
     if (!access.allowed) return res.status(403).json({ message: access.reason || 'Access denied' });
 
     if (scanCase.status !== 'mismatch_paused') {
@@ -810,7 +745,7 @@ export const markUploadComplete = async (req, res) => {
 
 /**
  * GET /api/scan/cases
- * List patient's own cases + cases of family members where canTrack=true.
+ * List the patient's own cases.
  */
 export const getMyCases = async (req, res) => {
   try {
@@ -818,14 +753,7 @@ export const getMyCases = async (req, res) => {
       return res.status(403).json({ message: 'Researchers cannot browse clinical patient cases.' });
     }
 
-    const familyLinks = await PatientFamilyAccess.find({
-      familyUser: req.user._id,
-      canTrack: true,
-      revokedAt: null,
-    });
-    const allowedPatientIds = [req.user._id, ...familyLinks.map((l) => l.ownerUser)];
-
-    const cases = await ScanCase.find({ patient: { $in: allowedPatientIds } })
+    const cases = await ScanCase.find({ patient: req.user._id })
       .sort({ createdAt: -1 })
       .populate('routePlanId');
 
@@ -845,7 +773,7 @@ export const getCaseById = async (req, res) => {
     const scanCase = await ScanCase.findById(id).populate('routePlanId');
     if (!scanCase) return res.status(404).json({ message: 'Case not found' });
 
-    const access = await checkCaseAccess(scanCase, req.user, 'canTrack');
+    const access = checkCaseAccess(scanCase, req.user);
     if (!access.allowed) {
       return res.status(403).json({ message: access.reason || 'Access denied' });
     }
@@ -869,7 +797,7 @@ export const getCaseById = async (req, res) => {
 /**
  * GET /api/scan/cases/:id/report
  * Step 10: Returns signed report JSON (or PDF stream if ?format=pdf).
- * Enforces owner or permitted family (`canTrack = true`), audits every clinical view.
+ * Enforces case ownership for patients, audits every clinical view.
  */
 export const getCaseReport = async (req, res) => {
   try {
@@ -878,10 +806,10 @@ export const getCaseReport = async (req, res) => {
     if (!scanCase) return res.status(404).json({ message: 'Case not found' });
 
     if (req.user) {
-      const access = await checkCaseAccess(scanCase, req.user, 'canTrack');
+      const access = checkCaseAccess(scanCase, req.user);
       if (!access.allowed) {
         return res.status(403).json({
-          message: 'Access denied. Only the patient or an explicitly permitted family member can view this report.',
+          message: 'Access denied. Only the patient can view this report.',
         });
       }
     }
@@ -968,7 +896,7 @@ export const downloadCaseReportPdf = async (req, res) => {
     if (!scanCase) return res.status(404).json({ message: 'Case not found' });
 
     if (req.user) {
-      const access = await checkCaseAccess(scanCase, req.user, 'canTrack');
+      const access = checkCaseAccess(scanCase, req.user);
       if (!access.allowed) return res.status(403).json({ message: 'Access denied' });
     }
 

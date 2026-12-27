@@ -26,10 +26,6 @@ import {
   verifyMagicBytes,
 } from '../utils/vaultFileSecurity.js';
 import {
-  canUserViewPatientVault,
-  getAuthorizedPatientIds,
-} from '../services/patientFamilyAccess.service.js';
-import {
   getVaultConsentsState,
   hasActiveVaultConsent,
   setVaultConsent,
@@ -51,48 +47,23 @@ export const setVaultControllerAbdmM2Hook = (fn) => {
   abdmM2Registrar = typeof fn === 'function' ? fn : null;
 };
 
-/**
- * Resolves the target Patient document that the logged-in user is allowed to view.
- * Allows either the patient's own Vault OR a family member's Vault where canView === true.
- */
 const resolveReadablePatient = async (req) => {
-  const ownPatient = await Patient.findOne({ user: req.user._id }).populate(
+  const patient = await Patient.findOne({ user: req.user._id }).populate(
     'user',
     'firstName lastName email'
   );
-  if (!ownPatient) {
+  if (!patient) {
     return { errorStatus: 404, errorMessage: 'Patient profile not found.' };
   }
 
   const requestedPatientId = req.query.patientId || req.body?.patientId;
-  if (!requestedPatientId || String(requestedPatientId) === String(ownPatient._id)) {
-    return { patient: ownPatient, isFamilyView: false, ownPatient };
-  }
-
-  if (!mongoose.isValidObjectId(requestedPatientId)) {
+  if (requestedPatientId && !mongoose.isValidObjectId(requestedPatientId)) {
     return { errorStatus: 400, errorMessage: 'Invalid patientId.' };
   }
-
-  const allowed = await canUserViewPatientVault({
-    userId: req.user._id,
-    targetPatientId: requestedPatientId,
-  });
-  if (!allowed) {
-    return {
-      errorStatus: 403,
-      errorMessage: 'You do not have family can_view permission for this Vault.',
-    };
+  if (requestedPatientId && String(requestedPatientId) !== String(patient._id)) {
+    return { errorStatus: 403, errorMessage: 'You can only view your own Vault.' };
   }
-
-  const targetPatient = await Patient.findById(requestedPatientId).populate(
-    'user',
-    'firstName lastName email'
-  );
-  if (!targetPatient) {
-    return { errorStatus: 404, errorMessage: 'Target patient profile not found.' };
-  }
-
-  return { patient: targetPatient, isFamilyView: true, ownPatient };
+  return { patient };
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -452,7 +423,7 @@ export const getPatientRecords = async (req, res) => {
       return res.status(resolved.errorStatus).json({ message: resolved.errorMessage });
     }
 
-    const { patient, isFamilyView } = resolved;
+    const { patient } = resolved;
     const filter = {
       patient: patient._id,
       fileKey: { $exists: true, $ne: '' },
@@ -481,20 +452,9 @@ export const getPatientRecords = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    if (isFamilyView) {
-      await recordVaultAudit({
-        req,
-        action: 'FAMILY_VAULT_LIST_VIEWED',
-        actorRole: 'FamilyMember',
-        targetPatient: patient._id,
-        details: `Family member with can_view viewed ${records.length} Vault record(s).`,
-      });
-    }
-
     return res.status(200).json({
       message: 'Vault records fetched successfully.',
       patientId: patient._id,
-      isFamilyView,
       count: records.length,
       records,
     });
@@ -525,7 +485,7 @@ const readRecordDocument = async (req, res, preview = false) => {
       return res.status(resolved.errorStatus).json({ message: resolved.errorMessage });
     }
 
-    const { patient, isFamilyView } = resolved;
+    const { patient } = resolved;
 
     const record = await MedicalRecord.findOne({
       _id: id,
@@ -547,13 +507,11 @@ const readRecordDocument = async (req, res, preview = false) => {
 
     await recordVaultAudit({
       req,
-      action: isFamilyView ? 'FAMILY_RECORD_READ' : 'VAULT_RECORD_DOWNLOADED',
-      actorRole: isFamilyView ? 'FamilyMember' : 'Patient',
+      action: 'VAULT_RECORD_DOWNLOADED',
+      actorRole: 'Patient',
       targetPatient: patient._id,
       recordId: record._id,
-      details: isFamilyView
-        ? `Family member opened Vault ${record.type} record.`
-        : `Patient generated 5-min link for ${record.type} record.`,
+      details: `Patient opened Vault ${record.type} record.`,
       metadata: { inline, expiresIn: VAULT_SIGNED_URL_TTL_SECONDS },
     });
 
@@ -760,16 +718,6 @@ export const getVaultOverview = async (req, res) => {
       return res.status(404).json({ message: 'Patient profile not found.' });
     }
 
-    const authorizedIds = await getAuthorizedPatientIds({
-      userId: req.user._id,
-      permission: 'canView',
-    });
-
-    const accessiblePatients = await Patient.find({ _id: { $in: authorizedIds } })
-      .populate('user', 'firstName lastName email')
-      .select('_id user abhaAddress abhaNumber abhaVerified bloodGroup')
-      .lean();
-
     const [planStatus, consents, countsAgg] = await Promise.all([
       getPatientVaultPlanStatus(ownPatient._id),
       getVaultConsentsState(req.user._id),
@@ -811,13 +759,13 @@ export const getVaultOverview = async (req, res) => {
       plan: planStatus,
       consents,
       counts: { byType, bySource },
-      accessiblePatients: accessiblePatients.map((p) => ({
-        _id: p._id,
-        isSelf: String(p._id) === String(ownPatient._id),
-        name: `${p.user?.firstName || ''} ${p.user?.lastName || ''}`.trim() || 'Family Member',
-        email: p.user?.email || '',
-        abhaVerified: Boolean(p.abhaVerified),
-      })),
+      accessiblePatients: [{
+        _id: ownPatient._id,
+        isSelf: true,
+        name: `${ownPatient.user?.firstName || ''} ${ownPatient.user?.lastName || ''}`.trim(),
+        email: ownPatient.user?.email || '',
+        abhaVerified: Boolean(ownPatient.abhaVerified),
+      }],
     });
   } catch (error) {
     logger.error('Vault getVaultOverview failed', { userId: req.user?._id, error });

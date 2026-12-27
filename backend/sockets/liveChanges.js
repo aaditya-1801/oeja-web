@@ -83,7 +83,7 @@ export async function publishChange(io, model, row, id, changed) {
     users(row.recipient);
   } else if (topic === 'appointments' || topic === 'askdoc') {
     if (model === 'Appointment' && changed?.length &&
-      changed.every(k => /^(zoomCheckAt|zoomWatchUntil|confirmation(DueAt|SentAt|Attempts)|approval(DueAt|SentAt|Attempts))$/.test(k))) return;
+      changed.every(k => /^(zoomCheckAt|zoomWatchUntil|confirmation(DueAt|SentAt|Attempts)|approval(DueAt|SentAt|Attempts)|completion(DueAt|SentAt|Attempts))$/.test(k))) return;
     // Reservations and immediate visits also change the public AskDoc directory.
     if (topic === 'askdoc' || row.instant) notifyDirectory(io);
     users(row.guestUser);
@@ -110,15 +110,14 @@ export async function publishChange(io, model, row, id, changed) {
   } else if (topic === 'scan') {
     role('Admin');
     const scan = model === 'ScanCase' ? row : row.case
-      ? await profile('ScanCase', row.case, 'patient bookedBy assignedRadiologist') : null;
-    users(scan?.patient, scan?.bookedBy, scan?.assignedRadiologist, row.assignedTo);
+      ? await profile('ScanCase', row.case, 'patient assignedRadiologist') : null;
+    users(scan?.patient, scan?.assignedRadiologist, row.assignedTo);
   } else {
     users(row.user, row.familyUser, row.ownerUser, row.uploadedBy);
     if (model === 'Consent') users(row.patient);
     const patient = model === 'Patient' ? id : row.patientProfile || row.patient;
     await Promise.all([profiles('Patient', patient), profiles('Doctor', row.doctor)]);
     if (topic === 'records' && patient) {
-      await family(patient, 'canView');
       if (['MedicalRecord', 'Prescription', 'LabReport'].includes(model) && mongoose.models.AccessGrant) {
         const grants = await mongoose.models.AccessGrant.distinct('doctor', {
           patient, status: 'active', revokedAt: null, expiresAt: { $gt: new Date() },

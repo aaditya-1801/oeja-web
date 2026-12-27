@@ -30,6 +30,7 @@ test('family booking and tracking depend on separate active permissions', async 
 
 test('unsupported access permissions fail closed', async () => {
   await assert.rejects(getAuthorizedPatientIds({ userId: 'u', permission: 'admin' }), /Unsupported patient access permission/);
+  await assert.rejects(getAuthorizedPatientIds({ userId: 'u', permission: 'canView' }), /Unsupported patient access permission/);
 });
 
 test('tracking permission does not imply booking or cancellation permission', async () => {

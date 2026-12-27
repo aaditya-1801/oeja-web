@@ -10,7 +10,6 @@ import Appointment from "../models/Appointment.js";
 import logger from "../utils/logger.js";
 import mongoose from "mongoose";
 import { sendStoredMedicalDocument } from "../utils/recordDocument.js";
-import { canUserViewPatientVault } from "../services/patientFamilyAccess.service.js";
 
 /** A doctor may ask for record access only with a live or past (not rejected/cancelled) appointment. */
 export const ACCESS_ELIGIBLE_APPOINTMENT_STATUSES = ["Scheduled", "Accepted", "Completed"];
@@ -65,7 +64,7 @@ export const getPatientRecords = async (req, res) => {
     if (req.user.role === "Patient") {
       if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: "Invalid patient ID." });
       const own = await Patient.findOne({ user: req.user._id });
-      const allowed = own && (String(own._id) === patientId || await canUserViewPatientVault({ userId: req.user._id, targetPatientId: patientId }));
+      const allowed = own && String(own._id) === patientId;
       if (!allowed) {
         return res
           .status(403)
@@ -132,10 +131,10 @@ export const previewMedicalRecord = async (req, res) => {
     if (!patient) return res.status(404).json({ message: 'Patient profile not found.' });
     const patientId = req.query?.patientId || String(patient._id);
     if (!mongoose.isValidObjectId(patientId)) return res.status(400).json({ message: 'Invalid patient ID.' });
-    if (String(patientId) !== String(patient._id) && !await canUserViewPatientVault({ userId: req.user._id, targetPatientId: patientId })) {
+    if (String(patientId) !== String(patient._id)) {
       return res.status(403).json({ message: 'You do not have permission to view the selected patient records.' });
     }
-    const record = await MedicalRecord.findOne({ _id: req.params.id, patient: String(patientId) === String(patient._id) ? patient._id : patientId });
+    const record = await MedicalRecord.findOne({ _id: req.params.id, patient: patient._id });
     if (!record?.fileUrl || record.fileKey) return res.status(404).json({ message: 'Medical document not found.' });
     return await sendStoredMedicalDocument(res, record);
   } catch (error) {

@@ -1,3 +1,4 @@
+import { completionMail } from './appointmentCompletionMail.service.js';
 import transporter from '../config/emailConfig.js';
 import Appointment from '../models/Appointment.js';
 import { appointmentSlotStart } from '../utils/appointmentSlots.js';
@@ -29,7 +30,7 @@ export async function prepareMeeting(appointment) {
 }
 
 export const publicAppointment = (appointment) => {
-  const { startUrl, zoomProvisioningUntil, zoomWatchUntil, zoomCheckAt, approvalDueAt, approvalSentAt, approvalAttempts, confirmationDueAt, confirmationSentAt, confirmationAttempts, meetingLink, password, ...details } = appointment.toObject();
+  const { startUrl, zoomProvisioningUntil, zoomWatchUntil, zoomCheckAt, approvalDueAt, approvalSentAt, approvalAttempts, confirmationDueAt, confirmationSentAt, confirmationAttempts, completionDueAt, completionSentAt, completionAttempts, meetingLink, password, ...details } = appointment.toObject();
   const visible = details.status === 'Accepted' || (details.status === 'Scheduled' && (!!details.demoPayment || details.paymentVerified));
   const videoReady = details.mode === 'Online' && visible && !details.zoomEndedAt && (!details.zoomEndsAt || details.zoomEndsAt > new Date()) && hasZoomMeeting(appointment);
   return { ...details, videoReady, meetingLink: videoReady ? meetingLink : '', password: videoReady ? password : '' };
@@ -109,11 +110,12 @@ const eligible = {
 
 // Claim one durable receipt at a time. A crashed process leaves a time-limited lease.
 export async function deliverNextConfirmation(now = new Date(), approved = false) {
-  const prefix = approved ? 'approval' : 'confirmation';
+  const completed = approved === 'completed';
+  const prefix = completed ? 'completion' : approved ? 'approval' : 'confirmation';
   const due = prefix + 'DueAt';
   const sent = prefix + 'SentAt';
   const attemptsField = prefix + 'Attempts';
-  const criteria = approved ? { status: 'Accepted', approvalSentAt: null } : eligible;
+  const criteria = completed ? { status: 'Completed', mode: 'Online', completionSentAt: null } : approved ? { status: 'Accepted', approvalSentAt: null } : eligible;
   const until = new Date(now.getTime() + 5 * 60_000);
   const appointment = await Appointment.findOneAndUpdate(
     { ...criteria, [due]: { $lte: now } },
@@ -123,16 +125,22 @@ export async function deliverNextConfirmation(now = new Date(), approved = false
   if (!appointment) return false;
   const lease = { _id: appointment._id, [due]: until };
   try {
-    if (appointment.mode === 'Online' && !hasZoomMeeting(appointment)) {
+    if (!completed && appointment.mode === 'Online' && !hasZoomMeeting(appointment)) {
       await confirmedAppointment(appointment);
     }
-    const current = await Appointment.findOne({ ...criteria, ...lease })
+    const query = Appointment.findOne({ ...criteria, ...lease })
       .populate({ path: 'patient', select: 'user', populate: { path: 'user', select: 'firstName email' } })
       .populate({ path: 'doctor', select: 'user specialization hospitalName clinicName clinicAddress workingLocation',
         populate: { path: 'user', select: 'firstName lastName' } });
+    const current = await (completed ? query.populate('guestUser', 'name email isVerified') : query);
     if (!current) return true;
-    if (!current.patient?.user?.email) throw new Error('Missing recipient');
-    await transporter.sendMail(confirmationMail(current, approved));
+    if (!completed && !current.patient?.user?.email) throw new Error('Missing recipient');
+    const mail = completed ? await completionMail(current) : confirmationMail(current, approved);
+    if (!mail) {
+      await Appointment.updateOne(lease, { $unset: { [due]: 1 } }, { timestamps: false });
+      return true;
+    }
+    await transporter.sendMail(mail);
     await Appointment.updateOne(lease, {
       $set: { [sent]: new Date() }, $unset: { [due]: 1 },
     }, { timestamps: false });
@@ -142,7 +150,7 @@ export async function deliverNextConfirmation(now = new Date(), approved = false
     await Appointment.updateOne(lease, attempts >= 12
       ? { $unset: { [due]: 1 } }
       : { $set: { [due]: new Date(now.getTime() + delay) } }, { timestamps: false });
-    logger.warn('Appointment confirmation delivery failed', { appointmentId: appointment._id, attempts });
+    logger.warn('Appointment email delivery failed', { appointmentId: appointment._id, stage: prefix, attempts });
   }
   return true;
 }
@@ -156,7 +164,8 @@ export function startAppointmentConfirmationWorker() {
       for (let n = 0; n < 20; n++) {
         const submitted = await deliverNextConfirmation();
         const approved = await deliverNextConfirmation(new Date(), true);
-        if (!submitted && !approved) break;
+        const completed = await deliverNextConfirmation(new Date(), 'completed');
+        if (!submitted && !approved && !completed) break;
       }
     } catch {
       logger.warn('Appointment confirmation queue unavailable');

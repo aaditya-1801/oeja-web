@@ -12,6 +12,7 @@ import Notification from '../models/Notification.js';
 import Appointment from '../models/Appointment.js';
 import Prescription from '../models/Prescription.js';
 import AuditLog from '../models/AuditLog.js';
+import { exportVaultZip, previewRecord } from '../controllers/vault.controller.js';
 import { getPatientRecords, previewMedicalRecord } from '../controllers/medicalRecord.controller.js';
 import { createVaultAccessRequest, getDoctorMedicalHistory, previewDoctorMedicalRecord, getPatientVaultAccess, respondVaultAccessRequest, downloadDoctorPatientVaultRecord } from '../controllers/vaultAccess.controller.js';
 
@@ -19,35 +20,45 @@ const objectId = () => new mongoose.Types.ObjectId();
 const response = () => ({ statusCode: 200, headers: {}, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; }, send(body) { this.body = body; return this; }, setHeader(key, val) { this.headers[key] = val; } });
 const pdf = Buffer.from('%PDF-1.4 synthetic record');
 
-test('patient can select only explicitly authorized family records and cannot preview another record', async (t) => {
-  const self = objectId(), shared = objectId(), stranger = objectId(), uid = objectId(), recordId = objectId();
-  let allowed = true;
-  const patientQuery = { _id: self, select() { return this; }, lean: async () => ({ _id: self }) };
-  t.mock.method(Patient, 'findOne', () => patientQuery);
-  t.mock.method(PatientFamilyAccess, 'find', (query) => {
-    assert.equal(query.familyUser, uid); assert.equal(query.canView, true); assert.equal(query.revokedAt, null);
-    return { select: () => ({ lean: async () => allowed ? [{ patient: shared }] : [] }) };
+test('family links cannot grant record list, preview or Vault export access', async (t) => {
+  const self = objectId(), shared = objectId(), uid = objectId(), recordId = objectId();
+  const own = { _id: self, select() { return this; }, populate() { return this; } };
+  t.mock.method(Patient, 'findOne', () => own);
+  const family = t.mock.method(PatientFamilyAccess, 'find', () => {
+    throw new Error('Legacy family grants must not participate in record authorization');
   });
   const recordList = t.mock.method(MedicalRecord, 'find', (query) => {
-    assert.equal(query.patient, String(shared));
-    return { populate: () => ({ sort: async () => [{ _id: recordId, patient: shared }] }) };
+    assert.equal(query.patient, String(self));
+    return { populate: () => ({ sort: async () => [{ _id: recordId, patient: self }] }) };
   });
-  const patientReq = (patientId) => ({ user: { _id: uid, role: 'Patient' }, params: { patientId: String(patientId) } });
-  const ownShared = response(); await getPatientRecords(patientReq(shared), ownShared);
-  assert.equal(ownShared.statusCode, 200); assert.equal(ownShared.body[0].patient, shared);
-  const unrelated = response(); await getPatientRecords(patientReq(stranger), unrelated);
-  assert.equal(unrelated.statusCode, 403); assert.equal(recordList.mock.callCount(), 1);
-  const recordFind = t.mock.method(MedicalRecord, 'findOne', async (query) => {
-    assert.equal(query.patient, String(shared)); assert.equal(query._id, String(recordId));
-    return { fileUrl: 'https://res.cloudinary.com/test/raw/upload/file', originalFilename: 'family.pdf' };
-  });
+  const user = { _id: uid, role: 'Patient' };
+  const ownList = response();
+  await getPatientRecords({ user, params: { patientId: String(self) } }, ownList);
+  assert.equal(ownList.statusCode, 200);
+  assert.equal(ownList.body[0].patient, self);
+  const familyList = response();
+  await getPatientRecords({ user, params: { patientId: String(shared) } }, familyList);
+  assert.equal(familyList.statusCode, 403);
+  assert.equal(recordList.mock.callCount(), 1);
+
   t.mock.method(axios, 'get', async () => ({ data: pdf }));
-  const previewReq = { user: { _id: uid, role: 'Patient' }, params: { id: String(recordId) }, query: { patientId: String(shared) } };
-  const preview = response(); await previewMedicalRecord(previewReq, preview);
-  assert.equal(preview.statusCode, 200); assert.deepEqual(preview.body, pdf);
-  allowed = false;
-  const revoked = response(); await previewMedicalRecord(previewReq, revoked);
-  assert.equal(revoked.statusCode, 403); assert.equal(recordFind.mock.callCount(), 1);
+  const recordFind = t.mock.method(MedicalRecord, 'findOne', async (query) => {
+    assert.equal(query.patient, self);
+    assert.equal(query._id, String(recordId));
+    return { fileUrl: 'https://res.cloudinary.com/test/raw/upload/file', originalFilename: 'own.pdf' };
+  });
+  const req = { user, params: { id: String(recordId) }, query: { patientId: String(shared) } };
+  for (const handler of [previewMedicalRecord, previewRecord, exportVaultZip]) {
+    const denied = response();
+    await handler(req, denied);
+    assert.equal(denied.statusCode, 403);
+  }
+  assert.equal(recordFind.mock.callCount(), 0);
+  assert.equal(family.mock.callCount(), 0);
+  const preview = response();
+  await previewMedicalRecord({ ...req, query: {} }, preview);
+  assert.equal(preview.statusCode, 200);
+  assert.deepEqual(preview.body, pdf);
 });
 
 test('doctor medical history and preview use the exact patient and selected document IDs', async (t) => {

@@ -259,7 +259,13 @@ export const updateAppointmentStatus = async (req, res) => {
     const selector = { _id: appointment._id, doctor: doctor._id, status: appointment.status };
     const approval = status === 'Accepted' && appointment.status === 'Scheduled' && appointment.testName !== 'AskDoc consultation';
     const update = { status, ...(approval && { approvalDueAt: new Date() }) };
-    if (status === 'Completed') update.completedAt = new Date();
+    if (status === 'Completed') {
+      if (appointment.mode === 'Online' && appointment.status !== 'Accepted') {
+        return res.status(409).json({ message: 'Only confirmed online appointments can be completed.' });
+      }
+      update.completedAt = new Date();
+      if (appointment.mode === 'Online') update.completionDueAt = update.completedAt;
+    }
     if (provision) {
       const startTime = appointmentSlotStart(appointment.date, appointment.timeSlot);
       if (!startTime) return res.status(409).json({ message: 'This appointment has an invalid time slot.' });
@@ -295,7 +301,7 @@ export const updateAppointmentStatus = async (req, res) => {
     };
     const results = await Promise.allSettled([
       patient?._id && notify(patient._id, message),
-      !approval && patient?.email && sendEmailNotification(patient.email, 'Appointment Status Update - OejaSwasthSetu', message),
+      !approval && !(status === 'Completed' && appointment.mode === 'Online') && patient?.email && sendEmailNotification(patient.email, 'Appointment Status Update - OejaSwasthSetu', message),
       patient?.phone && sendSms(patient.phone, message),
       status === 'Accepted' && notify(req.user._id, 'Your appointment was accepted. Open your schedule for details.'),
     ]);

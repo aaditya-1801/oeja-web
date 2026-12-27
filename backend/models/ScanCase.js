@@ -44,10 +44,6 @@ const scanCaseSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
-    familyAccessId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'PatientFamilyAccess',
-    },
     actingFor: {
       isActingForOther: { type: Boolean, default: false },
       relationship: { type: String, default: 'self' }, // 'self', 'parent', 'child', 'spouse', 'guardian', 'other'

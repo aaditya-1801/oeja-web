@@ -93,13 +93,13 @@ export const grantFamilyAccessSchema = Joi.object({
   email: Joi.string().email().max(254).required(),
   canBook: Joi.boolean().default(false),
   canTrack: Joi.boolean().default(false),
-  canView: Joi.boolean().default(false),
+  canView: Joi.any().strip(), // Accept legacy client payloads without granting record access.
 }).unknown(false);
 
 export const updateFamilyAccessSchema = Joi.object({
   canBook: Joi.boolean().required(),
   canTrack: Joi.boolean().required(),
-  canView: Joi.boolean().required(),
+  canView: Joi.any().strip(), // Accept legacy client payloads without granting record access.
 }).unknown(false);
 
 export const validateDate = (date) => {
