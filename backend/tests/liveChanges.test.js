@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import ScanCase from '../models/ScanCase.js';
 import { initSocket } from '../sockets/index.js';
 import Patient from '../models/Patient.js';
 import RekhaBooking from '../models/RekhaBooking.js';
@@ -87,4 +88,36 @@ test('an authenticated WebSocket receives multiple changes on the same connectio
     assert.equal(socket.id, id);
   }
   assert.equal(socket.io.engine.transport.name, 'websocket');
+});
+
+test('scan case consents do not invalidate the personal Vault', async t => {
+  t.mock.method(ScanCase, 'findById', () => ({
+    select: () => ({ lean: async () => ({ patient: 'patient-user' }) }),
+  }));
+  const io = socketSpy();
+  await publishChange(io, 'Consent', { case: 'scan-case', patient: 'patient-user' }, 'consent');
+  assert.deepEqual(io.events, [{
+    rooms: ['live:role:Admin', 'live:user:patient-user'],
+    args: ['app:changed', 'scan', 'scan-case'],
+  }]);
+});
+
+test('meeting link preparation updates the appointment without refreshing slots', async t => {
+  t.mock.method(Patient, 'find', () => ({ distinct: async () => ['patient-user'] }));
+  const io = socketSpy();
+  await publishChange(io, 'Appointment', { patient: 'patient' }, 'appointment', ['meetingLink']);
+  assert.deepEqual(io.events, [{
+    rooms: ['live:user:patient-user'],
+    args: ['app:changed', 'appointments'],
+  }]);
+});
+
+test('inventory updates invalidate slots while hospital reservation locks stay internal', async () => {
+  const io = socketSpy();
+  await publishChange(io, 'Hospital', {}, 'hospital', ['bookingReservations.0.leaseUntil', 'bookingActivitySeq']);
+  await publishChange(io, 'RekhaSlotInventory', { hospital: 'hospital' }, 'inventory', ['activeBookingIds', 'updatedAt']);
+  assert.deepEqual(io.events, [{
+    rooms: ['live:role:Patient', 'live:role:Admin'],
+    args: ['app:changed', 'capacity', 'hospital', 'rekha-slots'],
+  }]);
 });

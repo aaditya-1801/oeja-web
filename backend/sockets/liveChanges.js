@@ -5,8 +5,8 @@ import logger from '../utils/logger.js';
 const domains = {
   Doctor: 'doctors', Review: 'doctors', Appointment: 'appointments', AskDocCheckout: 'askdoc',
   Helper: 'helpers', Hospital: 'capacity', PricingConfig: 'capacity', PricingConfigState: 'capacity',
-  RekhaSlotInventory: 'capacity', RekhaBooking: 'rekha', RekhaAssignmentOffer: 'rekha',
-  RekhaPayment: 'rekha', RekhaShift: 'rekha', VisitStep: 'rekha', RekhaChatMessage: 'rekha-chat',
+  RekhaSlotInventory: 'rekha-slots', RekhaBooking: 'rekha', RekhaAssignmentOffer: 'rekha',
+  RekhaPayment: 'rekha-payment', RekhaShift: 'rekha', VisitStep: 'rekha', RekhaChatMessage: 'rekha-chat',
   RekhaInsuranceClaim: 'rekha', RekhaComplaint: 'rekha', RekhaOperationsAlert: 'rekha', RekhaEmergencyIncident: 'rekha',
   RekhaRating: 'rekha', RekhaWorkerPayout: 'rekha', Refund: 'scan', RefundOperation: 'rekha',
   Volunteer: 'emergency', EmergencyRequest: 'emergency',
@@ -19,7 +19,7 @@ const domains = {
   ScanOpsTask: 'scan', ScanComplaint: 'scan', RadiologyReport: 'scan', AiRun: 'scan', AiResult: 'scan',
 };
 
-const fields = ('appointment user patient patientProfile doctor guestUser bookedBy helper selectedHelper eligibleHelpers ' +
+const fields = ('appointment hospital user patient patientProfile doctor guestUser bookedBy helper selectedHelper eligibleHelpers ' +
   'replacementHelper booking recipient familyUser ownerUser requesterGuest requesterUser acceptedVolunteer ' +
   'matchedVolunteers partner pharmacy lab assignedRadiologist assignedTo case uploadedBy').split(' ');
 
@@ -42,8 +42,9 @@ export async function publishChange(io, model, row, id, changed) {
   const internal = model === 'RekhaBooking' ? ['assignmentNextActionAt', 'reservationLeaseUntil'] : [];
   const visible = changed?.filter(key => key !== 'updatedAt' && key !== '__v' && !internal.includes(key));
   if (visible?.length === 0) return;
+  if (model === 'Hospital' && visible?.every(key => key === 'bookingActivitySeq' || key.startsWith('bookingReservations'))) return;
   const location = model === 'RekhaBooking' && visible?.every(key => key.startsWith('tripTimer.lastKnownGps'));
-  const topic = location ? 'rekha-location' : domains[model];
+  const topic = location ? 'rekha-location' : model === 'Consent' && row?.case ? 'scan' : domains[model];
   if (!topic) return;
   let resourceId;
   const rooms = new Set();
@@ -57,8 +58,22 @@ export async function publishChange(io, model, row, id, changed) {
     }));
   };
   const broadcast = () => {
-    if (rooms.size) io.to([...rooms]).emit('app:changed', topic, ...(resourceId ? [resourceId] : []));
+    if (!rooms.size) return;
+    const recipients = io.to([...rooms]);
+    // Older clients consume the first argument. Mobile can narrow the same event.
+    if (topic === 'rekha-slots' || topic === 'rekha-payment') {
+      const legacy = topic === 'rekha-slots' ? 'capacity' : 'rekha';
+      recipients.emit('app:changed', legacy, resourceId ?? null, topic);
+      return;
+    }
+    recipients.emit('app:changed', topic, ...(resourceId ? [resourceId] : []));
   };
+  if (topic === 'rekha-slots') {
+    resourceId = row?.hospital ? String(row.hospital) : undefined;
+    role('Patient');
+    role('Admin');
+    return broadcast();
+  }
   if (topic === 'capacity' || ['ScanConfig', 'ScanConsentPolicy', 'PriceItem'].includes(model)) {
     role('Patient');
     role('Admin');
@@ -92,17 +107,19 @@ export async function publishChange(io, model, row, id, changed) {
   } else if (topic === 'appointments' || topic === 'askdoc') {
     if (model === 'Payment' && !row.appointment) return;
     if (model === 'Appointment' && visible?.length &&
-      visible.every(k => /^(zoomCheckAt|zoomWatchUntil|confirmation(DueAt|SentAt|Attempts)|approval(DueAt|SentAt|Attempts)|completion(DueAt|SentAt|Attempts))$/.test(k))) return;
+      visible.every(k => /^(zoomCheckAt|zoomWatchUntil|zoomProvisioningUntil|reminderSentAt|clinicReminder[14]hSentAt|confirmation(DueAt|SentAt|Attempts)|approval(DueAt|SentAt|Attempts)|completion(DueAt|SentAt|Attempts))$/.test(k))) return;
     // Reservations and immediate visits also change the public AskDoc directory.
     if (topic === 'askdoc' || row.instant) notifyDirectory(io);
     users(row.guestUser);
-    if (topic === 'appointments' && row.doctor) {
+    // Only appointment changes that affect the slot should refresh the availability grid.
+    const slotChanged = !visible || visible.some(key => ['date', 'timeSlot', 'status', 'doctor', 'mode', 'durationMinutes'].includes(key));
+    if (model === 'Appointment' && row.doctor && slotChanged) {
       const slots = io.to('booking:slots:' + row.doctor);
       slots.emit('app:changed', 'slots', String(row.doctor));
       slots.emit('booking.slots-changed');
     }
     await Promise.all([profiles('Patient', row.patient), profiles('Doctor', row.doctor)]);
-  } else if (topic === 'rekha' || topic === 'rekha-chat' || topic === 'rekha-location') {
+  } else if (topic === 'rekha' || topic === 'rekha-chat' || topic === 'rekha-location' || topic === 'rekha-payment') {
     role('Admin');
     const booking = model === 'RekhaBooking' ? row : row.booking
       ? await profile('RekhaBooking', row.booking, 'bookedBy patient helper selectedHelper') : null;
@@ -111,7 +128,7 @@ export async function publishChange(io, model, row, id, changed) {
     users(booking?.bookedBy, row.bookedBy);
     await Promise.all([
       profiles('Patient', booking?.patient),
-      topic !== 'rekha-chat' && family(booking?.patient, 'canTrack'),
+      (topic === 'rekha' || topic === 'rekha-location') && family(booking?.patient, 'canTrack'),
       profiles('Helper', row.helper, row.eligibleHelpers, row.replacementHelper, booking?.helper, booking?.selectedHelper),
     ]);
   } else if (topic === 'emergency') {
