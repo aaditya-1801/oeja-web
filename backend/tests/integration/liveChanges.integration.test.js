@@ -81,11 +81,18 @@ test('committed changes reach authorized live clients without exposing booking d
   await RekhaBooking.collection.insertOne({ _id: b, patient: p, bookedBy: patient.id });
   await RekhaAssignmentOffer.collection.insertOne({ booking: b, eligibleHelpers: [h] });
   await waitFor(() => [patient, helper].every(c => c.received('rekha')), 'offer and booking');
+  await RekhaBooking.collection.updateOne({ _id: b }, {
+    $set: { 'tripTimer.lastKnownGps': { lat: 1, lng: 1 }, updatedAt: new Date() },
+  });
+  await waitFor(() => patient.received('rekha-location'), 'scoped GPS update');
+  assert.deepEqual(patient.events.find(args => args[0] === 'rekha-location'), ['rekha-location', String(b)]);
   for (const c of [other, guest]) {
+    assert.equal(c.received('rekha-location'), false);
     assert.equal(c.received('appointments'), false);
     assert.equal(c.received('rekha'), false);
   }
   for (const c of [patient, guest, other, doctor, helper]) {
-    assert.ok(c.events.every(args => args.length === 1 && typeof args[0] === 'string'));
+    assert.ok(c.events.every(([topic, resource, ...rest]) => typeof topic === 'string' &&
+      (resource === undefined || /^[a-f0-9]{24}$/i.test(resource)) && rest.length === 0));
   }
 });

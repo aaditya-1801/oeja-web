@@ -32,7 +32,12 @@ export const initSocket = (server) => {
 
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+    const strict = socket.handshake.auth?.appLive === true;
+    const authError = (expired = false) => Object.assign(new Error('Live session authentication required.'), {
+      data: { code: expired ? 'LIVE_SESSION_EXPIRED' : 'LIVE_AUTH_REQUIRED' },
+    });
     if (!token) {
+      if (strict) return next(authError());
       socket.authenticatedUserId = null;
       socket.authenticatedUserRole = null;
       return next();
@@ -42,10 +47,12 @@ export const initSocket = (server) => {
       const actor = await attachActorFromToken(token);
       socket.authenticatedUserId = String(actor.user?._id || actor.guest?._id);
       socket.authenticatedUserRole = actor.user?.role || null;
+      if (strict) socket.data.authExpiresAt = actor.expiresAt;
       next();
     } catch (err) {
       if (!isAuthenticationError(err)) return next(err);
       logger.warn('Socket authentication failed', { socketId: socket.id, errorName: err.name });
+      if (strict) return next(authError(err.name === 'TokenExpiredError'));
       socket.authenticatedUserId = null;
       socket.authenticatedUserRole = null;
       next();
@@ -57,6 +64,9 @@ export const initSocket = (server) => {
   });
 
   io.on('connection', (socket) => {
+    const expiresAt = socket.data.authExpiresAt;
+    const expiration = expiresAt ? setTimeout(() => socket.disconnect(true), Math.max(0, expiresAt - Date.now())) : undefined;
+    expiration?.unref();
     joinLiveRooms(socket);
     if (socket.authenticatedUserId) socket.join(socket.authenticatedUserId);
     logger.info('Socket connected', { socketId: socket.id, authenticated: !!socket.authenticatedUserId });
@@ -69,6 +79,14 @@ export const initSocket = (server) => {
       if (socket.data.slotRoom) socket.leave(socket.data.slotRoom);
       socket.data.slotRoom = doctorId ? 'booking:slots:' + doctorId : null;
       if (socket.data.slotRoom) socket.join(socket.data.slotRoom);
+    });
+
+    socket.on('unwatch_booking', (doctorId) => {
+      const room = 'booking:slots:' + doctorId;
+      if (socket.data.slotRoom === room) {
+        socket.leave(room);
+        socket.data.slotRoom = null;
+      }
     });
 
     socket.on('join', (userId) => {
@@ -117,6 +135,7 @@ export const initSocket = (server) => {
     });
 
     socket.on('disconnect', (reason) => {
+      clearTimeout(expiration);
       logger.info('Socket disconnected', { socketId: socket.id, reason });
     });
 

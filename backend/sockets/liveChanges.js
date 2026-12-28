@@ -6,7 +6,7 @@ const domains = {
   Doctor: 'doctors', Review: 'doctors', Appointment: 'appointments', AskDocCheckout: 'askdoc',
   Helper: 'helpers', Hospital: 'capacity', PricingConfig: 'capacity', PricingConfigState: 'capacity',
   RekhaSlotInventory: 'capacity', RekhaBooking: 'rekha', RekhaAssignmentOffer: 'rekha',
-  RekhaPayment: 'rekha', RekhaShift: 'rekha', VisitStep: 'rekha', RekhaChatMessage: 'rekha',
+  RekhaPayment: 'rekha', RekhaShift: 'rekha', VisitStep: 'rekha', RekhaChatMessage: 'rekha-chat',
   RekhaInsuranceClaim: 'rekha', RekhaComplaint: 'rekha', RekhaOperationsAlert: 'rekha', RekhaEmergencyIncident: 'rekha',
   RekhaRating: 'rekha', RekhaWorkerPayout: 'rekha', Refund: 'scan', RefundOperation: 'rekha',
   Volunteer: 'emergency', EmergencyRequest: 'emergency',
@@ -19,7 +19,7 @@ const domains = {
   ScanOpsTask: 'scan', ScanComplaint: 'scan', RadiologyReport: 'scan', AiRun: 'scan', AiResult: 'scan',
 };
 
-const fields = ('user patient patientProfile doctor guestUser bookedBy helper selectedHelper eligibleHelpers ' +
+const fields = ('appointment user patient patientProfile doctor guestUser bookedBy helper selectedHelper eligibleHelpers ' +
   'replacementHelper booking recipient familyUser ownerUser requesterGuest requesterUser acceptedVolunteer ' +
   'matchedVolunteers partner pharmacy lab assignedRadiologist assignedTo case uploadedBy').split(' ');
 
@@ -39,8 +39,13 @@ const profileUsers = async (name, ids) => ids.length
   ? mongoose.models[name].find({ _id: { $in: ids } }).distinct('user') : [];
 
 export async function publishChange(io, model, row, id, changed) {
-  const topic = domains[model];
+  const internal = model === 'RekhaBooking' ? ['assignmentNextActionAt', 'reservationLeaseUntil'] : [];
+  const visible = changed?.filter(key => key !== 'updatedAt' && key !== '__v' && !internal.includes(key));
+  if (visible?.length === 0) return;
+  const location = model === 'RekhaBooking' && visible?.every(key => key.startsWith('tripTimer.lastKnownGps'));
+  const topic = location ? 'rekha-location' : domains[model];
   if (!topic) return;
+  let resourceId;
   const rooms = new Set();
   const users = (...ids) => values(...ids).forEach(user => rooms.add('live:user:' + user));
   const role = name => rooms.add('live:role:' + name);
@@ -52,7 +57,7 @@ export async function publishChange(io, model, row, id, changed) {
     }));
   };
   const broadcast = () => {
-    if (rooms.size) io.to([...rooms]).emit('app:changed', topic);
+    if (rooms.size) io.to([...rooms]).emit('app:changed', topic, ...(resourceId ? [resourceId] : []));
   };
   if (topic === 'capacity' || ['ScanConfig', 'ScanConsentPolicy', 'PriceItem'].includes(model)) {
     role('Patient');
@@ -62,12 +67,15 @@ export async function publishChange(io, model, row, id, changed) {
   if (topic === 'doctors') {
     notifyDirectory(io);
     if (model === 'Doctor') {
-      io.to('booking:slots:' + id).emit('booking.slots-changed');
+      const slots = io.to('booking:slots:' + id);
+      slots.emit('app:changed', 'slots', String(id));
+      slots.emit('booking.slots-changed');
       users(row?.user);
     } else await profiles('Doctor', row?.doctor);
     return broadcast();
   }
   if (model === 'Helper') {
+    if (visible?.every(key => key.startsWith('currentLocation'))) return;
     // A public worker search needs updates on availability, not every location ping.
     if (!changed || changed.some(k => /^(isOnline|verificationStatus|approvedServices|activeShiftBooking|city|locality|trainingCompleted|isHero)/.test(k))) role('Patient');
     role('Admin');
@@ -82,21 +90,28 @@ export async function publishChange(io, model, row, id, changed) {
   } else if (topic === 'notifications') {
     users(row.recipient);
   } else if (topic === 'appointments' || topic === 'askdoc') {
-    if (model === 'Appointment' && changed?.length &&
-      changed.every(k => /^(zoomCheckAt|zoomWatchUntil|confirmation(DueAt|SentAt|Attempts)|approval(DueAt|SentAt|Attempts)|completion(DueAt|SentAt|Attempts))$/.test(k))) return;
+    if (model === 'Payment' && !row.appointment) return;
+    if (model === 'Appointment' && visible?.length &&
+      visible.every(k => /^(zoomCheckAt|zoomWatchUntil|confirmation(DueAt|SentAt|Attempts)|approval(DueAt|SentAt|Attempts)|completion(DueAt|SentAt|Attempts))$/.test(k))) return;
     // Reservations and immediate visits also change the public AskDoc directory.
     if (topic === 'askdoc' || row.instant) notifyDirectory(io);
     users(row.guestUser);
-    if (row.doctor) io.to('booking:slots:' + row.doctor).emit('booking.slots-changed');
+    if (topic === 'appointments' && row.doctor) {
+      const slots = io.to('booking:slots:' + row.doctor);
+      slots.emit('app:changed', 'slots', String(row.doctor));
+      slots.emit('booking.slots-changed');
+    }
     await Promise.all([profiles('Patient', row.patient), profiles('Doctor', row.doctor)]);
-  } else if (topic === 'rekha') {
+  } else if (topic === 'rekha' || topic === 'rekha-chat' || topic === 'rekha-location') {
     role('Admin');
     const booking = model === 'RekhaBooking' ? row : row.booking
       ? await profile('RekhaBooking', row.booking, 'bookedBy patient helper selectedHelper') : null;
+    const bookingId = model === 'RekhaBooking' ? id : row.booking;
+    resourceId = bookingId ? String(bookingId) : undefined;
     users(booking?.bookedBy, row.bookedBy);
     await Promise.all([
       profiles('Patient', booking?.patient),
-      family(booking?.patient, 'canTrack'),
+      topic !== 'rekha-chat' && family(booking?.patient, 'canTrack'),
       profiles('Helper', row.helper, row.eligibleHelpers, row.replacementHelper, booking?.helper, booking?.selectedHelper),
     ]);
   } else if (topic === 'emergency') {
@@ -111,6 +126,8 @@ export async function publishChange(io, model, row, id, changed) {
     role('Admin');
     const scan = model === 'ScanCase' ? row : row.case
       ? await profile('ScanCase', row.case, 'patient assignedRadiologist') : null;
+    const caseId = model === 'ScanCase' ? id : row.case;
+    resourceId = caseId ? String(caseId) : undefined;
     users(scan?.patient, scan?.assignedRadiologist, row.assignedTo);
   } else {
     users(row.user, row.familyUser, row.ownerUser, row.uploadedBy);
@@ -134,17 +151,28 @@ export function watchLiveChanges(io) {
   const models = Object.fromEntries(Object.keys(domains).filter(name => mongoose.models[name])
     .map(name => [mongoose.models[name].collection.name, name]));
   const projection = Object.fromEntries(fields.map(key => ['fullDocument.' + key, 1]));
-  let stream, retry, stopped = false;
+  let stream, retry, resumeToken, needsResync = false, stopped = false;
   function open() {
     if (stopped) return;
     const cursor = mongoose.connection.db.watch([
       { $match: { 'ns.coll': { $in: Object.keys(models) }, operationType: { $in: ['insert', 'update', 'replace', 'delete'] } } },
       { $project: { ...projection, 'ns.coll': 1, documentKey: 1, operationType: 1,
         instant: { $eq: ['$fullDocument.testName', 'AskDoc consultation'] },
-        changed: { $map: { input: { $objectToArray: '$updateDescription.updatedFields' }, as: 'item', in: '$$item.k' } } } },
-    ], { fullDocument: 'updateLookup' });
+        changed: { $cond: [{ $eq: ['$operationType', 'update'] }, { $concatArrays: [
+          { $map: { input: { $objectToArray: '$updateDescription.updatedFields' }, as: 'item', in: '$$item.k' } },
+          { $ifNull: ['$updateDescription.removedFields', []] },
+        ] }, null] } } },
+    ], { fullDocument: 'updateLookup', ...(resumeToken && { resumeAfter: resumeToken }) });
     stream = cursor;
+    cursor.on('resumeTokenChanged', token => {
+      resumeToken = token;
+      if (needsResync && stream === cursor) {
+        needsResync = false;
+        io.emit('app:resync');
+      }
+    });
     cursor.on('change', event => {
+      resumeToken = event._id ?? resumeToken;
       if (stopped || !io.engine.clientsCount) return;
       void publishChange(io, models[event.ns.coll], event.fullDocument && { ...event.fullDocument, instant: event.instant }, event.documentKey._id, event.changed)
         .catch(error => logger.warn('Live invalidation failed', { errorName: error.name }));
@@ -153,6 +181,12 @@ export function watchLiveChanges(io) {
       if (stopped || stream !== cursor) return;
       stream = null;
       void cursor.close().catch(() => {});
+      if (error?.code === 40573) {
+        logger.error('Live updates require a MongoDB replica set or sharded cluster.');
+        return;
+      }
+      if (error?.code === 286 || error?.codeName === 'ChangeStreamHistoryLost') resumeToken = undefined;
+      needsResync ||= !resumeToken;
       logger.warn('Live database updates interrupted, retrying', { code: error?.code });
       retry = setTimeout(open, 15000);
       retry.unref();
