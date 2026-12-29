@@ -5,7 +5,8 @@ import { canonicalPhone } from '../src/modules/auth/phone.js';
 const userSchema = new mongoose.Schema(
   {
     // Retain the old value when reading existing patient records.
-    authMethod: { type: String, enum: ['password', 'phone'], default: 'password' },
+    authMethod: { type: String, enum: ['password', 'phone', 'google'], default: 'password' },
+    googleSubject: { type: String, select: false },
     authSessionSerial: { type: Number, default: 0, select: false },
     authPhone: { type: String, select: false },
     firstName: { 
@@ -26,7 +27,7 @@ const userSchema = new mongoose.Schema(
     },
     password: { 
       type: String, 
-      required: [function () { return this.role !== 'Patient' || this.authMethod !== 'phone'; }, 'Password is required'],
+      required: [function () { return this.role !== 'Patient' || this.authMethod === 'password'; }, 'Password is required'],
       minlength: 8 
     },
     role: { 
@@ -62,12 +63,17 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ email: 1 }, { name: 'auth_email_unique', unique: true, partialFilterExpression: { email: { $type: 'string' } } });
+userSchema.index({ googleSubject: 1 }, { unique: true, partialFilterExpression: { googleSubject: { $type: 'string' } } });
 userSchema.index({ phone: 1 }, { name: 'user_contact_phone' });
 userSchema.index({ authPhone: 1 }, { name: 'user_canonical_contact_phone' });
 
 userSchema.pre('validate', function () {
   if (this.authMethod === 'phone' && (this.isNew || this.isModified('authMethod'))) {
     this.invalidate('authMethod', 'New accounts require email and password registration.');
+  }
+  if (this.authMethod === 'google' && (this.isNew || this.isModified('authMethod')) &&
+      (this.role !== 'Patient' || !this.googleSubject)) {
+    this.invalidate('authMethod', 'A Google registration requires a linked patient identity.');
   }
   if (this.isNew || this.isModified('phone')) this.authPhone = canonicalPhone(this.phone);
 });

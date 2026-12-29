@@ -17,6 +17,7 @@ import { hashOtp, equalHash, signAccess, verifyAccess, STAFF_ROLES } from '../cr
 import { attachActorFromToken } from '../access.js';
 import { randomOejaId } from '../utils/oejaId.generator.js';
 import { canonicalPhone } from '../phone.js';
+import { verifyGoogleIdentity } from '../google.service.js';
 import transporter from '../../../../config/emailConfig.js';
 import { sendEmailCode } from '../emailVerification.js';
 import authRoutes from '../../../../routes/auth.routes.js';
@@ -413,4 +414,116 @@ test('MSG91 uses configured template variables and propagates provider failures'
   assert.deepEqual(JSON.parse(request.options.body).recipients, [{ mobiles: '919876543210', code: '123456' }]);
   globalThis.fetch.mock.mockImplementation(async () => ({ ok: false }));
   await assert.rejects(sms.sendOtp(user.phone, '123456'), /SMS provider rejected/);
+});
+
+
+test('Google verification uses the configured audience and a verified email', async t => {
+  const previous = process.env.GOOGLE_OAUTH_CLIENT_ID;
+  process.env.GOOGLE_OAUTH_CLIENT_ID = 'fixture.apps.googleusercontent.com';
+  t.after(() => {
+    if (previous === undefined) delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+    else process.env.GOOGLE_OAUTH_CLIENT_ID = previous;
+  });
+  const tokenInfo = { sub: 'synthetic-google-subject', email: 'patient@gmail.com', email_verified: true, given_name: 'Test' };
+  const verify = async ({ idToken, audience }) => {
+    assert.equal(idToken, 'synthetic-token');
+    assert.equal(audience, process.env.GOOGLE_OAUTH_CLIENT_ID);
+    return { getPayload: () => tokenInfo };
+  };
+  const identity = await verifyGoogleIdentity('synthetic-token', verify);
+  assert.equal(identity.sub, tokenInfo.sub);
+  assert.equal(identity.email, tokenInfo.email);
+  tokenInfo.email_verified = false;
+  await assert.rejects(verifyGoogleIdentity('synthetic-token', verify), { code: 'GOOGLE_INVALID' });
+});
+
+function captureGoogleCode(t, email) {
+  let code;
+  t.mock.method(transporter, 'sendMail', async message => {
+    assert.equal(message.to.address, email);
+    assert.match(message.subject, /sign-in code/);
+    code = message.text.match(/\b\d{6}\b/)[0];
+    return { accepted: [email] };
+  });
+  return () => code;
+}
+
+test('Google onboarding requires an email code before profile setup and a valid profile before creating a session', async t => {
+  const identity = { sub: 'new-patient', email: 'patient@gmail.com', firstName: 'Test', lastName: 'Patient' };
+  const getCode = captureGoogleCode(t, identity.email);
+  t.mock.method(User, 'findOne', () => ({ select: async () => null }));
+  const google = t.mock.fn(async (verified, _device, profile) => {
+    assert.equal(verified.sub, identity.sub);
+    assert.equal(profile.phone, '+919876543210');
+    assert.equal(profile.dateOfBirth.toISOString().slice(0, 10), '1995-05-16');
+    return sessionResult;
+  });
+  const { post } = await harness(t, { verifyGoogle: async () => identity, sessions: { google } });
+  const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+  assert.equal((await post('/google', { idToken: 'synthetic' })).status, 403);
+  const start = await post('/google', { idToken: 'synthetic' }, headers);
+  assert.equal(start.status, 200);
+  assert.equal(start.headers.get('set-cookie'), null);
+  const initial = await start.json();
+  assert.equal(initial.onboardingToken, undefined);
+  assert.equal(initial.accessToken, undefined);
+  const { challengeToken } = initial;
+  assert.equal((await post('/google/complete-profile', { onboardingToken: challengeToken }, headers)).status, 401);
+
+  const otp = getCode();
+  const wrongCode = otp === '000000' ? '111111' : '000000';
+  assert.equal((await post('/google/verify', { challengeToken, otp: wrongCode }, headers)).status, 400);
+  assert.equal((await post('/email/login/verify', { challengeToken, otp }, headers)).status, 400);
+  const verified = await post('/google/verify', { challengeToken, otp }, headers);
+  assert.equal(verified.status, 200);
+  assert.equal(verified.headers.get('set-cookie'), null);
+  assert.equal(google.mock.callCount(), 0);
+  const payload = await verified.json();
+  assert.equal(payload.step, 'profile');
+  assert.equal(payload.accessToken, undefined);
+  assert.equal((await post('/google/verify', { challengeToken, otp }, headers)).status, 400);
+
+  const profile = { onboardingToken: payload.onboardingToken, firstName: 'Test', lastName: 'Patient', phone: '+919876543210', gender: 'Other' };
+  const invalid = await post('/google/complete-profile', { ...profile, dateOfBirth: '1995-02-30' }, headers);
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.headers.get('set-cookie'), null);
+  assert.equal(google.mock.callCount(), 0);
+  const completed = await post('/google/complete-profile', { ...profile, dateOfBirth: '1995-05-16' }, headers);
+  assert.equal(completed.status, 200);
+  assert.match(completed.headers.get('set-cookie'), /HttpOnly/i);
+  assert.equal(google.mock.callCount(), 1);
+  assert.equal((await post('/google/complete-profile', { ...profile, dateOfBirth: '1995-05-16' }, headers)).status, 401);
+});
+
+test('a registered patient signs in with a Google email code and staff and other linked accounts are refused', async t => {
+  const identity = { sub: 'google-subject', email: 'patient@gmail.com' };
+  const getCode = captureGoogleCode(t, identity.email);
+  const account = { ...user, email: identity.email, authMethod: 'password' };
+  t.mock.method(User, 'findOne', filter => ({
+    select: async () => filter.email || filter.googleSubject === account.googleSubject ? account : null,
+  }));
+  const google = t.mock.fn(async verified => {
+    assert.equal(verified.userId, user._id);
+    assert.equal(verified.sub, identity.sub);
+    return sessionResult;
+  });
+  const { post } = await harness(t, { verifyGoogle: async () => identity, sessions: { google } });
+  const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+  const start = await post('/google', { idToken: 'synthetic' }, headers);
+  assert.equal(start.status, 200);
+  assert.equal(start.headers.get('set-cookie'), null);
+  assert.equal(google.mock.callCount(), 0);
+  const { challengeToken } = await start.json();
+  const signedIn = await post('/google/verify', { challengeToken, otp: getCode() }, headers);
+  assert.equal(signedIn.status, 200);
+  assert.match(signedIn.headers.get('set-cookie'), /HttpOnly/i);
+  assert.equal((await signedIn.json()).user._id, user._id);
+  assert.equal(google.mock.callCount(), 1);
+
+  account.role = 'Admin';
+  assert.equal((await post('/google', { idToken: 'synthetic' }, headers)).status, 403);
+  account.role = 'Patient';
+  account.googleSubject = 'other-google-subject';
+  assert.equal((await post('/google', { idToken: 'synthetic' }, headers)).status, 403);
+  assert.equal(google.mock.callCount(), 1);
 });

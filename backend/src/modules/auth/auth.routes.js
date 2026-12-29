@@ -5,6 +5,7 @@ import logger from '../../../utils/logger.js';
 import { AuthError, FAIL_LUA, LIMIT_LUA } from './otp.store.js';
 import { RefreshToken } from './models.js';
 import { OPAQUE_TOKEN, OTP, opaqueToken, sha256 } from './crypto.js';
+import { googleRateLimit, readGoogleTicket, removeGoogleTicket, saveGoogleTicket, validateGoogleProfile, verifyGoogleIdentity } from './google.service.js';
 import { safeUser } from './session.service.js';
 import { normalizeEmail, registrationKinds, registrationProofKey } from './emailVerification.js';
 import { registrationStatus, reviewPendingMessage, reviewRejectedMessage } from '../../../services/registrationReview.service.js';
@@ -24,7 +25,7 @@ export function readRefreshCookie(header) {
   return OPAQUE_TOKEN.test(token) ? token : null;
 }
 
-export function createAuthRouter({ redis, emailOtpStore, sessions, dummyPasswordHash }) {
+export function createAuthRouter({ redis, emailOtpStore, sessions, dummyPasswordHash, verifyGoogle = verifyGoogleIdentity }) {
   const router = express.Router();
   const run = handler => async (req, res, next) => {
     try {
@@ -131,6 +132,51 @@ export function createAuthRouter({ redis, emailOtpStore, sessions, dummyPassword
     const { userId, email, passwordVersion } = await verifyEmailCode(req.body, 'email-login');
     res.set('Cache-Control', 'no-store');
     respondSession(res, await sessions.email(userId, email, passwordVersion, deviceInfo(req)));
+  }));
+
+  const googleScope = 'email-google-sign-in';
+  const googleHeaders = req => {
+    if (req.get('X-Requested-With') !== 'XMLHttpRequest') throw new AuthError(403, 'CSRF_REQUIRED', 'Sign-in request is invalid.');
+  };
+
+  router.post('/google', run(async (req, res) => {
+    googleHeaders(req);
+    await googleRateLimit(redis, req.ip);
+    const identity = await verifyGoogle(req.body?.idToken);
+    const linked = await User.findOne({ googleSubject: identity.sub }).select('_id role email authMethod isActive status +googleSubject');
+    const existing = linked || await User.findOne({ email: identity.email }).select('_id role email authMethod isActive status +googleSubject');
+    if (existing && (existing.role !== 'Patient' || existing.authMethod === 'phone' || !existing.isActive ||
+        existing.status !== 'Approved' || existing.email !== identity.email ||
+        (existing.googleSubject && existing.googleSubject !== identity.sub))) {
+      throw new AuthError(403, 'GOOGLE_PATIENT_ONLY', 'Use your existing sign-in method for this account.');
+    }
+    await startEmailCode(req, res, googleScope, identity.email, {
+      identity: { ...identity, userId: existing ? String(existing._id) : undefined },
+    });
+  }));
+
+  router.post('/google/verify', run(async (req, res) => {
+    googleHeaders(req);
+    res.set('Cache-Control', 'no-store');
+    const { identity } = await verifyEmailCode(req.body, googleScope);
+    if (identity.userId) {
+      const result = await sessions.google(identity, deviceInfo(req));
+      if (result) return respondSession(res, result);
+    }
+    const onboardingToken = await saveGoogleTicket(redis, identity);
+    res.json({ step: 'profile', onboardingToken, email: identity.email, firstName: identity.firstName, lastName: identity.lastName });
+  }));
+
+  router.post('/google/complete-profile', run(async (req, res) => {
+    googleHeaders(req);
+    await googleRateLimit(redis, req.ip);
+    res.set('Cache-Control', 'no-store');
+    const token = req.body?.onboardingToken;
+    const identity = await readGoogleTicket(redis, token);
+    if (!identity) throw new AuthError(401, 'GOOGLE_SETUP_EXPIRED', 'Profile setup has expired. Continue with Google again.');
+    const result = await sessions.google(identity, deviceInfo(req), validateGoogleProfile(req.body));
+    await removeGoogleTicket(redis, token).catch(() => {});
+    respondSession(res, result);
   }));
 
   router.post(['/staff/login', '/staff/otp', '/patient/login', '/patient/otp'], (_req, res) => {
