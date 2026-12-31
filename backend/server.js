@@ -2,6 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
+import { acceptRequestId, safeLogPath } from './utils/requestLogPath.js';
 import helmet from 'helmet';
 import crypto from 'crypto';
 import http from 'http'; // Required for Socket.io
@@ -37,6 +38,12 @@ const authModule = createAuthModule();
 if (!process.env.JWT_SECRET) {
   logger.error('FATAL: JWT_SECRET is not set. Set it in your .env file before starting the server.');
   process.exit(1);
+}
+
+// AI worker tokens use their own secret. Without it the scan AI dispatcher and callbacks refuse to run in production.
+if ((process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production')
+  && (process.env.AI_SERVICE_TOKEN_SECRET || '').length < 32) {
+  logger.warn('AI_SERVICE_TOKEN_SECRET (32+ characters) is not set. OejaScan AI dispatch and callbacks will be refused.');
 }
 
 // ── Process-level error guards ────────────────────────────────────────────────
@@ -175,19 +182,19 @@ const getISTDateString = () => {
 };
 
 morgan.token('ist-date', getISTDateString);
-const isCheckoutRequest = (req) => /^(?:\/api\/askdoc\/checkout\/callback\/?$|\/api\/scan\/checkout\/)/i.test(req.path);
-const isPrivateRekhaDownload = (req) => /^\/api\/rekha\/private-documents\//i.test(req.path);
-morgan.token('redacted-url', (req) => isCheckoutRequest(req) ? '[checkout]' : isPrivateRekhaDownload(req) ? '/api/rekha/private-documents/[redacted]' : req.originalUrl);
-const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :redacted-url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
-app.use(morgan(istCombinedFormat, { stream: logger.stream }));
-if (process.env.NODE_ENV !== 'production') {
-  app.use(morgan('dev', { skip: (req) => isCheckoutRequest(req) || isPrivateRekhaDownload(req) })); // also keep the coloured dev output in the terminal
-}
-
+// Access logs never receive raw URLs, query strings or referrers: several routes carry time-limited file or
+// share credentials in the path or query. safeLogPath() removes them and every log line gets a request ID.
 app.use((req, res, next) => {
-  req.id = req.headers['x-request-id'] || crypto.randomUUID();
+  req.id = acceptRequestId(req.headers['x-request-id'], crypto.randomUUID());
   next();
 });
+morgan.token('safe-path', (req) => safeLogPath(req.originalUrl));
+morgan.token('request-id', (req) => req.id);
+const istCombinedFormat = ':remote-addr - :remote-user [:ist-date] ":method :safe-path HTTP/:http-version" :status :res[content-length] :response-time ms id=:request-id ":user-agent"';
+app.use(morgan(istCombinedFormat, { stream: logger.stream }));
+if (process.env.NODE_ENV !== 'production') {
+  app.use(morgan(':method :safe-path :status :response-time ms')); // also keep terminal output in development
+}
 
 // Razorpay signs the exact byte sequence. Keep this isolated route ahead of the
 // global JSON parser; every existing route retains its normal JSON behavior.

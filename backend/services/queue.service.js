@@ -14,15 +14,24 @@ import logger from '../utils/logger.js';
 class QueueService {
   constructor() {
     this.jobs = new Map();
+    this.activeKeys = new Map();
   }
 
+  /**
+   * Enqueues a job. With options.dedupeKey, a second request for the same key returns the
+   * already queued or running job instead of starting another one.
+   */
   enqueue(jobType, payload, options = {}) {
+    const { dedupeKey } = options;
+    if (dedupeKey && this.activeKeys.has(dedupeKey)) return this.activeKeys.get(dedupeKey);
     const jobId = `${jobType}-${Date.now()}-${Math.random().toString(36).substring(7)}`;
     const maxRetries = Number(options.maxRetries ?? 2);
+    if (dedupeKey) this.activeKeys.set(dedupeKey, jobId);
     this.jobs.set(jobId, {
       status: 'queued',
       jobType,
       payload,
+      dedupeKey,
       attempts: 0,
       maxRetries,
       createdAt: new Date(),
@@ -84,6 +93,7 @@ class QueueService {
       }
 
       if (jobRecord) jobRecord.status = 'completed';
+      this.releaseKey(jobRecord);
       logger.info(`[Queue] Finished pipeline task: ${jobType}`, { jobId });
     } catch (err) {
       if (jobRecord && jobRecord.attempts <= jobRecord.maxRetries) {
@@ -104,8 +114,13 @@ class QueueService {
         jobRecord.status = 'failed';
         jobRecord.error = err.message;
       }
+      this.releaseKey(jobRecord);
       logger.error(`[Queue] Error processing ${jobType}:`, { error: err.message, stack: err.stack });
     }
+  }
+
+  releaseKey(jobRecord) {
+    if (jobRecord?.dedupeKey) this.activeKeys.delete(jobRecord.dedupeKey);
   }
 
   getJobStatus(jobId) {

@@ -55,10 +55,14 @@ const detectFormat = (prefix, mimeType, filename) => {
   return format;
 };
 
-const cleanupCloudinaryObject = async (cloudinary, publicId, resourceType) => {
+const cleanupCloudinaryObject = async (cloudinary, publicId, resourceType, deliveryType) => {
   if (typeof cloudinary?.uploader?.destroy !== 'function') return;
   return new Promise((resolve) => {
-    cloudinary.uploader.destroy(publicId, { resource_type: resourceType, invalidate: true }, (error, result) => resolve({ error, result }));
+    cloudinary.uploader.destroy(
+      publicId,
+      { resource_type: resourceType, invalidate: true, ...(deliveryType ? { type: deliveryType } : {}) },
+      (error, result) => resolve({ error, result }),
+    );
   });
 };
 
@@ -74,7 +78,7 @@ export const cleanupCloudinaryUploadsOnFailure = (cloudinary) => (req, res, next
       if (res.statusCode < 400) return;
       void Promise.all(files.map(async (file) => {
         try {
-          const cleanup = await cleanupCloudinaryObject(cloudinary, file.filename, file.resource_type);
+          const cleanup = await cleanupCloudinaryObject(cloudinary, file.filename, file.resource_type, file.delivery_type);
           if (cleanup?.error) throw cleanup.error;
         } catch (error) {
           logger.warn('Failed Cloudinary upload cleanup after rejected request', {
@@ -100,7 +104,9 @@ export const createCloudinaryUploadFileFilter = () => (_req, file, callback) => 
   callback(null, true);
 };
 
-export const createCloudinaryUploadStorage = ({ cloudinary, folder, preserveRawExtension = false }) => ({
+// deliveryType 'authenticated' stores the object privately: its URL is useless without a signature,
+// which is issued only when an authorized reviewer opens the document.
+export const createCloudinaryUploadStorage = ({ cloudinary, folder, preserveRawExtension = false, deliveryType }) => ({
   _handleFile(_req, file, callback) {
     const filename = typeof file.originalname === 'string' ? file.originalname : '';
     if (!filename || UNSAFE_FILENAME.test(filename) || !FORMATS[file.mimetype]) {
@@ -150,6 +156,7 @@ export const createCloudinaryUploadStorage = ({ cloudinary, folder, preserveRawE
             unique_filename: false,
             use_filename: false,
             resource_type: format.resourceType,
+            ...(deliveryType ? { type: deliveryType } : {}),
             allowed_formats: [format.extension, ...(format.extension === 'jpeg' ? ['jpg'] : [])],
             ...(format.resourceType === 'raw' ? { format: format.extension } : {}),
           };
@@ -193,12 +200,14 @@ export const createCloudinaryUploadStorage = ({ cloudinary, folder, preserveRawE
           filename: response.public_id || publicId,
           url: response.secure_url,
           resource_type: format.resourceType,
+          format: format.extension,
+          ...(deliveryType ? { delivery_type: deliveryType } : {}),
         });
       })
       .catch(async (error) => {
         cloudinaryStream?.destroy();
         if (cloudinaryStream) {
-          await cleanupCloudinaryObject(cloudinary, publicId, format?.resourceType || 'image');
+          await cleanupCloudinaryObject(cloudinary, publicId, format?.resourceType || 'image', deliveryType);
         }
         if (error instanceof CloudinaryUploadValidationError) callback(error);
         else callback(new CloudinaryUploadProviderError(uploadError || error));
@@ -207,7 +216,7 @@ export const createCloudinaryUploadStorage = ({ cloudinary, folder, preserveRawE
 
   _removeFile(_req, file, callback) {
     const resourceType = file.resource_type || (file.mimetype === 'application/pdf' ? 'raw' : 'image');
-    cloudinary.uploader.destroy(file.filename, { resource_type: resourceType, invalidate: true }, (error, result) => {
+    cloudinary.uploader.destroy(file.filename, { resource_type: resourceType, invalidate: true, ...(deliveryType ? { type: deliveryType } : {}) }, (error, result) => {
       if (error) callback(error);
       else callback(null, result);
     });

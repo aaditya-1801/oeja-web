@@ -145,13 +145,15 @@ export function createAuthRouter({ redis, emailOtpStore, sessions, dummyPassword
     const identity = await verifyGoogle(req.body?.idToken);
     const linked = await User.findOne({ googleSubject: identity.sub }).select('_id role email authMethod isActive status +googleSubject');
     const existing = linked || await User.findOne({ email: identity.email }).select('_id role email authMethod isActive status +googleSubject');
-    if (existing && (existing.role !== 'Patient' || existing.authMethod === 'phone' || !existing.isActive ||
-        existing.status !== 'Approved' || existing.email !== identity.email ||
+    if (existing && (existing.authMethod === 'phone' || !existing.isActive ||
+        existing.email !== identity.email ||
         (existing.googleSubject && existing.googleSubject !== identity.sub))) {
-      throw new AuthError(403, 'GOOGLE_PATIENT_ONLY', 'Use your existing sign-in method for this account.');
+      throw new AuthError(403, 'GOOGLE_ACCOUNT_UNAVAILABLE', 'Use your existing sign-in method for this account.');
     }
+    if (existing?.status === 'Rejected') throw new AuthError(403, 'APPLICATION_REJECTED', reviewRejectedMessage);
+    if (existing && existing.status !== 'Approved') throw new AuthError(403, 'APPLICATION_PENDING', reviewPendingMessage);
     await startEmailCode(req, res, googleScope, identity.email, {
-      identity: { ...identity, userId: existing ? String(existing._id) : undefined },
+      identity: { ...identity, role: existing?.role, userId: existing ? String(existing._id) : undefined },
     });
   }));
 
@@ -164,7 +166,20 @@ export function createAuthRouter({ redis, emailOtpStore, sessions, dummyPassword
       if (result) return respondSession(res, result);
     }
     const onboardingToken = await saveGoogleTicket(redis, identity);
-    res.json({ step: 'profile', onboardingToken, email: identity.email, firstName: identity.firstName, lastName: identity.lastName });
+    res.json({ step: 'profile', newAccount: !identity.userId, onboardingToken, email: identity.email, firstName: identity.firstName, lastName: identity.lastName });
+  }));
+
+  router.post('/google/registration-proof', run(async (req, res) => {
+    googleHeaders(req);
+    const { onboardingToken, kind } = req.body || {};
+    validate(['doctor', 'partner', 'helper'].includes(kind), 'Choose a registration type.');
+    const identity = await readGoogleTicket(redis, onboardingToken);
+    if (!identity || identity.userId) throw new AuthError(401, 'GOOGLE_SETUP_EXPIRED', 'Profile setup has expired. Continue with Google again.');
+    const verificationToken = opaqueToken();
+    await redis.set(registrationProofKey(verificationToken), JSON.stringify({
+      email: identity.email, googleSubject: identity.sub, kind,
+    }), 'EX', REGISTRATION_PROOF_TTL_SECONDS);
+    res.set('Cache-Control', 'no-store').json({ verificationToken });
   }));
 
   router.post('/google/complete-profile', run(async (req, res) => {

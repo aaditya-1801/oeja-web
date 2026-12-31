@@ -1,7 +1,8 @@
 import logger from '../utils/logger.js';
+import { safeLogPath } from '../utils/requestLogPath.js';
 
 export const notFound = (req, res, next) => {
-  const error = new Error(`Not Found - ${req.originalUrl}`);
+  const error = new Error(`Not Found - ${safeLogPath(req.originalUrl)}`);
   res.status(404);
   next(error);
 };
@@ -18,7 +19,7 @@ export const errorHandler = (err, req, res, next) => { // eslint-disable-line no
   logger.error('Unhandled request error', {
     requestId: req.id,
     method: req.method,
-    url: req.originalUrl,
+    url: safeLogPath(req.originalUrl),
     statusCode,
     userId: req.user?._id?.toString() || req.guest?._id?.toString() || 'unauthenticated',
     error: err,

@@ -8,7 +8,7 @@ import {
 import { registerHelper } from '../controllers/helperAuth.controller.js';
 import { loadRegistrationProof, requireRegistrationEmail } from '../src/modules/auth/emailVerification.js';
 import { helperUploadCapacity, parseHelperVerificationUpload } from '../middleware/privateUpload.middleware.js';
-import upload, { cleanupUploadedFilesOnFailure, handleMulterError } from '../middleware/upload.middleware.js';
+import upload, { cleanupUploadedFilesOnFailure, handleMulterError, registrationUpload } from '../middleware/upload.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
 import { registerSchema } from '../validations/auth.validation.js';
 import { helperRegistrationSchema } from '../validations/helper.validation.js';
@@ -41,7 +41,7 @@ router.post(
   '/register-doctor',
   authRateLimit,
   loadRegistrationProof('doctor'),
-  upload.fields([
+  registrationUpload.fields([
     { name: 'medicalLicense', maxCount: 1 },
     { name: 'degreeCertificate', maxCount: 1 },
     { name: 'governmentIdProof', maxCount: 1 }
@@ -57,7 +57,7 @@ router.post(
   '/register-partner',
   authRateLimit,
   loadRegistrationProof('partner'),
-  upload.fields([
+  registrationUpload.fields([
     { name: 'governmentIdProof', maxCount: 1 },
     { name: 'medicalRegistrationCert', maxCount: 1 }
   ]),

@@ -4,6 +4,7 @@
  */
 
 import path from 'path';
+import { open, readFile } from 'node:fs/promises';
 import crypto from 'crypto';
 import ScanCase from '../models/ScanCase.js';
 import ScanItem from '../models/ScanItem.js';
@@ -45,11 +46,36 @@ function checkCaseAccess(scanCase, user) {
   if (scanCase.patient.toString() === user._id.toString()) {
     return { allowed: true, actorRole: 'Patient', isOwner: true };
   }
-  if (['Admin', 'Doctor'].includes(user.role)) {
+  if (user.role === 'Admin') {
+    return { allowed: true, actorRole: user.role, isStaff: true };
+  }
+  // Clinicians see a case only while it is explicitly assigned to them.
+  if (user.role === 'Doctor' && scanCase.assignedRadiologist
+    && String(scanCase.assignedRadiologist) === String(user._id)) {
     return { allowed: true, actorRole: user.role, isStaff: true };
   }
   return { allowed: false, actorRole: user.role, reason: 'No permission for this case.' };
 }
+
+// Statuses in which the patient can still finish uploading. Later states have already been processed.
+const UPLOAD_COMPLETE_STATUSES = [
+  'started', 'created', 'uploading', 'uploaded', 'consented', 'ops_download_pending', 'needs_more', 'prep_failed',
+];
+const UPLOAD_COMPLETE_LEASE_MS = 2 * 60 * 1000;
+
+// Uploaded files live in temp storage; only one is held in memory at a time. In-memory files (tests) pass through.
+const readUploadedFile = async (file) => file.buffer ?? readFile(file.path);
+const readUploadedHead = async (file) => {
+  if (file.buffer) return file.buffer.subarray(0, 64);
+  const handle = await open(file.path, 'r');
+  try {
+    const head = Buffer.alloc(64);
+    const { bytesRead } = await handle.read(head, 0, 64, 0);
+    return head.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+};
 
 /**
  * GET /api/scan/bootstrap
@@ -352,7 +378,7 @@ export const uploadCaseFiles = async (req, res) => {
 
     // Immediate block on forbidden executables (.exe CD viewers!) at upload boundary
     for (const f of files) {
-      const forbidden = detectorService.isForbiddenExecutable(f.buffer, f.originalname);
+      const forbidden = detectorService.isForbiddenExecutable(await readUploadedHead(f), f.originalname);
       if (forbidden) {
         await recordScanAuditEvent({
           action: 'UPLOAD_EXECUTABLE_BLOCKED',
@@ -375,7 +401,7 @@ export const uploadCaseFiles = async (req, res) => {
     const packageHash = crypto.createHash('sha256');
 
     for (const f of files) {
-      const buffer = f.buffer;
+      const buffer = await readUploadedFile(f);
       const sha256 = storageService.computeHash(buffer);
       packageHash.update(sha256);
 
@@ -719,25 +745,55 @@ export const markUploadComplete = async (req, res) => {
     const scanCase = await ScanCase.findById(id);
     if (!scanCase) return res.status(404).json({ message: 'Scan case not found' });
 
-    if (scanCase.secondOpinionConsented) {
-      const result = await ingestService.processClinicalCase(scanCase._id, {
-        actorUser: req.user._id,
-        actorRole: req.user.role,
-      });
-      return res.json({
-        success: true,
-        message: 'Clinical safety checks and 3-copy preparation executed.',
-        case: await ScanCase.findById(scanCase._id),
-        result,
-      });
+    // Only the case owner (or an admin) may finish an upload; clinicians never start processing.
+    const access = checkCaseAccess(scanCase, req.user);
+    if (!access.allowed || !(access.isOwner || req.user.role === 'Admin')) {
+      return res.status(403).json({ message: access.reason || 'Access denied' });
+    }
+    if (!UPLOAD_COMPLETE_STATUSES.includes(scanCase.status)) {
+      return res.status(409).json({ message: 'This case is no longer accepting upload completion.' });
     }
 
-    queueService.enqueue('scan.ingest', { caseId: scanCase._id });
-    res.json({
-      success: true,
-      message: 'Upload marked complete. Pipeline started.',
-      case: scanCase,
-    });
+    // Atomically claim the completion. A repeated or concurrent request finds the lease held (or the
+    // status already advanced) and cannot start processing a second time.
+    const now = new Date();
+    const claimed = await ScanCase.findOneAndUpdate(
+      {
+        _id: scanCase._id,
+        status: { $in: UPLOAD_COMPLETE_STATUSES },
+        $or: [{ uploadCompletionLeaseUntil: null }, { uploadCompletionLeaseUntil: { $lte: now } }],
+      },
+      { $set: { uploadCompletionLeaseUntil: new Date(now.getTime() + UPLOAD_COMPLETE_LEASE_MS) } },
+      { new: true },
+    );
+    if (!claimed) {
+      return res.status(409).json({ message: 'Upload completion is already in progress for this case.' });
+    }
+
+    try {
+      if (claimed.secondOpinionConsented) {
+        const result = await ingestService.processClinicalCase(claimed._id, {
+          actorUser: req.user._id,
+          actorRole: req.user.role,
+        });
+        return res.json({
+          success: true,
+          message: 'Clinical safety checks and 3-copy preparation executed.',
+          case: await ScanCase.findById(claimed._id),
+          result,
+        });
+      }
+
+      queueService.enqueue('scan.ingest', { caseId: claimed._id }, { dedupeKey: `scan.ingest:${claimed._id}` });
+      return res.json({
+        success: true,
+        message: 'Upload marked complete. Pipeline started.',
+        case: claimed,
+      });
+    } finally {
+      // Release the lease so a failed attempt can be retried. A processed case is blocked by its status.
+      await ScanCase.updateOne({ _id: claimed._id }, { $unset: { uploadCompletionLeaseUntil: 1 } }).catch(() => {});
+    }
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

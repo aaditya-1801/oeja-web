@@ -47,9 +47,6 @@ const aiRunSchema = new mongoose.Schema(
     latencyMs: {
       type: Number,
     },
-    serviceToken: {
-      type: String,
-    },
   },
   { timestamps: true }
 );

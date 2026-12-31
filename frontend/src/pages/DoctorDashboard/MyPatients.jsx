@@ -109,7 +109,7 @@ const MyPatients = () => {
   const [selectedPatientName, setSelectedPatientName] = useState('');
   const [requestingId, setRequestingId] = useState(null);
 
-  const liveRevision = useLiveRevision('records appointments askdoc');
+  const liveRevision = useLiveRevision('records appointments askdoc', { periodicRefresh: false });
   useEffect(() => {
     const fetchPatients = async () => {
       try {

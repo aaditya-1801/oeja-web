@@ -1,5 +1,5 @@
 import express from 'express';
-import multer from 'multer';
+import { authorizeCaseUpload, receiveScanFiles } from '../middleware/scanUpload.middleware.js';
 import { protect } from '../middleware/auth.middleware.js';
 import {
   getIntakeBootstrap,
@@ -29,12 +29,6 @@ import {
 
 const router = express.Router();
 
-// Memory upload for intake (up to 1GB per file, up to 30 files per batch / CD folder)
-const memoryUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 1024 * 1024 * 1024 },
-});
-
 // Storage streaming signed URL route (10-minute RBAC-verified token)
 router.get('/storage/file/:token', streamSignedFile);
 
@@ -47,7 +41,8 @@ router.get('/cases/:id/payment-hold', protect, authorizePaymentHold);
 router.post('/cases/:id/payment-hold', protect, authorizePaymentHold);
 router.get('/checkout/:id/:expires/:token', scanCheckout);
 router.post('/checkout/:id/:expires/:token', scanCheckout);
-router.post('/cases/:id/upload', protect, memoryUpload.array('files', 30), uploadCaseFiles);
+// Authorize and reserve capacity before any bytes are accepted; files stream to bounded temp storage.
+router.post('/cases/:id/upload', protect, authorizeCaseUpload, receiveScanFiles, uploadCaseFiles);
 router.post('/cases/:id/centre-link', protect, submitCentreLink);
 router.post('/cases/:id/consents', protect, submitCaseConsents);
 router.post('/cases/:id/identity-confirm', protect, resolveIdentityMismatch);

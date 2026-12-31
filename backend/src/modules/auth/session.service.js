@@ -91,12 +91,12 @@ export class SessionService {
         let user;
         if (identity.userId) {
           user = await User.findById(identity.userId).select('+googleSubject').session(session);
-          if (!user || user.role !== 'Patient' || user.email !== identity.email || user.authMethod === 'phone' ||
+          if (!user || user.role !== (identity.role || 'Patient') || user.email !== identity.email || user.authMethod === 'phone' ||
               (user.googleSubject && user.googleSubject !== identity.sub)) {
             throw new AuthError(401, 'AUTH_INVALID', 'Authentication failed');
           }
           await allowed(user);
-          const hasProfile = await Patient.exists({ user: user._id }).session(session);
+          const hasProfile = user.role !== 'Patient' || await Patient.exists({ user: user._id }).session(session);
           if (!hasProfile && !profile) return null;
           if (!hasProfile) {
             const { dateOfBirth, ...fields } = profile;
@@ -116,13 +116,13 @@ export class SessionService {
           await Patient.create([{ user: user._id, dateOfBirth }], { session });
           await allowed(user);
         }
-        return { user, ...await createFamily(user, deviceInfo, session, false) };
+        return { user, ...await createFamily(user, deviceInfo, session, user.role !== 'Patient') };
       });
     } catch (error) {
       if (error?.code === 11000) throw new AuthError(409, 'GOOGLE_LINK_REQUIRED', 'Start Google sign-in again to continue.');
       throw error;
     }
-    return result && { ...result, accessToken: signAccess(result.user, false) };
+    return result && { ...result, accessToken: signAccess(result.user, result.user.role !== 'Patient') };
   }
 
   async refresh(token) {

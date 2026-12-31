@@ -1,5 +1,16 @@
 import mongoose from 'mongoose';
 
+// Registration documents are stored privately. `publicId` identifies the object; `url` only exists on legacy
+// records created before private delivery and is replaced by a short-lived signed link when an admin reviews it.
+const privateDocumentFields = {
+  url: String,
+  publicId: String,
+  resourceType: { type: String, enum: ['image', 'raw'] },
+  deliveryType: { type: String, enum: ['upload', 'authenticated'] },
+  format: String,
+  uploadedAt: Date,
+};
+
 const partnerSchema = new mongoose.Schema(
   {
     // The 1-to-1 relationship with the base User account
@@ -47,8 +58,8 @@ const partnerSchema = new mongoose.Schema(
     
     // --- DOCUMENTS ---
     registrationDocuments: {
-      governmentIdProof: { url: String, uploadedAt: Date },
-      medicalRegistrationCert: { url: String, uploadedAt: Date },
+      governmentIdProof: { ...privateDocumentFields },
+      medicalRegistrationCert: { ...privateDocumentFields },
       drugLicenseNumber: { type: String } // Text field for pharmacies
     },
 

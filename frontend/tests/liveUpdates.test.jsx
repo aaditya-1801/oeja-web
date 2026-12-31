@@ -1,9 +1,15 @@
 import React from 'react';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import VolunteerHome from '../src/pages/VolunteerDashboard/VolunteerHome';
 import { rememberPhoneSession, forgetPhoneSession } from '../src/services/phoneSession';
 import BookAppointment from '../src/pages/PatientDashboard/BookAppointment';
+import DoctorHome from '../src/pages/DoctorDashboard/DoctorHome';
+import DoctorSchedule from '../src/pages/DoctorDashboard/DoctorSchedule';
+import MyPatients from '../src/pages/DoctorDashboard/MyPatients';
 import { useLiveRevision } from '../src/services/useLiveRevision';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), clients: [] }));
@@ -49,6 +55,30 @@ it('updates the rendered doctor option in both directions without navigation or 
     await screen.findByRole('option', { name: state ? /Online now/ : /Offline now/ });
   }
   expect(mocks.get).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  ['doctor dashboard', DoctorHome, ['/doctors/my-patients', '/appointments/doctor-schedule']],
+  ['patient list', MyPatients, ['/doctors/my-patients']],
+  ['schedule', DoctorSchedule, ['/appointments/doctor-schedule', '/doctors/schedule']],
+])('refreshes the %s on appointment changes and stays idle between events', async (_, Page, endpoints) => {
+  vi.useFakeTimers();
+  rememberPhoneSession('doctor-token');
+  mocks.get.mockReset().mockResolvedValue({ data: [] });
+  const store = configureStore({ reducer: () => ({ auth: { user: {} } }) });
+  await act(async () => {
+    render(<Provider store={store}><MemoryRouter><Page /></MemoryRouter></Provider>);
+  });
+  for (const endpoint of endpoints) expect(mocks.get).toHaveBeenCalledWith(endpoint);
+  mocks.get.mockClear();
+  await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+  expect(mocks.get).not.toHaveBeenCalled();
+
+  await act(async () => {
+    mocks.clients[0].listeners['app:changed']('appointments');
+    await vi.advanceTimersByTimeAsync(200);
+  });
+  for (const endpoint of endpoints) expect(mocks.get).toHaveBeenCalledWith(endpoint);
 });
 
 it('uses the guest session for AskDoc and resumes safely after reconnect', async () => {

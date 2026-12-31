@@ -67,7 +67,7 @@ const DoctorHome = () => {
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
-  const liveRevision = useLiveRevision('appointments askdoc doctors records scan');
+  const liveRevision = useLiveRevision('appointments askdoc doctors records scan', { periodicRefresh: false });
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {

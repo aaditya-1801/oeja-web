@@ -5,7 +5,7 @@
  */
 
 import crypto from 'crypto';
-import jwt from 'jsonwebtoken';
+import { signAiServiceToken } from '../utils/aiServiceToken.js';
 import axios from 'axios';
 import AiService from '../models/AiService.js';
 import AiRun from '../models/AiRun.js';
@@ -15,7 +15,6 @@ import ScanItem from '../models/ScanItem.js';
 import RoutePlan from '../models/RoutePlan.js';
 import mockAiService from './mockAi.service.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'oeja-storage-secret-key-default-2026';
 
 export class DispatcherService {
   /**
@@ -67,15 +66,11 @@ export class DispatcherService {
     const primaryItem = items[0] || {};
 
     const requestId = crypto.randomUUID();
-    const serviceToken = jwt.sign(
-      {
-        serviceCode: aiService.code,
-        runId: requestId,
-        caseNo: scanCase.caseNo,
-      },
-      JWT_SECRET,
-      { expiresIn: '1h' }
-    );
+    const serviceToken = signAiServiceToken({
+      serviceCode: aiService.code,
+      runId: requestId,
+      caseNo: scanCase.caseNo,
+    });
 
     const inputHashes = items.map((i) => i.sha256).filter(Boolean);
 
@@ -88,7 +83,6 @@ export class DispatcherService {
       status: 'dispatched',
       startedAt: new Date(),
       inputHashes,
-      serviceToken,
     });
     await aiRun.save();
 
@@ -211,12 +205,22 @@ export class DispatcherService {
   /**
    * Process async callback from AI service (POST /api/ai/v1/runs/:runId/result)
    */
-  static async handleAsyncResult(runId, rawResult, serviceToken) {
+  static async handleAsyncResult(runId, rawResult, claims) {
     const aiRun = await AiRun.findOne({ requestId: runId });
     if (!aiRun) throw new Error(`AiRun ${runId} not found`);
 
     const scanCase = await ScanCase.findById(aiRun.case);
     if (!scanCase) throw new Error(`ScanCase for run ${runId} not found`);
+
+    // The verified token must describe exactly this run, its service and its case, and the run
+    // must still be waiting. A result for any other run or case is refused before any state changes.
+    if (!claims || claims.runId !== aiRun.requestId || claims.serviceCode !== aiRun.serviceCode
+      || claims.caseNo !== scanCase.caseNo) {
+      throw Object.assign(new Error('AI service token does not match this run.'), { status: 403 });
+    }
+    if (aiRun.status !== 'dispatched') {
+      throw Object.assign(new Error('This run is not waiting for a result.'), { status: 409 });
+    }
 
     const validation = this.validateAiOutput(rawResult);
     if (!validation.valid) {

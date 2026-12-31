@@ -121,6 +121,8 @@ export const updateDoctorProfile = async (req, res) => {
   }
 };
 
+const DIRECTORY_FIELDS = 'specialization designation clinicName clinicAddress clinicLatitude clinicLongitude workingLocation qualifications experienceYears consultationFee clinicConsultationFee profilePhoto spokenLanguages bio averageRating totalReviews consultationModes isOnline';
+
 // @desc    Get all verified doctors for patient booking
 // @route   GET /api/doctors
 // @access  Private (Patients, Admins, Partners)
@@ -141,13 +143,9 @@ export const getAllDoctors = async (req, res) => {
       verificationStatus: 'Approved',
       isVerified: true,
     });
-    // Patients only get public profile fields: never registration documents (licence / ID proofs) or the doctor's contact details.
-    if (isPatient) {
-      query = query.select('specialization designation clinicName clinicAddress clinicLatitude clinicLongitude workingLocation qualifications experienceYears consultationFee clinicConsultationFee profilePhoto spokenLanguages bio averageRating totalReviews consultationModes isOnline')
-        .populate('user', 'firstName lastName');
-    } else {
-      query = query.populate('user', 'firstName lastName email phone');
-    }
+    // Every caller gets the same public directory fields. Registration documents (licence and ID proofs)
+    // and contact details are never part of a booking directory; admin review uses its own routes.
+    query = query.select(DIRECTORY_FIELDS).populate('user', 'firstName lastName');
     if (booking && isPatient) {
       const doctors = await query.lean();
       // Reviews are stored independently of the profile. Read one summary per doctor.

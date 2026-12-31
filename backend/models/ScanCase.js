@@ -34,6 +34,8 @@ const scanCaseSchema = new mongoose.Schema(
     },
     clientRequestId: { type: String },
     submissionLeaseUntil: Date,
+    // Held while an upload-complete request is starting processing, so repeats cannot start it twice.
+    uploadCompletionLeaseUntil: Date,
     expectedModality: String,
     patientProfile: {
       type: mongoose.Schema.Types.ObjectId,

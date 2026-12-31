@@ -208,7 +208,11 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   assert.equal(doctorResponse.status, 201, await doctorResponse.text());
   assert.equal(savedDoctors.length, 1);
   for (const document of Object.values(savedDoctors[0].registrationDocuments)) {
-    assert.match(document.url, /^https:\/\/res\.cloudinary\.com\//);
+    // Identity documents are private: only an object identifier is stored, never a public delivery URL.
+    assert.equal(document.deliveryType, 'authenticated');
+    assert.equal(document.resourceType, 'raw');
+    assert.match(document.publicId, /^[0-9a-f-]{36}\.pdf$/i);
+    assert.equal(document.url, undefined);
   }
 
   const partnerForm = new FormData();
@@ -222,10 +226,17 @@ test('authenticated upload and Doctor/Partner registration routes keep their upl
   const partnerResponse = await fetch(`${server.url}/api/auth/register-partner`, { method: 'POST', headers: { 'X-Registration-Verification': partnerToken }, body: partnerForm });
   assert.equal(partnerResponse.status, 201, await partnerResponse.text());
   assert.equal(savedPartners.length, 1);
-  assert.match(savedPartners[0].registrationDocuments.governmentIdProof.url, /^https:\/\/res\.cloudinary\.com\//);
-  assert.match(savedPartners[0].registrationDocuments.medicalRegistrationCert.url, /^https:\/\/res\.cloudinary\.com\//);
+  for (const document of [savedPartners[0].registrationDocuments.governmentIdProof, savedPartners[0].registrationDocuments.medicalRegistrationCert]) {
+    assert.equal(document.deliveryType, 'authenticated');
+    assert.equal(document.url, undefined);
+  }
 
   assert.equal(cloudinaryCalls.length, 9);
-  assert.ok(cloudinaryCalls.every((options) => /^[0-9a-f-]{36}$/i.test(options.public_id)));
+  assert.ok(cloudinaryCalls.every((options) => /^[0-9a-f-]{36}(\.pdf)?$/i.test(options.public_id)));
+  const registrationCalls = cloudinaryCalls.filter((options) => options.folder === 'OejaSwasthSetu_Verification');
+  assert.ok(registrationCalls.length >= 5);
+  assert.ok(registrationCalls.every((options) => options.type === 'authenticated'), 'identity documents are always private');
+  assert.ok(cloudinaryCalls.filter((options) => options.folder !== 'OejaSwasthSetu_Verification').every((options) => options.type === undefined),
+    'the general record uploader keeps its existing delivery');
   assert.ok(cloudinaryCalls.every((options) => options.overwrite === false && options.use_filename === false));
 });

@@ -78,6 +78,7 @@ services:
       ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-replace-in-production}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-jwt-refresh-secret-replace-in-production}
+      AI_SERVICE_TOKEN_SECRET: ${AI_SERVICE_TOKEN_SECRET:-dev-ai-service-token-secret-replace-in-production}
     volumes:
       - ./backend:/app
       - /app/node_modules

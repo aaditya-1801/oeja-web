@@ -1,4 +1,5 @@
 import logger from '../utils/logger.js';
+import { safeLogPath } from '../utils/requestLogPath.js';
 import { attachActorFromToken, isAuthenticationError } from '../src/modules/auth/access.js';
 
 export const protect = async (req, res, next) => {
@@ -21,7 +22,7 @@ export const protect = async (req, res, next) => {
       logger.warn('Authentication failed — token rejected', {
         errorName: error.name,
         message:   error.message,
-        path:      req.originalUrl,
+        path:      safeLogPath(req.originalUrl),
         method:    req.method,
       });
       return res.status(401).json({ message: 'Not authorized, token failed' });
@@ -55,7 +56,7 @@ export const protectOptional = async (req, res, next) => {
     logger.warn('Optional authentication failed — continuing as unauthenticated', {
       errorName: error.name,
       message:   error.message,
-      path:      req.originalUrl,
+      path:      safeLogPath(req.originalUrl),
     });
     req.user = null;
     req.guest = null;

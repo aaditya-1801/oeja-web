@@ -40,6 +40,7 @@ export const registerHelper = async (req, res) => {
       phone: req.body.phone,
       gender: req.body.gender || '',
       role: 'Helper',
+      googleSubject: req.registrationGoogleSubject,
     });
 
     const requestedServices = toStringList(req.body.requestedServices).filter((s) => REKHA_SERVICE_TYPES.includes(s));

@@ -20,7 +20,7 @@ const DoctorSchedule = () => {
   const [message, setMessage] = useState({ type: '', text: '' });
 
   const dirty = useRef(false);
-  const liveRevision = useLiveRevision('appointments askdoc doctors');
+  const liveRevision = useLiveRevision('appointments askdoc doctors', { periodicRefresh: false });
   useEffect(() => {
     let active = true;
     const fetchAppointments = async () => {

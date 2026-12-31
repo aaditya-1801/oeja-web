@@ -14,6 +14,9 @@ import { sendStoredMedicalDocument } from "../utils/recordDocument.js";
 /** A doctor may ask for record access only with a live or past (not rejected/cancelled) appointment. */
 export const ACCESS_ELIGIBLE_APPOINTMENT_STATUSES = ["Scheduled", "Accepted", "Completed"];
 
+/** Same rule as the prescription flow: no prescriptions for visits that were never accepted or were closed without a visit. */
+const NON_PRESCRIBABLE_STATUSES = ["Pending", "Scheduled", "Cancelled", "Rejected"];
+
 const clientMessage = (err) =>
   process.env.NODE_ENV === "production" ? "Internal Server Error" : err.message;
 
@@ -22,7 +25,7 @@ const clientMessage = (err) =>
 // @access  Private (Doctor only)
 export const createMedicalRecord = async (req, res) => {
   try {
-    const { patientId, diagnosis, medications, doctorNotes } = req.body;
+    const { appointmentId, patientId, diagnosis, medications, doctorNotes } = req.body;
 
     const doctor = await Doctor.findOne({ user: req.user._id });
     if (!doctor) {
@@ -31,8 +34,26 @@ export const createMedicalRecord = async (req, res) => {
         .json({ message: "Doctor profile not found. Cannot create record." });
     }
 
+    // A read grant is not write authority. The patient comes from the doctor's own assigned visit,
+    // never from a bare patient reference in the request.
+    if (!mongoose.isValidObjectId(appointmentId)) {
+      return res.status(400).json({ message: "A valid appointmentId is required to save a prescription." });
+    }
+    const visit = await Appointment.findOne({
+      _id: appointmentId,
+      doctor: doctor._id,
+      patient: { $ne: null },
+      status: { $nin: NON_PRESCRIBABLE_STATUSES },
+    }).select("_id patient");
+    if (!visit) {
+      return res.status(403).json({ message: "You are not the assigned doctor for this visit." });
+    }
+    if (patientId && String(patientId) !== String(visit.patient)) {
+      return res.status(403).json({ message: "The patient does not match this visit." });
+    }
+
     const record = await MedicalRecord.create({
-      patient: patientId,
+      patient: visit.patient,
       doctor: doctor._id,
       condition: diagnosis,
       diagnosis: diagnosis,

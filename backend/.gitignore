@@ -5,3 +5,6 @@ node_modules/
 logs/
 coverage/
 dist/
+# Runtime object storage (clinical, vault, audit and upload objects). Never commit; only the synthetic demo fixtures are tracked.
+/storage/*
+!/storage/demo-samples/

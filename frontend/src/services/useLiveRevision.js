@@ -3,7 +3,7 @@ import { io } from 'socket.io-client';
 import { getAccessToken } from './phoneSession';
 
 // Use this counter as a dependency of read effects only. Never resubmit a form on an event.
-export function useLiveRevision(topics, { guestToken, doctorId, enabled = true } = {}) {
+export function useLiveRevision(topics, { guestToken, doctorId, enabled = true, periodicRefresh = true } = {}) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!enabled) return;
@@ -38,7 +38,7 @@ export function useLiveRevision(topics, { guestToken, doctorId, enabled = true }
       refresh();
     };
     // Covers missed changes during sleep and servers without change streams.
-    const interval = setInterval(resume, 45000);
+    const interval = periodicRefresh ? setInterval(resume, 45000) : null;
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     return () => {
@@ -49,6 +49,6 @@ export function useLiveRevision(topics, { guestToken, doctorId, enabled = true }
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [topics, guestToken, doctorId, enabled]);
+  }, [topics, guestToken, doctorId, enabled, periodicRefresh]);
   return revision;
 }

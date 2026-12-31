@@ -43,6 +43,7 @@ export const loadRegistrationProof = kind => async (req, res, next) => {
     const proof = JSON.parse(await redis.get(registrationProofKey(token)));
     if (!proof || proof.kind !== kind) return verificationRequired(res);
     req.registrationEmail = proof.email;
+    req.registrationGoogleSubject = proof.googleSubject;
     next();
   } catch {
     return res.status(503).json({ code: 'AUTH_UNAVAILABLE', message: 'Email verification is temporarily unavailable.' });

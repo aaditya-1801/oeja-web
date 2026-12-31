@@ -1,4 +1,5 @@
 import { notifyRegistration, reviewPendingMessage } from '../services/registrationReview.service.js';
+import { registrationDocumentOf } from '../utils/registrationDocuments.js';
 import User from '../models/User.js';
 import Patient from '../models/Patient.js';
 import Doctor from '../models/Doctor.js';
@@ -136,16 +137,15 @@ export const registerDoctor = async (req, res) => {
       return res.status(400).json({ message: 'All three documents are required' });
     }
 
-    const getFileUrl = (fileObj) => fileObj.path || fileObj.url || fileObj.filename;
-    const medicalLicenseUrl     = getFileUrl(req.files.medicalLicense[0]);
-    const degreeCertificateUrl  = getFileUrl(req.files.degreeCertificate[0]);
-    const governmentIdProofUrl  = getFileUrl(req.files.governmentIdProof[0]);
+    const medicalLicenseDoc    = registrationDocumentOf(req.files.medicalLicense[0]);
+    const degreeCertificateDoc = registrationDocumentOf(req.files.degreeCertificate[0]);
+    const governmentIdProofDoc = registrationDocumentOf(req.files.governmentIdProof[0]);
 
-    if (!medicalLicenseUrl || !degreeCertificateUrl || !governmentIdProofUrl) {
-      return res.status(400).json({ message: 'File upload failed. Unable to retrieve file URLs.' });
+    if (!medicalLicenseDoc || !degreeCertificateDoc || !governmentIdProofDoc) {
+      return res.status(400).json({ message: 'File upload failed. Unable to retrieve the uploaded documents.' });
     }
 
-    const user = await User.create({ firstName, lastName, email, password, phone, role: 'Doctor' });
+    const user = await User.create({ firstName, lastName, email, password, phone, role: 'Doctor', googleSubject: req.registrationGoogleSubject });
     if (!user) return res.status(400).json({ message: 'Invalid user data' });
     createdUserId = user._id;
 
@@ -160,9 +160,9 @@ export const registerDoctor = async (req, res) => {
       }),
       availability: availability || generateDefaultAvailability(),
       registrationDocuments: {
-        medicalLicense:       { url: medicalLicenseUrl,    uploadedAt: new Date() },
-        degreeCertificate:    { url: degreeCertificateUrl, uploadedAt: new Date() },
-        governmentIdProof:    { url: governmentIdProofUrl, uploadedAt: new Date() }
+        medicalLicense:       medicalLicenseDoc,
+        degreeCertificate:    degreeCertificateDoc,
+        governmentIdProof:    governmentIdProofDoc
       },
       verificationStatus: 'Pending'
     });
@@ -203,11 +203,10 @@ export const registerPartner = async (req, res) => {
       });
     }
 
-    const getFileUrl = (fileObj) => fileObj.path || fileObj.url || fileObj.filename;
-    const govIdUrl     = getFileUrl(req.files.governmentIdProof[0]);
-    const medicalCertUrl = getFileUrl(req.files.medicalRegistrationCert[0]);
+    const govIdDoc       = registrationDocumentOf(req.files.governmentIdProof[0]);
+    const medicalCertDoc = registrationDocumentOf(req.files.medicalRegistrationCert[0]);
 
-    if (!govIdUrl || !medicalCertUrl) {
+    if (!govIdDoc || !medicalCertDoc) {
       return res.status(400).json({ message: 'File upload failed.' });
     }
 
@@ -229,7 +228,8 @@ export const registerPartner = async (req, res) => {
       email:    formData.contactEmail,
       password: formData.password,
       phone:    formData.contactPhone,
-      role:     'Partner'
+      role:     'Partner',
+      googleSubject: req.registrationGoogleSubject
     });
     createdUserId = user._id;
 
@@ -252,8 +252,8 @@ export const registerPartner = async (req, res) => {
         landmark: formData.landmark
       },
       registrationDocuments: {
-        governmentIdProof:     { url: govIdUrl,        uploadedAt: new Date() },
-        medicalRegistrationCert: { url: medicalCertUrl, uploadedAt: new Date() },
+        governmentIdProof:     govIdDoc,
+        medicalRegistrationCert: medicalCertDoc,
         drugLicenseNumber:     formData.drugLicenseNumber
       }
     });

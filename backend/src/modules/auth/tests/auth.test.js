@@ -479,6 +479,13 @@ test('Google onboarding requires an email code before profile setup and a valid 
   assert.equal(verified.headers.get('set-cookie'), null);
   assert.equal(google.mock.callCount(), 0);
   const payload = await verified.json();
+  assert.equal(payload.newAccount, true);
+  for (const kind of ['doctor', 'partner', 'helper']) {
+    const proof = await post('/google/registration-proof', { onboardingToken: payload.onboardingToken, kind }, headers);
+    assert.equal(proof.status, 200);
+    assert.match((await proof.json()).verificationToken, /^[a-f0-9]{64}$/);
+  }
+  assert.equal((await post('/google/registration-proof', { onboardingToken: payload.onboardingToken, kind: 'admin' }, headers)).status, 400);
   assert.equal(payload.step, 'profile');
   assert.equal(payload.accessToken, undefined);
   assert.equal((await post('/google/verify', { challengeToken, otp }, headers)).status, 400);
@@ -495,16 +502,17 @@ test('Google onboarding requires an email code before profile setup and a valid 
   assert.equal((await post('/google/complete-profile', { ...profile, dateOfBirth: '1995-05-16' }, headers)).status, 401);
 });
 
-test('a registered patient signs in with a Google email code and staff and other linked accounts are refused', async t => {
+for (const role of ['Patient', 'Doctor', 'Helper', 'Partner', 'Admin']) test(role + ' signs in with Google and email verification', async t => {
   const identity = { sub: 'google-subject', email: 'patient@gmail.com' };
   const getCode = captureGoogleCode(t, identity.email);
-  const account = { ...user, email: identity.email, authMethod: 'password' };
+  const account = { ...user, role, email: identity.email, authMethod: 'password' };
   t.mock.method(User, 'findOne', filter => ({
     select: async () => filter.email || filter.googleSubject === account.googleSubject ? account : null,
   }));
   const google = t.mock.fn(async verified => {
     assert.equal(verified.userId, user._id);
     assert.equal(verified.sub, identity.sub);
+    assert.equal(verified.role, role);
     return sessionResult;
   });
   const { post } = await harness(t, { verifyGoogle: async () => identity, sessions: { google } });
@@ -520,9 +528,9 @@ test('a registered patient signs in with a Google email code and staff and other
   assert.equal((await signedIn.json()).user._id, user._id);
   assert.equal(google.mock.callCount(), 1);
 
-  account.role = 'Admin';
+  account.isActive = false;
   assert.equal((await post('/google', { idToken: 'synthetic' }, headers)).status, 403);
-  account.role = 'Patient';
+  account.isActive = true;
   account.googleSubject = 'other-google-subject';
   assert.equal((await post('/google', { idToken: 'synthetic' }, headers)).status, 403);
   assert.equal(google.mock.callCount(), 1);

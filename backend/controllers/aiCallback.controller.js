@@ -3,14 +3,12 @@
  * Controller for AI service callback endpoints & built-in mock AI endpoints.
  */
 
-import jwt from 'jsonwebtoken';
+import { verifyAiServiceToken } from '../utils/aiServiceToken.js';
 import AiRun from '../models/AiRun.js';
 import ScanCase from '../models/ScanCase.js';
 import ScanItem from '../models/ScanItem.js';
 import dispatcherService from '../services/dispatcher.service.js';
 import mockAiService from '../services/mockAi.service.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'oeja-storage-secret-key-default-2026';
 
 /**
  * GET /api/ai/v1/runs/:runId/input
@@ -28,7 +26,7 @@ export const getRunInput = async (req, res) => {
     const token = authHeader.split(' ')[1];
     let decoded;
     try {
-      decoded = jwt.verify(token, JWT_SECRET);
+      decoded = verifyAiServiceToken(token);
     } catch (err) {
       return res.status(401).json({ message: 'Invalid or expired AI service token' });
     }
@@ -80,13 +78,17 @@ export const postRunResult = async (req, res) => {
     }
 
     const token = authHeader.split(' ')[1];
+    let claims;
     try {
-      jwt.verify(token, JWT_SECRET);
+      claims = verifyAiServiceToken(token);
     } catch (err) {
       return res.status(401).json({ message: 'Invalid or expired AI service token' });
     }
+    if (claims.runId !== runId) {
+      return res.status(403).json({ message: 'Token does not match requested runId' });
+    }
 
-    const result = await dispatcherService.handleAsyncResult(runId, req.body, token);
+    const result = await dispatcherService.handleAsyncResult(runId, req.body, claims);
 
     res.json({
       success: true,
@@ -94,7 +96,7 @@ export const postRunResult = async (req, res) => {
       ...result,
     });
   } catch (err) {
-    res.status(422).json({ message: err.message });
+    res.status(err.status || 422).json({ message: err.message });
   }
 };
 

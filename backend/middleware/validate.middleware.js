@@ -1,4 +1,5 @@
 import logger from '../utils/logger.js';
+import { safeLogPath } from '../utils/requestLogPath.js';
 
 export const validateRequest = (schema) => {
 	return (req, res, next) => {
@@ -12,7 +13,7 @@ export const validateRequest = (schema) => {
 			// and API integration testing, but suppressed in production to avoid
 			// filling logs with expected user-input errors.
 			logger.debug('Request validation failed', {
-				path:   req.originalUrl,
+				path:   safeLogPath(req.originalUrl),
 				method: req.method,
 				errors: error.details.map((d) => ({ field: d.path.join('.'), message: d.message })),
 			});

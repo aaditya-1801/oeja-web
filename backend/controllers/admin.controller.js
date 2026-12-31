@@ -5,6 +5,7 @@ import { syncPartnerFacility } from '../services/partnerFacility.service.js';
 import Partner from '../models/Partner.js';
 import Doctor from '../models/Doctor.js';
 import logger from '../utils/logger.js';
+import { withReviewLinks } from '../utils/registrationDocuments.js';
 import { notifyBookingDoctors } from '../sockets/index.js';
 
 const clientMessage = (err) =>
@@ -21,7 +22,8 @@ export const getPendingApprovals = async (req, res) => {
     // 2. Fetch the rich Partner profiles connected to those pending users
     const pendingPartners = await Partner.find({ user: { $in: userIds } }).populate('user', '-password');
 
-    res.json(pendingPartners);
+    // Private identity documents are only linked here, for the authorized admin, with a short expiry.
+    res.json(pendingPartners.map((partner) => withReviewLinks(partner)));
   } catch (error) {
     logger.error('getPendingApprovals failed', { adminId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
@@ -101,7 +103,7 @@ export const getPendingDoctors = async (req, res) => {
       verificationStatus: 'Pending'
     }).populate('user', '-password');
 
-    res.json(pendingDoctors);
+    res.json(pendingDoctors.map((doctor) => withReviewLinks(doctor)));
   } catch (error) {
     logger.error('getPendingDoctors failed', { adminId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
@@ -119,7 +121,7 @@ export const getPendingDoctorDetails = async (req, res) => {
       return res.status(404).json({ message: 'Doctor not found' });
     }
 
-    res.json(doctor);
+    res.json(withReviewLinks(doctor));
   } catch (error) {
     logger.error('getPendingDoctorDetails failed', { doctorId: req.params.doctorId, adminId: req.user?._id, error });
     res.status(500).json({ message: clientMessage(error) });
