@@ -7,8 +7,14 @@ const verifier = new OAuth2Client();
 const ticketKey = value => 'auth:google:verified-profile:' + sha256(value);
 const invalid = () => new AuthError(401, 'GOOGLE_INVALID', 'Google sign-in could not be verified. Please try again.');
 
+// One client ID, or several separated by commas (for example the Android app's web client and the website's client).
+function configuredAudience() {
+  const ids = (process.env.GOOGLE_OAUTH_CLIENT_ID || '').split(',').map(id => id.trim()).filter(Boolean);
+  return ids.length > 1 ? ids : ids[0];
+}
+
 export async function verifyGoogleIdentity(idToken, verify = values => verifier.verifyIdToken(values)) {
-  const audience = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const audience = configuredAudience();
   if (!audience) throw new AuthError(503, 'GOOGLE_UNAVAILABLE', 'Google sign-in is unavailable in this environment.');
   if (typeof idToken !== 'string' || !idToken || idToken.length > 8192) throw invalid();
   let payload;

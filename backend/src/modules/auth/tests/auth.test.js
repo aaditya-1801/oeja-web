@@ -437,6 +437,24 @@ test('Google verification uses the configured audience and a verified email', as
   await assert.rejects(verifyGoogleIdentity('synthetic-token', verify), { code: 'GOOGLE_INVALID' });
 });
 
+test('Google verification accepts a comma-separated list of client IDs', async t => {
+  const previous = process.env.GOOGLE_OAUTH_CLIENT_ID;
+  process.env.GOOGLE_OAUTH_CLIENT_ID = ' web.apps.googleusercontent.com , android-web.apps.googleusercontent.com ,';
+  t.after(() => {
+    if (previous === undefined) delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+    else process.env.GOOGLE_OAUTH_CLIENT_ID = previous;
+  });
+  let seen;
+  const verify = async ({ audience }) => {
+    seen = audience;
+    return { getPayload: () => ({ sub: 'subject', email: 'patient@gmail.com', email_verified: true }) };
+  };
+  await verifyGoogleIdentity('synthetic-token', verify);
+  assert.deepEqual(seen, ['web.apps.googleusercontent.com', 'android-web.apps.googleusercontent.com']);
+  process.env.GOOGLE_OAUTH_CLIENT_ID = '  ';
+  await assert.rejects(verifyGoogleIdentity('synthetic-token', verify), { code: 'GOOGLE_UNAVAILABLE' });
+});
+
 function captureGoogleCode(t, email) {
   let code;
   t.mock.method(transporter, 'sendMail', async message => {
